@@ -64,6 +64,11 @@ endif()
 add_executable(p4_sim
     main.c
     "${UI_DIR}/ui_main.c"
+    "${UI_DIR}/ui_util.c"
+    "${UI_DIR}/pages/page_home.c"
+    "${UI_DIR}/pages/page_media.c"
+    "${UI_DIR}/pages/page_clock.c"
+    "${UI_DIR}/pages/page_set.c"
     ${FONT_SRCS}
 )
 

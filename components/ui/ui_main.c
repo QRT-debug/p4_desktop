@@ -1,35 +1,53 @@
 /*
- * ui_main.c — 主界面布局（板子 + PC 模拟器共用同一份）
+ * ui_main.c — 界面外壳：顶栏 + 内容区 + 底部导航（板子 + PC 模拟器共用）
  *
- * 布局：顶栏 48px / 中间两栏卡片 / 底部提示
- * 分辨率自适应（1024x600 与将来更大的屏都能用），不写死坐标。
+ * 布局（1024x600）：
+ *   ┌──────────────────────────────────┐
+ *   │ 顶栏 48px：标题 | 时间 | WiFi 状态 │
+ *   ├──────────────────────────────────┤
+ *   │ 内容区：当前页面（可整块换掉）       │
+ *   ├──────────────────────────────────┤
+ *   │ 底部导航 72px：首页 媒体 时钟 设置  │
+ *   └──────────────────────────────────┘
+ *
+ * ★ 加页面只改三处：ui_page.h 声明 → s_pages[] 加一项 → CMakeLists 加源文件。
  *
  * 注意：本文件只用 LVGL API，不加锁、不碰 board/SDL —— 见 ui.h 的说明。
  */
 
 #include "ui.h"
+#include "ui_page.h"
+#include "ui_theme.h"
+#include "ui_util.h"
 #include "ui_fonts.h"
 
 #include <stdio.h>
+#include <string.h>
 
-/* ---------------- 配色 ---------------- */
-#define C_BG        lv_color_hex(0xEEF1F4)
-#define C_CARD      lv_color_hex(0xFFFFFF)
-#define C_TOPBAR    lv_color_hex(0x1F2A37)
-#define C_TITLE     lv_color_hex(0x1F2A37)
-#define C_BODY      lv_color_hex(0x374151)
-#define C_MUTED     lv_color_hex(0x6B7280)
-#define C_ON_DARK   lv_color_hex(0xFFFFFF)
-#define C_ON_DARK2  lv_color_hex(0xA7B4C2)
+/* ---------------- 页面表 ---------------- */
 
-/* ---------------- 布局常量 ---------------- */
-#define MARGIN      20
-#define TOPBAR_H    48
-#define CARD_RADIUS 10
-#define CARD_PAD    20
+static const ui_page_t * const s_pages[] = {
+    &ui_page_home,
+    &ui_page_media,
+    &ui_page_clock,
+    &ui_page_set,
+};
+#define PAGE_N  ((int)(sizeof(s_pages) / sizeof(s_pages[0])))
 
-static lv_obj_t * s_status;      /* 顶栏右侧状态文字 */
-static lv_obj_t * s_clock;       /* 顶栏中间时间 */
+/* ---------------- 状态 ---------------- */
+
+static lv_obj_t * s_clock_lbl;
+static lv_obj_t * s_status_lbl;
+static lv_obj_t * s_content;
+static lv_obj_t * s_nav_pill[PAGE_N];
+static lv_obj_t * s_nav_text[PAGE_N];
+
+static int    s_cur = -1;            /* -1 = 重建中，此时不回调任何页面 */
+static char   s_clock[8]  = "--:--";
+static char   s_status[72] = "";
+
+static ui_backlight_fn s_bl_fn;
+static uint8_t s_bl_val = 80;
 
 /* ---------------- 小工具 ---------------- */
 
@@ -45,67 +63,112 @@ static int32_t scr_h(void)
     return (d != NULL) ? lv_display_get_vertical_resolution(d) : 600;
 }
 
-static lv_obj_t * mk_card(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+/* ---------------- 导航高亮 ---------------- */
+
+static void nav_highlight(int cur)
 {
-    lv_obj_t *o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    lv_obj_set_style_bg_color(o, C_CARD, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, CARD_RADIUS, 0);
-    lv_obj_set_style_pad_all(o, CARD_PAD, 0);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-    return o;
+    for (int i = 0; i < PAGE_N; i++) {
+        int on = (i == cur);
+        if (s_nav_pill[i] != NULL) {
+            lv_obj_set_style_bg_opa(s_nav_pill[i], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        }
+        if (s_nav_text[i] != NULL) {
+            lv_obj_set_style_text_color(s_nav_text[i], on ? C_ACCENT : C_MUTED, 0);
+        }
+    }
 }
 
-static lv_obj_t * mk_text(lv_obj_t *parent, const char *s, lv_color_t color)
-{
-    lv_obj_t *l = lv_label_create(parent);
-    lv_label_set_text(l, s);
-    lv_obj_set_style_text_font(l, UI_FONT_CN18, 0);
-    lv_obj_set_style_text_color(l, color, 0);
-    return l;
-}
+/* ---------------- 对外：顶栏 ---------------- */
 
-/* ---------------- 交互回调（LVGL 自己会在 handler 里调，不用加锁） ---------------- */
-
-static void slider_cb(lv_event_t *e)
-{
-    lv_obj_t *slider = lv_event_get_target(e);
-    lv_obj_t *lbl = (lv_obj_t *)lv_event_get_user_data(e);
-    lv_label_set_text_fmt(lbl, "音量 %d%%", (int)lv_slider_get_value(slider));
-}
-
-static void btn_cb(lv_event_t *e)
-{
-    static int n;
-    lv_obj_t *lbl = (lv_obj_t *)lv_event_get_user_data(e);
-    n++;
-    lv_label_set_text_fmt(lbl, "点击次数 %d", n);
-}
-
-static void switch_cb(lv_event_t *e)
-{
-    lv_obj_t *sw = lv_event_get_target(e);
-    lv_obj_t *lbl = (lv_obj_t *)lv_event_get_user_data(e);
-    lv_label_set_text(lbl, lv_obj_has_state(sw, LV_STATE_CHECKED) ? "WiFi 已开启" : "WiFi 已关闭");
-}
-
-/* ---------------- 页面 ---------------- */
-
-/* 顶栏右侧：默认留空（板子上由 net 状态任务填，模拟器上也是空） */
 void ui_set_status(const char *text)
 {
-    if (s_status == NULL) return;
-    lv_label_set_text(s_status, (text != NULL) ? text : "");
+    const char *v = (text != NULL) ? text : "";
+    strncpy(s_status, v, sizeof(s_status) - 1);
+    s_status[sizeof(s_status) - 1] = '\0';
+
+    if (s_status_lbl != NULL) {
+        lv_label_set_text(s_status_lbl, s_status);
+    }
+    if (s_cur >= 0 && s_cur < PAGE_N && s_pages[s_cur]->on_status != NULL) {
+        s_pages[s_cur]->on_status(s_status);
+    }
 }
+
+const char *ui_status_text(void) { return s_status; }
 
 void ui_set_clock(const char *hhmm)
 {
-    if (s_clock == NULL) return;
-    lv_label_set_text(s_clock, (hhmm != NULL) ? hhmm : "--:--");
+    const char *v = (hhmm != NULL && hhmm[0] != '\0') ? hhmm : "--:--";
+    strncpy(s_clock, v, sizeof(s_clock) - 1);
+    s_clock[sizeof(s_clock) - 1] = '\0';
+
+    if (s_clock_lbl != NULL) {
+        lv_label_set_text(s_clock_lbl, s_clock);
+    }
+    if (s_cur >= 0 && s_cur < PAGE_N && s_pages[s_cur]->on_clock != NULL) {
+        s_pages[s_cur]->on_clock(s_clock);
+    }
 }
+
+const char *ui_clock_text(void) { return s_clock; }
+
+/* ---------------- 对外：页面切换 ---------------- */
+
+void ui_goto(int index)
+{
+    if (index < 0 || index >= PAGE_N || s_content == NULL) {
+        return;
+    }
+
+    /* ★ 先断开回调：清空容器会让页面对象全部失效，
+     *   若此时 s_cur 仍指向它，ui_set_clock 会往野指针写 */
+    s_cur = -1;
+    lv_obj_clean(s_content);
+    lv_obj_update_layout(s_content);   /* 让容器尺寸生效，页面里读尺寸不会拿到 0 */
+
+    s_cur = index;
+    if (s_pages[index]->build != NULL) {
+        s_pages[index]->build(s_content);
+    }
+    nav_highlight(index);
+}
+
+int ui_page_index(void) { return s_cur; }
+int ui_page_count(void) { return PAGE_N; }
+
+int32_t ui_content_width(void)
+{
+    return scr_w() - UI_MARGIN * 2;
+}
+
+int32_t ui_content_height(void)
+{
+    return scr_h() - UI_TOPBAR_H - UI_NAV_H - UI_MARGIN * 2;
+}
+
+/* ---------------- 对外：背光 ---------------- */
+
+void ui_set_backlight_handler(ui_backlight_fn fn) { s_bl_fn = fn; }
+
+uint8_t ui_backlight_value(void) { return s_bl_val; }
+
+void ui_backlight_set(uint8_t percent)
+{
+    s_bl_val = (percent > 100) ? 100 : percent;
+    if (s_bl_fn != NULL) {
+        s_bl_fn(s_bl_val);
+    }
+}
+
+/* ---------------- 导航点击 ---------------- */
+
+static void nav_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    ui_goto(i);
+}
+
+/* ---------------- 构建外壳 ---------------- */
 
 void ui_start(void)
 {
@@ -122,101 +185,70 @@ void ui_start(void)
     lv_obj_t *bar = lv_obj_create(scr);
     lv_obj_remove_style_all(bar);
     lv_obj_set_pos(bar, 0, 0);
-    lv_obj_set_size(bar, W, TOPBAR_H);
+    lv_obj_set_size(bar, W, UI_TOPBAR_H);
     lv_obj_set_style_bg_color(bar, C_TOPBAR, 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(bar, MARGIN, 0);
+    lv_obj_set_style_pad_hor(bar, UI_MARGIN, 0);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *title = mk_text(bar, "P4 桌面屏", C_ON_DARK);
+    lv_obj_t *title = ui_text(bar, "P4 桌面屏", C_ON_DARK);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
 
-    s_clock = mk_text(bar, "--:--", C_ON_DARK);
-    lv_obj_align(s_clock, LV_ALIGN_CENTER, 0, 0);
+    s_clock_lbl = ui_text(bar, s_clock, C_ON_DARK);
+    lv_obj_align(s_clock_lbl, LV_ALIGN_CENTER, 0, 0);
 
-    s_status = mk_text(bar, "", C_ON_DARK2);
-    lv_obj_align(s_status, LV_ALIGN_RIGHT_MID, 0, 0);
-    ui_set_status(NULL);
+    s_status_lbl = ui_text(bar, s_status, C_ON_DARK2);
+    lv_obj_align(s_status_lbl, LV_ALIGN_RIGHT_MID, 0, 0);
 
-    /* ---- 中间两栏 ---- */
-    const int32_t content_y = TOPBAR_H + MARGIN;
-    const int32_t content_h = H - content_y - MARGIN * 2 - 20;   /* 底下留提示行 */
-    const int32_t gap       = 16;
-    const int32_t left_w    = (W - MARGIN * 2 - gap) * 58 / 100;
-    const int32_t right_x   = MARGIN + left_w + gap;
-    const int32_t right_w   = W - right_x - MARGIN;
+    /* ---- 内容区（页面容器）---- */
+    s_content = lv_obj_create(scr);
+    lv_obj_remove_style_all(s_content);
+    lv_obj_set_pos(s_content, 0, UI_TOPBAR_H);
+    lv_obj_set_size(s_content, W, H - UI_TOPBAR_H - UI_NAV_H);
+    lv_obj_set_style_pad_all(s_content, UI_MARGIN, 0);   /* 页面自动获得 20px 边距 */
+    lv_obj_set_style_bg_opa(s_content, LV_OPA_TRANSP, 0);
+    lv_obj_remove_flag(s_content, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* 左卡片：中文字库验证 */
-    lv_obj_t *left = mk_card(scr, MARGIN, content_y, left_w, content_h);
+    /* ---- 底部导航 ---- */
+    lv_obj_t *nav = lv_obj_create(scr);
+    lv_obj_remove_style_all(nav);
+    lv_obj_set_pos(nav, 0, H - UI_NAV_H);
+    lv_obj_set_size(nav, W, UI_NAV_H);
+    lv_obj_set_style_bg_color(nav, C_CARD, 0);
+    lv_obj_set_style_bg_opa(nav, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(nav, 1, 0);
+    lv_obj_set_style_border_color(nav, C_LINE, 0);
+    lv_obj_set_style_border_side(nav, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_remove_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *h1 = mk_text(left, "中文字库验证  GB2312 一级 3755 字", C_TITLE);
-    lv_obj_set_pos(h1, 0, 0);
+    const int32_t item_w = W / PAGE_N;
+    for (int i = 0; i < PAGE_N; i++) {
+        lv_obj_t *item = lv_obj_create(nav);
+        lv_obj_remove_style_all(item);
+        lv_obj_set_pos(item, i * item_w, 0);
+        lv_obj_set_size(item, item_w, UI_NAV_H);
+        lv_obj_set_style_bg_opa(item, LV_OPA_TRANSP, 0);
+        lv_obj_remove_flag(item, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
 
-    static const char *lines[] = {
-        "天气晴朗  气温 26 摄氏度  湿度 45%",
-        "设置 · 时间 · 阴天转多云 · 晴 · 雨 · 雪",
-        "音乐播放器  音量调节  睡眠定时  闹钟提醒",
-        "今天空气质量良好，建议户外运动半小时。",
-        "东南风三级  能见度十二公里  日出六点零四分",
-        "关键缺字检测：间  设  阴  置  晴  期",
-        "ABCDEFGHIJ 0123456789  -3℃ ~ 26℃",
-    };
-    for (int i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++) {
-        lv_obj_t *l = mk_text(left, lines[i], C_BODY);
-        lv_obj_set_pos(l, 0, 34 + i * 32);
+        lv_obj_t *pill = lv_obj_create(item);
+        lv_obj_remove_style_all(pill);
+        lv_obj_set_size(pill, 84, 38);
+        lv_obj_align(pill, LV_ALIGN_CENTER, 0, -6);
+        lv_obj_set_style_radius(pill, 19, 0);
+        lv_obj_set_style_bg_color(pill, C_ACCENT_BG, 0);
+        lv_obj_set_style_bg_opa(pill, LV_OPA_TRANSP, 0);
+        lv_obj_remove_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
+
+        lv_obj_t *t = ui_text(pill, s_pages[i]->name, C_MUTED);
+        lv_obj_center(t);
+
+        lv_obj_add_event_cb(item, nav_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+        s_nav_pill[i] = pill;
+        s_nav_text[i] = t;
     }
 
-    /* 右卡片：色卡 + 控件 */
-    lv_obj_t *right = mk_card(scr, right_x, content_y, right_w, content_h);
-
-    lv_obj_t *h2 = mk_text(right, "色卡（RGB565）", C_TITLE);
-    lv_obj_set_pos(h2, 0, 0);
-
-    static const uint32_t colors[] = {
-        0xE53935, 0x43A047, 0x1E88E5, 0xFB8C00,
-        0x8E24AA, 0x00ACC1, 0x6D4C41, 0x212121,
-    };
-    for (int i = 0; i < 8; i++) {
-        lv_obj_t *sw = lv_obj_create(right);
-        lv_obj_remove_style_all(sw);
-        lv_obj_set_size(sw, 38, 38);
-        lv_obj_set_pos(sw, (i % 4) * 76, 34 + (i / 4) * 50);
-        lv_obj_set_style_bg_color(sw, lv_color_hex(colors[i]), 0);
-        lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(sw, 6, 0);
-        lv_obj_remove_flag(sw, LV_OBJ_FLAG_SCROLLABLE);
-    }
-
-    const int32_t inner_w = right_w - CARD_PAD * 2;
-
-    lv_obj_t *sl_lbl = mk_text(right, "音量 30%", C_BODY);
-    lv_obj_set_pos(sl_lbl, 0, 140);
-
-    lv_obj_t *slider = lv_slider_create(right);
-    lv_obj_set_size(slider, inner_w, 12);
-    lv_obj_set_pos(slider, 0, 172);
-    lv_slider_set_value(slider, 30, LV_ANIM_OFF);
-    lv_obj_add_event_cb(slider, slider_cb, LV_EVENT_VALUE_CHANGED, sl_lbl);
-
-    lv_obj_t *st_lbl = mk_text(right, "WiFi 已关闭", C_BODY);
-    lv_obj_set_pos(st_lbl, 0, 212);
-
-    lv_obj_t *sw = lv_switch_create(right);
-    lv_obj_set_pos(sw, inner_w - 44, 206);
-    lv_obj_add_event_cb(sw, switch_cb, LV_EVENT_VALUE_CHANGED, st_lbl);
-
-    lv_obj_t *btn_lbl = mk_text(right, "点击次数 0", C_BODY);
-    lv_obj_set_pos(btn_lbl, 0, 268);
-
-    lv_obj_t *btn = lv_button_create(right);
-    lv_obj_set_size(btn, 140, 44);
-    lv_obj_set_pos(btn, 0, 300);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(0x1E88E5), 0);
-    lv_obj_t *btn_txt = mk_text(btn, "点我", C_ON_DARK);
-    lv_obj_center(btn_txt);
-    lv_obj_add_event_cb(btn, btn_cb, LV_EVENT_CLICKED, btn_lbl);
-
-    /* ---- 底部提示 ---- */
-    lv_obj_t *tip = mk_text(scr, "鼠标 = 触摸 · 拖动滑块 / 点按钮 / 拨开关：与板子共用同一份 UI 代码", C_MUTED);
-    lv_obj_align(tip, LV_ALIGN_BOTTOM_MID, 0, -14);
+    /* ---- 首页 ---- */
+    ui_goto(0);
 }

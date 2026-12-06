@@ -10,6 +10,7 @@
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #define SIM_HOR_RES 1024
@@ -35,8 +36,12 @@ static void sim_clock_cb(lv_timer_t *t)
 
 int main(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    /* 可选参数：启动后直接显示第 N 页（0~3），用于逐页截图验证；
+     * 不传就停在首页。 */
+    int start_page = 0;
+    if (argc > 1) {
+        start_page = atoi(argv[1]);
+    }
 
     lv_init();
 
@@ -55,6 +60,11 @@ int main(int argc, char **argv)
 
     /* ★ 与板子 main.c 调的是同一个函数 */
     ui_start();
+
+    if (start_page > 0 && start_page < ui_page_count()) {
+        ui_goto(start_page);
+        printf("[sim] start at page %d\n", start_page);
+    }
 
     /* 让顶栏时钟走起来（板子上是 SNTP，这里是 PC 本地时间） */
     lv_timer_create(sim_clock_cb, 1000, NULL);
