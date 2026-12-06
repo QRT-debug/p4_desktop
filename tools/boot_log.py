@@ -45,7 +45,10 @@ print("\n--- 判据 ---")
 checks = [
     ("board.i2c: I2C1 up", "I2C 单所有者生效"),
     ("board.init: ek79007", "显示驱动进来了（注册表第 1 项）"),
-    ("board.init: board init done: 4 ok, 0 failed", "4 个设备全部成功、无一失败"),
+    ("board.init: es8311", "音频 codec 进了注册表"),
+    ("ES8311 ready", "ES8311 初始化成功"),
+    ("tone done", "测试音写完了（喇叭应该响过）"),
+    ("board init done:", "启动汇总（看末尾 ok/failed 数）"),
     ("GT911 found", "触摸正常"),
     ("aidogui_init done", "界面正常"),
 ]

@@ -14,6 +14,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_lv_adapter.h"
+#include "esp_codec_dev.h"
 #include "lvgl.h"
 
 #ifdef __cplusplus
@@ -87,6 +88,23 @@ extern "C" {
 #define BOARD_TOUCH_SWAP_XY     0
 #define BOARD_TOUCH_MIRROR_X    0
 #define BOARD_TOUCH_MIRROR_Y    0
+
+/* ---------------- 音频（ES8311 放音） ----------------
+ * 参数语义取自**出厂固件**（在本板放过歌）+ 微雪 BSP；字段名按 esp_codec_dev v2.0。
+ * 详见 docs/ARCHITECTURE.md §9.4 / §9.5。
+ */
+
+/** @brief 初始化 I2S(全双工) + ES8311 放音通路（幂等） */
+esp_err_t board_audio_init(void);
+
+/** @brief 取 codec 句柄（esp_audio_render 的 out_writer 用） */
+esp_codec_dev_handle_t board_audio_speaker(void);
+
+/** @brief 直接写 PCM（16bit / mono / 48kHz）。返回实际写入字节数 */
+size_t board_audio_write(const void *pcm, size_t bytes);
+
+/** @brief 音量 0–100 */
+void board_audio_set_volume(uint8_t vol_0_100);
 
 /* ---------------- 初始化（设备注册表） ---------------- */
 

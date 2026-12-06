@@ -135,6 +135,55 @@ void board_diag_stress_boxes(void)
     ESP_LOGI(TAG, "stress boxes: 8 moving objects");
 }
 
+/* ---------------- 音频测试音 ----------------
+ * 只验证音频链路能否出声：I2S 引脚方向、ES8311 地址、PA 使能、喇叭接线。
+ * 1kHz 正弦 + 20ms 淡入淡出（直接切信号会有"啪"的一声，那是直流跳变，不是音质问题）。 */
+#if CONFIG_BOARD_DIAG_AUDIO_TONE
+#include <math.h>
+
+static void audio_tone_task(void *arg)
+{
+    (void)arg;
+
+    if (board_audio_init() != ESP_OK) {
+        ESP_LOGE(TAG, "audio init failed —— 无法播测试音");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    const int fs       = BOARD_AUDIO_SAMPLE_RATE;
+    const int freq     = 1000;
+    const int total_ms = 800;
+    const int total    = fs * total_ms / 1000;
+    const int chunk    = fs / 50;                   /* 20 ms 一块 */
+    const int fade     = fs / 50;                   /* 20 ms 淡入/淡出 */
+    const float amp    = 8000.0f;
+
+    int16_t buf[chunk];
+    board_audio_set_volume(70);
+
+    for (int n = 0; n < total; n += chunk) {
+        for (int i = 0; i < chunk; i++) {
+            int t = n + i;
+            float env = 1.0f;
+            if (t < fade) {
+                env = (float)t / fade;
+            } else if (t > total - fade) {
+                env = (float)(total - t) / fade;
+            }
+            buf[i] = (int16_t)(amp * env * sinf(2.0f * (float)M_PI * freq * t / fs));
+        }
+        if (board_audio_write(buf, sizeof(buf)) != sizeof(buf)) {
+            ESP_LOGE(TAG, "write failed at %d ms", n * 1000 / fs);
+            break;
+        }
+    }
+
+    ESP_LOGI(TAG, "tone done (1kHz %dms @ %dHz mono)", total_ms, fs);
+    vTaskDelete(NULL);
+}
+#endif /* CONFIG_BOARD_DIAG_AUDIO_TONE */
+
 void board_diag_start(void)
 {
     xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
@@ -144,6 +193,11 @@ void board_diag_start(void)
 #if CONFIG_BOARD_DIAG_STRESS_BOXES
     vTaskDelay(pdMS_TO_TICKS(300));     /* 让首屏先画出来 */
     board_diag_stress_boxes();
+#endif
+
+#if CONFIG_BOARD_DIAG_AUDIO_TONE
+    /* 放独立任务：写 I2S 会阻塞，不能挡住启动 */
+    xTaskCreate(audio_tone_task, "tone", 4096, NULL, 2, NULL);
 #endif
 }
 

@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "board_devices.c" "board_i2c.c" "board_display.c" "board_touch.c" "board_diag.c"
+    SRCS "board_devices.c" "board_i2c.c" "board_display.c" "board_touch.c" "board_audio.c" "board_diag.c"
     INCLUDE_DIRS "include"
     REQUIRES
         esp_lcd
@@ -7,6 +7,8 @@ idf_component_register(
         esp_driver_ledc
         esp_driver_i2c
         esp_driver_gpio
+        esp_driver_i2s
+        espressif__esp_codec_dev
         lvgl
         espressif__esp_lcd_ek79007
         espressif__esp_lcd_touch_gt911

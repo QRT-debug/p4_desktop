@@ -85,3 +85,6 @@ sim/shot.bmp
 
 # AiDoGUI 导出的生成代码（可随时用 export 重新生成）
 # generated/ui_p4/
+
+# 外部参考代码（微雪官方仓库，稀疏克隆，不参与构建）
+ref/

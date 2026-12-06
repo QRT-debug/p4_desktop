@@ -20,4 +20,14 @@ menu "p4_desktop board"
             在生成的界面之上叠 8 个来回移动的方块，用来测持续重绘下的帧数。
             2026-12-07 实测：静止 65fps / 8 方块 60fps。
 
+    config BOARD_DIAG_AUDIO_TONE
+        bool "开机播放 1kHz 测试音（验证 ES8311 / I2S / 功放 / 喇叭）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            开机后播 800ms 的 1kHz 正弦（带淡入淡出，防爆音），用来确认音频链路：
+            I2S 引脚方向、ES8311 地址、PA 使能、喇叭接线。
+
+            听完就关掉，否则每次开机都会响一声。
+
 endmenu
