@@ -119,9 +119,31 @@ components/net/
   strlcpy/strncpy 会报 truncation）
 - main 里 `net_status_task` 每秒查状态，**变化时才**在锁内 `ui_set_status()`
 
-### 待验证（下一步）
-- 填 SSID/密码 → 烧板 → 判据：`esp_wifi_scan` 能扫到 AP（说明 SDIO 链路 + C6 从机固件都通）
-- 若 SDIO 通但握手失败 → C6 从机固件版本不匹配，用 7B 的 **H4（C6-UART 座 + 拨码）** 重烧
+### ★ WiFi 实测通过（2026-12-06 20:36）
+
+```
+2.11  transport: Received INIT event from ESP32 peripheral   ← C6 握手
+2.15  transport: Slave chip Id[12]
+3.19  net.wifi: STA started, connecting...
+7.58  net.wifi: got ip: 192.168.1.12
+7.61  net.wifi: ap rssi = -46 dBm
+7.87  topbar: WiFi 已连接  192.168.1.12  -46 dBm
+```
+**一次成功，7.5 秒拿 IP，RSSI −46dBm。** 说明 SDIO 链路 + C6 从机固件 + esp_hosted 全部正常，
+**不需要重烧 C6 固件**。
+
+两个顺手修掉的观感问题：
+1. UI 顶栏标题原来写死"P4 桌面屏 · PC 模拟器" → **板子上不该出现"PC 模拟器"**，已改中性"P4 桌面屏"
+2. 上电先闪一下"WiFi 未配置" → `net_wifi_start()` 建好任务后**立即 `state_set(CONNECTING)`**，
+   现在 0.87s 就显示"连接中..."
+3. `ui_set_status(NULL)` 的默认文案由"1024x600 · RGB565 · LVGL 9.6.0"改为**空字符串**
+   （那是模拟器信息，不该上板）
+
+### 待做
+- **NTP 校时**（现在有网了，下一步）：`esp_sntp` → 写入 RTC → 顶栏/时钟页用真实时间
+- 板子屏上的实际观感待确认（与模拟器截图对照色差）
+- 触摸日志会重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），不影响功能，可优化
+- 做频谱/动画时再测真实性能（见上"perf monitor 不可信"）
 
 ## ★ UI 层已共享（2026-12-06，`components/ui/`）
 

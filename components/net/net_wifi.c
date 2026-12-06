@@ -192,5 +192,10 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
     }
 
     BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
-    return (ok == pdPASS) ? ESP_OK : ESP_ERR_NO_MEM;
+    if (ok != pdPASS) return ESP_ERR_NO_MEM;
+
+    /* 任务还没跑到 STA_START，先把状态置为"连接中"，
+     * 避免 UI 上短暂闪一下"未配置" */
+    state_set(NET_WIFI_CONNECTING);
+    return ESP_OK;
 }

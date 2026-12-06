@@ -93,10 +93,11 @@ static void switch_cb(lv_event_t *e)
 
 /* ---------------- 页面 ---------------- */
 
+/* 顶栏右侧：默认留空（板子上由 net 状态任务填，模拟器上也是空） */
 void ui_set_status(const char *text)
 {
     if (s_status == NULL) return;
-    lv_label_set_text(s_status, (text != NULL) ? text : "1024x600 · RGB565 · LVGL 9.6.0");
+    lv_label_set_text(s_status, (text != NULL) ? text : "");
 }
 
 void ui_start(void)
@@ -120,7 +121,7 @@ void ui_start(void)
     lv_obj_set_style_pad_hor(bar, MARGIN, 0);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *title = mk_text(bar, "P4 桌面屏 · PC 模拟器", C_ON_DARK);
+    lv_obj_t *title = mk_text(bar, "P4 桌面屏", C_ON_DARK);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
 
     s_status = mk_text(bar, "", C_ON_DARK2);
