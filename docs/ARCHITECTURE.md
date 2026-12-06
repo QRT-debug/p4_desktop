@@ -54,10 +54,19 @@ components/
 ├── board/            L0 保留原名（改名无收益，churn 大）
 │   ├── include/board.h          ← 现有
 │   ├── board_pins.h             ← 新增：引脚单点定义（现在散在 3 个文件里）
-│   ├── board_i2c.c              ← 新增：I2C 总线单所有者（从 board_touch.c 抽出）
-│   ├── board_display.c          ← 现有
-│   ├── board_touch.c            ← 改：改为"向 board_i2c 申请设备"而非自己 init 总线
-│   └── board_audio_hw.c         ← 新增：I2S + ES8311/ES7210 + PA 使能
+│   ├── bus/                     ← 新增：**总线单所有者**（一条总线只有一个人 init）
+│   │   ├── board_i2c.c               GPIO7/8，5 类设备共用（见 §9）
+│   │   ├── board_i2s.c               只有一条 I2S0，全双工
+│   │   ├── board_sdmmc.c            TF 卡（与 C6 的 SDIO 无关，见 §9）
+│   │   └── board_uart.c             将来 RS485 / 扩展串口
+│   ├── dev/                     ← 新增：**设备**（每个芯片一个文件，只做"注册到总线 + 暴露句柄"）
+│   │   ├── dev_gt911.c / dev_ek79007.c     ← 从现有 board_display/touch 拆出
+│   │   ├── dev_es8311.c / dev_es7210.c
+│   │   ├── dev_sdcard.c
+│   │   └── dev_rs485.c / dev_twai.c / dev_csi.c   ← **先不写，留位置**
+│   └── board_devices.c          ← ★ 设备注册表：初始化顺序与"可选设备"都在这张表里
+├── board_legacy/    （过渡期：board_display.c / board_touch.c 原样放这，迁完删）
+
 ├── services/         L1 ★ 新增
 │   ├── include/svc_audio_out.h      音频出：唯一所有者 + 多流混音
 │   ├── include/svc_audio_in.h       音频入：麦克风帧源 + AEC 参考
@@ -79,6 +88,43 @@ components/
 
 **`main/main.c` 的目标形态：从 265 行降到 ~60 行**，只做“初始化板级 → 初始化服务 → 注册 app → 起 framework”。
 
+### 4.1 ★ 怎么让 main.c 永远不再"堆东西"：设备注册表
+
+现在 `main.c` 会膨胀，是因为**每个外设都要在这里多写 3 段**：init 调用、失败检查、任务创建。
+后面还有 RS485 / CAN / 摄像头 / 传感器，照这个写法 main.c 会变成 600 行。
+
+改成"表驱动"后，**加外设 = 表里加一行，main.c 一个字符都不变**：
+
+```c
+/* components/board/board_devices.c */
+typedef enum { DEV_CRITICAL, DEV_OPTIONAL } dev_need_t;   /* ★ 关键/可选 */
+
+typedef struct {
+    const char *name;
+    esp_err_t (*init)(void);
+    dev_need_t need;        /* CRITICAL: 失败即 abort；OPTIONAL: 失败只记日志，继续启动 */
+    bool       inited;
+} board_dev_t;
+
+static board_dev_t s_devs[] = {                            /* 顺序 = 依赖顺序 */
+    { "i2c",     board_i2c_init,    DEV_CRITICAL, false },  /* 必须最先 */
+    { "ek79007", dev_ek79007_init,  DEV_CRITICAL, false },
+    { "gt911",   dev_gt911_init,    DEV_OPTIONAL, false },  /* 触摸坏了屏还能看 */
+    { "es8311",  dev_es8311_init,   DEV_OPTIONAL, false },
+    { "es7210",  dev_es7210_init,   DEV_OPTIONAL, false },
+    { "sdcard",  dev_sdcard_init,   DEV_OPTIONAL, false },  /* 没插卡 ≠ 启动失败 */
+    /* 将来：rs485 / twai / csi —— 只在这里加一行 */
+};
+
+esp_err_t board_init_all(void);       /* 遍历表；打印每个设备的耗时与失败原因 */
+```
+
+`board_init_all()` 内做三件事：逐项 init、按 `need` 决定是否致命、把结果发布成一条 `board/dev_ready` 事件。
+**`main.c` 只有一行 `board_init_all()`。**
+
+**这条比分层更重要**：分层解决"谁调谁"，注册表解决"加东西时改哪里"。
+260 行的 `main.c` 里已经有一半是"每个设备三行样板"，就是这个问题的前身。
+
 ---
 
 ## 5. 资源所有权表（这张表就是架构本身）
@@ -87,7 +133,7 @@ components/
 |---|---|---|---|
 | MIPI DSI + 面板 + LVGL | `board` | 只有 `board_lvgl_lock/unlock()` | LVGL 非线程安全；已由 adapter 管 |
 | **I2C1**（GT911 + ES8311 + ES7210 + 外部 PH2.0） | `board_i2c` | `i2c_master_bus_handle_t`（只读，可 add_device） | 总线只能 init 一次，多设备共享 |
-| **I2S0**（TX+RX 共用 MCLK/SCLK/LRCK） | `svc_audio_out` / `svc_audio_in` 共用 `board_audio_hw` | 只有"流"接口，没有 chan 句柄 | P4 只有 **1 个 I2S**（见 §9），谁 init 谁独占 |
+| **I2S0**（TX+RX 共用 MCLK/SCLK/LRCK） | `svc_audio_out` / `svc_audio_in` 共用 `board_audio_hw` | 只有"流"接口，没有 chan 句柄 | 板上只有一条 I2S0 总线（§9.1-5），谁 init 谁独占 |
 | PA 使能（GPIO53） | `svc_audio_out` | 自动：开流时拉高、关流延时拉低 | 防上电"啪"声；避免两处抢 GPIO |
 | SDMMC（TF 卡） | `svc_storage` | 挂载点字符串 `/sdcard` | 挂载两次直接失败 |
 | SDIO（C6 WiFi） | IDF `esp_hosted` | 标准 `esp_wifi_*` API | 已被 esp_hosted 独占 |
@@ -129,14 +175,25 @@ esp_err_t audio_out_set_master_volume(uint8_t vol_0_100);
 - 某路 ringbuf 空 → 该路补静音（**不要等它**，否则一路卡住全系统）；
 - 所有流关闭 → 延时 200 ms 后放 PA 并使 I2S 空闲（省电 + 防爆音）。
 
-### 6.2 音频输入
+### 6.2 音频输入（★ 按 TDM 4 声道设计，不是立体声）
 
 ```c
 typedef void (*audio_in_cb_t)(const int16_t *pcm, size_t frames, void *user);
+
+/* ch 最多 4（ES7210 是 4 路 ADC，输出 TDM）；ch=1 时取单麦 */
 esp_err_t audio_in_start(uint32_t rate, uint8_t ch, audio_in_cb_t cb, void *user);
 esp_err_t audio_in_stop(void);
 /* AEC 需要"正在播放的参考信号" ⇒ 由 svc_audio_out 内部提供 tap，应用不用管 */
 ```
+
+**为什么要写清楚 TDM**（2026-12-07 原理图核对后发现，原设计按立体声写的，是错的）：
+
+- ES7210 的第 11 脚是 `SDOUT1/TDMOUT`，**输出 TDM 帧**，经 R114（51R）接到 `I2S0_DSDIN`；
+- 也就是说 RX 方向一帧里有 **4 个 slot**（MIC1–MIC4），不是 L/R 两声道；
+- 麦克风阵列/AEC 的"多麦"能力就来自这里 —— 若按立体声配置，只会读到前两个 slot。
+
+⇒ `board_i2s.c` 的 RX 通道必须配 `slot_mode = TDM`、`slot_bit_width` 与实际一致；
+  这一条写错的表现是"能录到声音但只有一路/声道错位"，很难靠听出来。
 
 ### 6.3 存储（统一挂载点，屏蔽 SD / SPIFFS 差异）
 
@@ -189,7 +246,7 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 | 采样率不同（44.1k + 48k） | **ASRC 统一到 48k** | 用 GMF transformer 或 esp_asrc，别自己写线性插值 |
 | 两路都想 EXCLUSIVE | 第二个 `open()` 返回 `ESP_ERR_INVALID_STATE` | 由调用方决定降级 |
 
-**不要做的事**：不要给每个流各开一个 I2S 通道（P4 只有 1 个）；不要用"先到先得"的 mutex 抢 I2S（会导致延迟抖动）。
+**不要做的事**：不要给每个流各开一个 I2S 通道（板上只有一条 I2S0，§9）；不要用"先到先得"的 mutex 抢 I2S（会导致延迟抖动）。
 
 ---
 
@@ -217,26 +274,75 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 
 ---
 
-## 9. 这块板的音频硬件（一手资料，引脚待与原理图复核）
+## 9. 这块板的硬件事实（★ 2026-12-07 已用原理图核对，不再是推断）
 
-来源：Waveshare 官方 wiki「ESP32-P4-WIFI6-Touch-LCD-7B」I2S Audio Demo 段（一手资料，2026-12-07 取）。
+来源：用户提供的 `ESP32-P4-WIFI6-Touch-LCD-7B.pdf` 原理图（**一手资料**）逐网络名核对；
+辅以 Waveshare 官方 wiki 与官方仓库示例 README。
 
-| 项 | 值 |
-|---|---|
-| Codec | **ES8311**（低功耗 codec） |
-| ADC / AEC | **ES7210**（回声消除 ADC，接 SMD 麦克风阵列） |
-| 功放 | **NS4150B**，PH2.0 喇叭口（8Ω 2W 级） |
-| I2S 外设数量 | **P4 只有 1 个 I2S** ⇒ 录音与播放**共用同一条总线、同一组时钟** |
-| MCLK / SCLK / LRCK | GPIO **13 / 12 / 10** |
-| P4→codec 数据（DIN） | GPIO **9** |
-| codec→P4 数据（DOUT） | GPIO **11** |
-| PA 使能 | GPIO **53**（高有效） |
-| TF 卡 | SDIO 3.0 槽 |
+| 项 | 值 | 依据 |
+|---|---|---|
+| 板上 I2S 总线 | **只有一条 I2S0**（全图无 `I2S1` 网络名） | 原理图网络名 `NLI2S0*` |
+| MCLK | GPIO **13** | `NLGPIO13 NLI2S0MCLK` |
+| SCLK | GPIO **12** | `NLGPIO12 NLI2S0SCLK` |
+| LRCK | GPIO **10** | `NLGPIO10 NLI2S0LRCK` |
+| P4 → codec（数据） | GPIO **9** | `NLGPIO9 NLI2S0DSDIN` |
+| codec → P4（数据） | GPIO **11** | `NLGPIO11 NLI2S0ASDOUT` |
+| PA 使能 | GPIO **53**（经 R125 0R） | `NLGPIO53 NLPA0CTRL` |
+| Codec | **U16 ES8311**（CE 脚选地址，CDATA/CCLK 挂 I2C） | 器件位号 |
+| ADC / 回声消除 | **U17 ES7210**，4 路 ADC（MIC1–4），**输出是 TDM**（`SDOUT1/TDMOUT` 第 11 脚 → 经 R114 51R 到 I2S0_DSDIN） | 引脚表 + 网络名 |
+| 功放 | **NS4150B** → PH2.0 喇叭口（2P） | 原理图 + wiki |
+| TF 卡 | **SD1** 卡座，4-bit：CLK GPIO**43** / CMD GPIO**44** / D0 GPIO**39** / D1 GPIO**40** / D2 GPIO**41** / D3 GPIO**42** | 卡座引脚 + GPIO 43/44/39–42 网络名 |
+| C6 SDIO | CLK **18** / CMD **19** / D0–D3 **14–17** / CHIP_PU **54** | 与现有 esp_hosted 配置一致 |
+| I2C | **单总线**：SCL GPIO**8** / SDA GPIO**7** | `GPIO8 ESP_I2C_SCL` / `GPIO7 ESP_I2C_SDA` |
 
-**两条必须复核的（推断，未验证）**：
-1. 上述引脚来自该 wiki 页；**上板前要用原理图复核**（不同批次曾改过引脚）。
-2. TF 卡的 SDMMC 与 C6 的 SDIO（CMD 19 / CLK 18 / D0–D3 14–17）**不是同一组**（推断：P4 有两个 SDMMC 控制器）。
-   若实际共用了某几根线，`svc_storage` 与 `svc_net` 的初始化顺序会被耦合 —— 这必须是**架构层先查清的事**，不是接线时才发现。
+### 9.1 五条核对结论（其中两条修正了我之前的说法）
+
+1. **音频引脚与 wiki 完全一致** —— 我上一轮标"待复核"的 6 根线（13/12/10/9/11/53）在原理图上逐一验证通过。
+2. **TF 卡与 C6 的 SDIO 完全独立**（39–44 对 14–19/54，两组无交集）
+   ⇒ 上一轮担心的"存储与网络初始化顺序耦合"**不存在**。
+   我原先写成"推断：P4 有两个 SDMMC 控制器"，现在可以确认**板上就是两套独立引脚**。
+3. ★ **麦克风不是普通立体声 I2S，而是 TDM 4 声道**（ES7210 `SDOUT1/TDMOUT`）。
+   ⇒ `svc_audio_in` 必须按 **TDM、4 slot** 配置；AEC 要用多麦阵列就靠这个。
+   这条会影响 §6.2 的接口（`channels` 不是 2 而是最多 4）——**之前的设计按"立体声"写的，是错的**。
+4. **I2C 一条线上挂了 5 类设备**：GT911（触摸）+ ES8311（codec）+ ES7210（ADC）+ MIPI-CSI 的 SCCB + 外部 PH2.0 I2C 口。
+   ⇒ "总线单所有者 + 设备注册"在这里**不是设计偏好，是硬需求**：谁都不能自己 `i2c_new_master_bus()`。
+5. **板上只有一条 I2S**，录音与播放共用同一组 MCLK/SCLK/LRCK
+   ⇒ 上一轮的核心判断（"多路流汇入单通道"）成立，且**没有第二条路可选**。
+
+### 9.2 仍未确认的两项（不影响架构，影响调试）
+
+- **I2C 地址**：原理图只能看出 CE / AD0 / AD1 引脚存在，看不出上下拉的实际接法。
+  预期 ES8311 = `0x18`、ES7210 = `0x40`，**以 `03_i2c_tools` 扫描结果为准**，不要写死猜。
+- **RS485 / CAN 的 GPIO 号**：网络名 `485_RXD` / `485_TXD` 存在（UART 转 485），CAN 收发器也在图上，
+  但引脚号要单独追一遍。**现在不需要**（见 §9.3 的移植优先级）。
+
+### 9.3 驱动清单与移植优先级（对着微雪官方仓库的 18 个示例看）
+
+官方仓库 `waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B`，`examples/esp-idf/` 下 18 个示例。
+**不一次性全搬**，按下表分三档：
+
+| 示例 | 能力 | 我们现状 | 处置 |
+|---|---|---|---|
+| 00_board_check / 01_template / 02_hello_world | 自检/模板 | — | **不搬**（我们已有等价物） |
+| 03_i2c_tools | I2C 扫描 | 无 | **一次性用**：查 ES8311/ES7210 地址，不进产品代码 |
+| 04_sdmmc | TF 卡挂载 | 无 | **P3 前搬**（音频的前置） |
+| 05_wifistation | C6 WiFi | ✅ 已有，且比它干净（没引 `esp_wifi_remote`） | 不搬 |
+| 06_i2s_codec | ES8311 放音 + ES7210 录音回环 | 无 | **P3 搬**，用 `esp_codec_dev` |
+| 07_color_panel / 08_lvgl_display_panel / 09_lvgl_demo_v9 | 显示/触摸/LVGL | ✅ 已有自建 board 层 + LVGL 9.6 | 不搬（参数可对表） |
+| 11_esp_brookesia_phone | 整套 app/桌面框架 | 无 | **不搬**——它和我们的 apps 层是同类竞品，搬进来会变成两套并行 |
+| 12_usb_extend_screen | USB 扩展屏 | 无 | 暂不 |
+| 13_rs485_test / 14_twai_transmit | RS485 / CAN | 无 | **以后接工业外设时**再搬，架构已留位（`dev_rs485.c` / `dev_twai.c`） |
+| 15_nvs_counter / 16_freertos_tasks / 17_system_monitor | NVS/任务/监控示例 | 无 | 概念参考，不搬 |
+| 18_mp4_player | SD 卡视频播放 | 无 | 以后（与音频共用 `esp_player` 路线时再上） |
+| Arduino 示例（含摄像头） | CSI 摄像头 | 无 | 以后 |
+
+**BSP 组件用不用：不用。**
+`waveshare/esp32_p4_wifi6_touch_lcd_7b` 3.0.1 的能力表是 DISPLAY / TOUCH / AUDIO / SPEAKER / MIC / SDCARD，
+听着很全，但它会把 `esp_lvgl_adapter` 与 LVGL 版本一起钉住，而我们已经自己接好显示与触摸并跑在 **LVGL 9.6**。
+⇒ **把 BSP 当参考实现**：抄它的 `esp_codec_dev` 配置与 SD 挂载参数，不把它加进依赖（`idf_component.yml` 保持不变）。
+
+**这条也回答了一个隐含问题**：外设驱动不会从 BSP 自动获得，得一个个搬——所以 §4.1 的设备注册表不是"过度设计"，
+是**逐个搬驱动时唯一能让 main.c 不长大的办法**。
 
 ---
 
@@ -245,9 +351,9 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 | 阶段 | 做什么 | 不动什么 | 验收 |
 |---|---|---|---|
 | **P0** | 冻结现状（打 tag）；写本文档；把 `components/ui/` 移出构建 | 全部运行代码 | 编译体积变小，界面不变，65fps |
-| **P1 只搬不改** | 抽 `board_i2c`（从 board_touch 里剥总线）；建 `board_pins.h`；`main.c` 只保留组装 | UI、net 逻辑 | 触摸坐标仍连续；编译通过；无新增警告 |
+| **P1 只搬不改** | 建 `board_pins.h`（引脚单点定义）+ `bus/board_i2c.c`（从 board_touch 里剥总线）+ `board_devices.c` 注册表；只登记已存在的 2 个设备（ek79007 / gt911）；`main.c` 只留 `board_init_all()` | UI、net 逻辑、显示参数 | 触摸坐标仍连续；界面不变；**`main.c` 行数下降 ≥40%**；无新增警告 |
 | **P2 上框架** | 引入 `fw_ctx` / `fw_event` / `fw_app`；把 4 页改成 4 个 app；导航从"LVGL 点击"变成"intent → `fw_app_switch`" | 生成的界面本身 | 4 页能切；事件订阅生效；`main.c` ≤ 80 行 |
-| **P3 接音频（先窄后宽）** | `board_audio_hw` + `svc_audio_out`（先只支持 1 路流）→ 用 `esp_audio_simple_player` 放 SD 卡 MP3 | UI | 喇叭出声；音量可调；帧数不掉到 55 以下 |
+| **P3 接音频（先窄后宽）** | `bus/board_i2s.c` + `dev/dev_es8311.c` + `dev/dev_es7210.c` + `svc_audio_out`（先只支持 1 路流）→ 用 `esp_audio_simple_player` 放 SD 卡 MP3 | UI | 喇叭出声；音量可调；帧数不掉到 55 以下 |
 | **P4 验证复用（关键一步）** | 同一播放器换 HTTP 源播网络流；再加第二路流（提示音）→ 验证混音 + duck | — | **"SD 播"与"WiFi 播"走同一条代码路径**；提示音不打断音乐 |
 | **P5 麦克风** | `svc_audio_in` + `esp_capture` AEC；录音落 SD | — | 边放边录，回声被抑制 |
 
@@ -262,7 +368,8 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 2. **不引入 C++ / 面向对象框架**。单人项目 + LVGL/IDF 全是 C，vtable 足够；C++ 只增加心智与体积。
 3. **不做多 app 同屏并行**。单前台 + 后台服务足够；分屏会让布局与输入路由复杂度翻倍。
 4. **不自己写解码器 / 重采样**。用官方 `esp_audio_codec` / GMF。
-5. **不预设计摄像头、传感器、CAN/485 的接口**（板上有 PH2.0 口，但现在没有使用者）。
+5. **不给还没用上的外设写代码**。注册表里可以留注释行，但不写 `dev_rs485.c` 的实现、
+   不定义 CAN/摄像头的接口 —— **"留位置"和"预设计"是两件事**：前者只是目录约定，后者是凭空猜接口。
 6. **不把 LVGL 包进"UI 抽象层"**。LVGL 就是视图层本体，再包一层只会让 bug 更难查。
 7. **不为"将来的多任务"提前上 RTOS 抽象**。FreeRTOS 原语直接用。
 
@@ -276,14 +383,19 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
    界面上不写业务逻辑（现在 `main.c` 里那 3 条运行期补丁就是"逻辑漏进视图"的例子）。
 4. **`components/ui/` 是否立即移出构建**：我建议移出（死代码，占 flash，误导后来者）。
 
+另有一条**不阻塞设计、但决定 P1 之后排期**的：外设优先级——
+**先做音频（P3–P5），还是先补工业口（RS485 / CAN）？** 我建议先音频：它有"多路并发"这个真实场景，
+能把 §6/§7 那套混音与仲裁真正验证一遍；工业口是单线程收发的活，什么时候做都不改架构。
+
 ---
 
 ## 13. 现状 → 目标 映射（给落地时对照）
 
 | 现在 | 目标 | 动作 |
 |---|---|---|
-| `main/main.c` 265 行（板级 + UI + net + 探针 + 任务） | ~60 行组装 | 拆到 board / services / framework |
-| `components/board/board_touch.c` 内部 init I2C | `board_i2c.c` + touch 只申请设备 | 抽出总线 |
+| `main/main.c` 265 行（板级 + UI + net + 探针 + 任务） | ~60 行组装 | 拆到 board / services / framework；设备走注册表 |
+| `components/board/board_touch.c` 内部 init I2C | `bus/board_i2c.c` + touch 只申请设备 | 抽出总线 |
+| `components/board/board_display.c` | `dev/dev_ek79007.c` + `bus/board_i2s.c`(无关) | 拆显示与设备 |
 | `components/net/*` | `services/svc_net.*` | 包一层，接口不变 |
 | `components/ui/`（死代码） | 删除 | 移出构建 |
 | `generated/ui_p4/` | 保留 + `ui_view/ui_bind.c` | 单向数据流 |
