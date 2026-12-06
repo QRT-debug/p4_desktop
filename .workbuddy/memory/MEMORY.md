@@ -22,7 +22,9 @@
 | `Desktop/esp32-p4-panel` | 旧工程 `project(deskpanel)`，JD9366 10 寸屏，**无 git**，别碰 |
 | `Desktop/sample_project` | S31 老工程（esp32s31），**记忆在那边，别混** |
 
-板子：微雪 **7B**（SKU 32510）P4NRW32 + 32MB Flash + 32MB PSRAM；屏 EK79007 1024×600；触摸 GT911；串口 **COM7**（CH343P）。
+板子：微雪 **7B**（SKU 32510）P4NRW32 + 32MB Flash + 32MB PSRAM；屏 EK79007 1024×600；触摸 GT911。
+串口 **COM7 = `VID_303A&PID_1001` 的 USB-Serial-JTAG**（2026-12-07 用 WMI 实查，**不是 CH343P**）；
+H1 的 CH343P 没插时不会枚举，插上是另一个号（历史记录为 COM6）。两路都能烧、都能看日志。
 
 ## 3. 硬规则（违反就白干）
 

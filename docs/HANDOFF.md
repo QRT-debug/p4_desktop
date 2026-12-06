@@ -84,6 +84,9 @@ Refresh this file after substantial work. Treat work as substantial when at leas
       让导出把 18px 与 64px 的字都生成齐，再导出。**在此之前不要接时钟。**
 22. 运行期补丁现在是 3 条（`ledNet` 隐藏、`tblParam` 高度 232、screen 关滚动），
     都在 `app_main()` 的 `aidogui_init()` 之后，画布正式改好后应删掉。
+23. **COM7 是 USB-Serial-JTAG，不是 CH343P**（2026-12-07 WMI 实查：`VID_303A&PID_1001`）。
+    旧记忆里"H1 CH343P = COM6 / H2 JTAG = COM7"的对应关系没错，错的是后来把 COM7 标成 CH343P。
+    CH343P 没插就不枚举；两路都能烧、都能看日志（IDF 6.1 默认开 USB-JTAG 次级 console）。
 
 ## Open Questions
 
@@ -91,7 +94,9 @@ Refresh this file after substantial work. Treat work as substantial when at leas
    不定这个，后面做啥都可能返工。
 2. **交互逻辑已对齐但未实现**：4 页 + 屏保（5 分钟无操作进屏保、触摸退出）+ 首页只读不可点、操作全在媒体/设置页。
 3. ~~画布 pending 事务未接受~~ → **已解开**（2026-12-07 01:25 `transaction: null`），导出通道畅通。
-4. 字库策略：是否现在就换全字库（为 WiFi 名/歌名这类动态内容做准备）。
+4. 字库策略（**已升级为"卡住时钟"的硬问题**，见 §21）：
+   - 只补 `0123456789:` → 时钟能走，但 WiFi 名/歌名/城市等动态文字仍是方块；
+   - 换全字库（≈1.2MB，app 分区余 82%，放得下）→ 一劳永逸。
 5. PPA 值不值得做（当前界面矢量为主，收益 20~30%；做壁纸轮播才 50%+）。
 
 ## Recommended Next Steps
@@ -100,7 +105,8 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 2. ~~在 AiDoGUI 里点「接受」，解开画布锁~~ → **已解开，跳过**。
 3. **在画布里改文案**（不要改 `main.c`——那样加不了中文），导出 → 同步 → 编译 → 烧。
 4. 建其余三屏（媒体/时钟/设置）+ 给导航绑 `LV_EVENT_CLICKED` → `lv_screen_load_anim(..., MOVE_LEFT, 200)`。
-5. 接数据：`aidogui_ui.screen1.lblTime` ← `net_time_get_hhmm()`；`lblClockTop` 同理；表格内存行 ← `esp_get_free_heap_size()`。
+5. 接数据：**先补字库**（见 §21，画布加隐藏文案 `0123456789:` 并导出），
+   再 `aidogui_ui.screen1.lblTime` ← `net_time_get_hhmm()`；`lblClockTop` 同理；表格内存行 ← `esp_get_free_heap_size()`。
 6. （可选，最后做）PPA。
 
 ## How To Resume In A New Chat
@@ -115,7 +121,12 @@ If the skill is unavailable, use:
 
 补充（本项目特有）：
 - 详细版当日记录见 `docs/HANDOFF_2026-12-07.md`（294 行，含完整命令与逐坑细节）
-- 项目记忆在 `.workbuddy/memory/MEMORY.md`（注意：`sample_project/.workbuddy/memory/` 是 **S31 老项目**，别混）
+- 项目记忆在 `.workbuddy/memory/MEMORY.md`（**2026-12-07 已精简为 6.4KB 索引版**，按"现在在哪 → 硬规则 → 环境 → 参考"排序；
+  历史细节在 `.workbuddy/memory/MEMORY_DETAIL.md`）
+- ⚠️ `sample_project/.workbuddy/memory/` 是 **S31 老项目**，别混
+
+**本文件快照**：2026-12-07 01:45 / commit `ddcd271` 之后。下次开工先看 `git log -1`，
+若 commit 变了而本文没变，说明中间有活干过但没刷新交接 —— 以代码为准。
 
 ### 开工先跑这三条（确认环境还活着）
 
@@ -129,9 +140,11 @@ python tools/aidogui.py call get_editor_state \
 # 2) 固件是否可编译（不改代码，只验证工具链）
 idf.py build
 
-# 3) 板子在不在（COM7）
-#    powershell: [System.IO.Ports.SerialPort]::GetPortNames()
+# 3) 板子在不在（当前 COM7 = USB-Serial-JTAG）
+#    powershell: Get-CimInstance Win32_PnPEntity | ? { $_.Name -match 'COM\d+' }
 ```
+
+（2026-12-07 01:26 实跑：三条全通 —— 画布 `transaction: null`、build 成功 1.14MB / 余 82%、COM7 在。）
 
 **如果第 1 条报 `PROJECT_SESSION_MISMATCH`** ⇒ AiDoGUI 没开，或它重启过（session.json 会重新生成，`tools/aidogui.py` 会自动重读）。
 **报 `AI_TRANSACTION_PENDING`** ⇒ 上一轮有未接受的事务，需要用户在 AiDoGUI 里点「接受」或「撤销」。

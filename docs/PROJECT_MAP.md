@@ -59,4 +59,5 @@
 
 - DSI: 2 lane × 1000 Mbps，`DPI_BUFFER_NUMS=3`（TRIPLE_PARTIAL 强制），RGB565
 - 背光：LEDC 10bit @ **5kHz**，GPIO32
-- 串口：**COM7**（CH343P）；烧录 `idf.py -p COM7 -b 1500000 flash`
+- 串口：**COM7 = USB-Serial-JTAG**（`VID_303A&PID_1001`，2026-12-07 WMI 实查；**不是 CH343P**）。
+  H1 的 CH343P 未插时不枚举，插上会占用另一个端口号（历史为 COM6）。烧录 `idf.py -p COM7 -b 1500000 flash`
