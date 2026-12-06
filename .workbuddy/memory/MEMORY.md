@@ -20,10 +20,9 @@
   ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；
   引脚命名陷阱（GPIO9 是 P4 的 .dout 不是 .din）见 ARCHITECTURE §9.4。
   `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
-  **音频栈 A = GMF**：`esp_audio_simple_player`+`esp_audio_render` 已装（IDF 6.1 编过）；
-  **`board_audio.c`【已出声】**：ES8311 认到（地址宏 **0x30** 可用）、MCLK、PA=53、hw_gain 3.3V；
-  ★ **必须 `open()`+`set_out_mute(false)`**，漏了＝日志全对、喇叭静音；只占 **+120KB**；字段名按 v2.0-beta 写。
-  `esp_capture`（mic/AEC）等那步再装；`ref/` = 官方仓库克隆。
+  **音频栈 A = GMF**（`simple_player`+`audio_render` 已装）；**`board_audio.c`【已出声】**：
+  ES8311 地址宏 **0x30** 可用、MCLK、PA=53、hw_gain 3.3V、**必须 `open()`+`set_out_mute(false)`**
+  （漏了＝日志全对、喇叭静音）；只占 **+120KB**；字段名按 v2.0-beta。`ref/` = 官方仓库克隆。
 
 ## 2. 工程身份（别再搞错目录）
 
@@ -40,9 +39,8 @@ H1 的 CH343P 没插时不会枚举，插上是另一个号（历史记录为 CO
 ## 3. 硬规则（违反就白干）
 
 1. **`generated/ui_p4/` 不许手改** —— 下次导出覆盖；要改去画布改。
-2. **★★★ 字库只含「画布里出现过的字」**：`characters` 只是上限，导出按画布实际字符生成位图 ⇒ 运行时写画布没有的中文/数字**必成方块**。新文案先在画布写一遍；动态内容（WiFi 名/歌名）必须换全字库（≈1.2MB，app 分区余 82%）。
-   **现成证据**：导出的 64px 大时间字体只有 `2 3 5 :`（只够画布上的「22:53」），18px 正文缺 `7` 和 `9`
-   ⇒ **接时钟前必须在画布补一条 `0123456789:` 再导出**，否则 07/09/17/19 点全是方块。
+2. **★★★ 字库只含「画布里出现过的字」**：`characters` 只是上限，导出按画布实际字符生成位图 ⇒ 运行时写画布没有的中文/数字**必成方块**。新文案先在画布写一遍；动态内容（WiFi 名/歌名）必须换全字库（≈1.2MB）。
+   **证据**：64px 时间字体只有 `2 3 5 :`，18px 正文缺 `7 9` ⇒ 接时钟前必须在画布补 `0123456789:` 再导出。
 3. **导出后必须改名**：`ui.h` → `aidogui_ui.h`，并 sed 改所有 include（含 `"../ui.h"`），否则撞 `components/ui/include/ui.h`（手写那套，死代码但仍在编译）。
 4. **导出目录只能是工程内子目录**（`...\Projects\p4\export`）；`D:\p4_out` 报 `EPERM: mkdir 'D:\'`。
 5. **改 `sdkconfig` 无效**（生成物）⇒ 改 `sdkconfig.defaults`，删 `sdkconfig` 重新生成。
@@ -60,8 +58,8 @@ idf.py build;  idf.py -p COM7 -b 1500000 flash
 ```
 
 ```bash
-python tools/aidogui.py list|schema <tool>|call <tool> '<json>'|batch steps.json   # 画布（AiDoGUI 要开着）
-cd sim/build && cmake --build . --target p4_sim_gen -j 8 && ./p4_sim_gen.exe        # 验生成的 UI
+python tools/aidogui.py list|schema|call|batch steps.json   # 画布（AiDoGUI 要开着）
+cd sim/build && cmake --build . --target p4_sim_gen -j 8 && ./p4_sim_gen.exe   # 验生成的 UI
 python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 ```
 
@@ -82,7 +80,7 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 
 ## 7. 已确认的坑（速查，细节见 HANDOFF_2026-12-07.md）
 
-- **画布**：`lv_obj` 默认 `bgOpa=0`/`padAll=18`（要底色必须 255）；`arc` 用 `arcColor`；`scrollDir` 走 `properties.scrolling`；**撤销会回滚字体** ⇒ 重跑 `prepare_font_assets`。
+- **画布**：`lv_obj` 默认 `bgOpa=0`/`padAll=18`（要底色必须 255）；`arc` 用 `arcColor`；**撤销会回滚字体** ⇒ 重跑 `prepare_font_assets`。
 - **screen 默认可滚动** ⇒ `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`（工具改不到 screen）。
 - **PPA 开不了（三坑）**：`LV_DRAW_BUF_ALIGN`=**128** / `FAST_MEM_USE_IRAM` 冲突 / `esp_lv_decoder` 也要 `driver/ppa.h`；收益仅 20~30%。
 - **频闪 = 面板物理收敛**，不是代码（本板烧约 10 次一次没闪）。**perf monitor 的 CPU% 是自举假象**。
@@ -93,12 +91,13 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 - **已退役**：手写 4 页 UI → `legacy/ui/`（不编译）。★ 实测移出前后固件同体积 ⇒ **死代码不占 flash**。
 - 组件：`board`（显示/触摸/背光/**I2C 单所有者**/诊断/设备表）/ `net`（WiFi+C6+SNTP）/
   `ui_fonts`（**未启用但保留**：已编译未链接，flash 占 **0**；要用加 `REQUIRES ui_fonts`，代价 ≈670KB）。
-- ✅ 已落地：`board_i2c.c` 独占 I2C(8/7)；`board_devices.c` **设备注册表**（display/lvgl 致命，
-  gt911/backlight/sdcard 降级）；诊断 → `board_diag.c`，`main.c` **265 → 174 行**。
-  启动实测：display 204ms / 触摸 47ms / LVGL 9ms。
+- ✅ 已落地：`board_i2c.c` 独占 I2C(8/7)；`board_devices.c` 设备注册表（display/lvgl 致命，
+  gt911/backlight/sdcard 降级）；`main.c` **265 → 174 行**；启动 display 204ms / 触摸 47ms / LVGL 9ms。
 - 工具：`python tools/boot_log.py COM7`（复位抓启动日志，自带判据）。
-- ⏳ 未做：services/framework/apps 三层、音频 —— 等拍板。
+- ⏳ 未做：services/framework/apps 三层。
+  ★ **音频待改（用户 2026-12-07 06:06 定，等他叫）**：采样率**固定 48k、不跟文件走**（跟着硬件）；
+  现在还是"按源采样率重开 codec"（44.1k 的歌音调正确）。改后 44.1k 源会变调，需先重采样到 48k。
 
 ## 9. 参考（需要时按指针查 MEMORY_DETAIL.md）
 
-亚克力底板与紧固件（`hardware/acrylic/`）· 分区表（双 OTA 6MB + spiffs 8MB + fatfs 11.8MB）· 模拟器 CMake（`LV_BUILD_CONF_PATH`、SDL2 include/link 顺序、MinGW 无 `localtime_r`）· WiFi（IDF 6.1 内置 wifi_remote 别外挂、esp_hosted 补 SDMMC、`TZ=CST-8`）。
+亚克力/紧固件见 `hardware/acrylic/` · 分区表（双 OTA 6MB + spiffs 8MB + fatfs 11.8MB）· 模拟器 CMake（SDL2 顺序、MinGW 无 `localtime_r`）· WiFi（内置 wifi_remote 别外挂、`TZ=CST-8`）。
