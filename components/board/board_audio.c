@@ -173,12 +173,14 @@ esp_err_t board_audio_set_fs(uint32_t rate)
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* 顺序：先关 codec → 改 I2S 时钟 → 按新 fs 重开 codec（出厂固件也是这个顺序）。 */
+    /* 顺序：先关 codec → 改 I2S 时钟 → 按新 fs 重开 codec（出厂固件也是这个顺序）。
+     * ★★ 只重配 **tx**（2026-12-07 踩过）：全双工时 rx 与 tx 共用同一端口的时钟，
+     *   对 rx 再调 i2s_channel_reconfig_std_clock 会返回错误，导致整个 set_fs 失败
+     *   ⇒ codec 停在"已关闭"状态 ⇒ 之后写进去的 PCM 全被丢掉，表现是完全没声。 */
     esp_codec_dev_close(s_spk);
 
     const i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
     ESP_RETURN_ON_ERROR(i2s_channel_reconfig_std_clock(s_tx, &clk), TAG, "reclock tx");
-    ESP_RETURN_ON_ERROR(i2s_channel_reconfig_std_clock(s_rx, &clk), TAG, "reclock rx");
 
     esp_codec_dev_sample_info_t fs = {
         .sample_rate     = rate,
