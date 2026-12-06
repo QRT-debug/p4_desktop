@@ -22,3 +22,14 @@ dependencies:
   #    / 'ESP_WIFI_NAN_NDP_PMK_LEN' undeclared（2026-12-06 实测踩过）。
   espressif/esp_hosted:
     version: "1.4.*"
+
+  # ---- 音频：走 ESP-GMF（2026-12-07 定案"一套栈"）----
+  # ★ 分三批装，别一次全拉：
+  #   ① 解码 + 混音（现在）：gmf_core / gmf_audio / gmf_io / esp_audio_render / esp_audio_simple_player
+  #   ② 麦克风 + AEC（以后）：esp_capture —— 它会拖进 gmf_video + esp-sr + esp_video + esp32-camera，
+  #      体积大得多，没有麦克风需求之前不要装。
+  # 版本：官方 v1.0 起 API stable（2026-07 发布），这里钉 1.1.x。
+  espressif/esp_audio_simple_player:
+    version: "~1.1.0"     # 解码播放：SD / HTTP / Flash 三种 IO 源，PCM 走回调给上层
+  espressif/esp_audio_render:
+    version: "~1.1.0"     # 多路 PCM 混音 → 单一输出（依赖 gmf_core + gmf_audio）
