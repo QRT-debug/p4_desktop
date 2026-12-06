@@ -24,6 +24,28 @@
 
 static const char *TAG = "app";
 
+/* ★ 把"这次重启是谁造成的"写进日志（2026-12-07 用户被"重启"搞糊涂过）：
+ *   USB/UART/EXT  = 烧录或工具复位（我干的）
+ *   PANIC / 看门狗 = 程序自己崩了（要看 backtrace）
+ *   没这行日志，就只能靠猜。 */
+static const char *reset_reason_str(esp_reset_reason_t r)
+{
+    switch (r) {
+    case ESP_RST_POWERON:  return "POWERON 上电";
+    case ESP_RST_EXT:      return "EXT 外部引脚复位";
+    case ESP_RST_SW:       return "SW 软件重启(esp_restart)";
+    case ESP_RST_PANIC:    return "PANIC 程序崩溃 ★";
+    case ESP_RST_INT_WDT:  return "INT_WDT 中断看门狗 ★";
+    case ESP_RST_TASK_WDT: return "TASK_WDT 任务看门狗 ★";
+    case ESP_RST_WDT:      return "WDT 其它看门狗 ★";
+    case ESP_RST_DEEPSLEEP:return "DEEPSLEEP 深睡唤醒";
+    case ESP_RST_BROWNOUT: return "BROWNOUT 欠压 ★";
+    case ESP_RST_SDIO:     return "SDIO 复位";
+    case ESP_RST_USB:      return "USB 串口复位（烧录 / 工具抓日志）";
+    default:               return "UNKNOWN 未识别";
+    }
+}
+
 static inline bool ui_lock(void)   { return esp_lv_adapter_lock(-1) == ESP_OK; }
 static inline void ui_unlock(void) { esp_lv_adapter_unlock(); }
 
@@ -102,6 +124,8 @@ static void clock_task(void *arg)
 void app_main(void)
 {
     ESP_LOGI(TAG, "=== p4_desktop (board layer + generated ui + wifi) ===");
+    ESP_LOGI(TAG, "reset reason: %s [%d]", reset_reason_str(esp_reset_reason()),
+             (int)esp_reset_reason());
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 
     /* 板级初始化：按 board_devices.c 里的注册表顺序执行。
