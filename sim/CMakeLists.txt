@@ -1,0 +1,81 @@
+# p4_desktop PC 模拟器（LVGL + SDL2）
+#
+# 与板子共用：
+#   - LVGL 源码：../managed_components/lvgl__lvgl （同一份 9.6.0）
+#   - 中文字库：../components/ui_fonts         （同一份 cn18 五件套）
+# 所以 PC 上看到的中文、颜色、布局就是板子上的样子。
+#
+# 生成/编译（MSYS2 MinGW-w64）：
+#   cmake -S sim -B sim/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+#         -DCMAKE_C_COMPILER=C:/msys64/mingw64/bin/gcc.exe \
+#         -DCMAKE_CXX_COMPILER=C:/msys64/mingw64/bin/g++.exe
+#   cmake --build sim/build -j 8
+# 运行（需 SDL2.dll）：
+#   PATH=C:\msys64\mingw64\bin;%PATH%  →  sim\build\p4_sim.exe
+
+cmake_minimum_required(VERSION 3.20)
+project(p4_desktop_sim LANGUAGES C CXX)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+
+if(NOT DEFINED MSYS2_MINGW_ROOT)
+    set(MSYS2_MINGW_ROOT "C:/msys64/mingw64" CACHE PATH "MSYS2 mingw64 根目录（提供 SDL2）")
+endif()
+
+# ---------------- SDL2 ----------------
+find_package(SDL2 REQUIRED)
+
+# ---------------- LVGL（与板子同一份源码） ----------------
+set(LVGL_DIR "${CMAKE_CURRENT_LIST_DIR}/../managed_components/lvgl__lvgl")
+if(NOT EXISTS "${LVGL_DIR}/lvgl.h")
+    message(FATAL_ERROR "找不到 LVGL 源码：${LVGL_DIR}（先让板子工程拉过组件）")
+endif()
+
+set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_LIST_DIR}/lv_conf.h" CACHE FILEPATH "" FORCE)
+add_subdirectory("${LVGL_DIR}" "${CMAKE_BINARY_DIR}/lvgl")
+
+# LVGL 的 SDL 驱动内部是 #include "SDL2/SDL.h"，所以要暴露 mingw 的 include 根目录
+target_include_directories(lvgl PUBLIC "${MSYS2_MINGW_ROOT}/include")
+target_link_libraries(lvgl PUBLIC SDL2::SDL2)
+
+# ---------------- 中文字库（与板子同一份） ----------------
+set(FONT_DIR "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts")
+set(FONT_SRCS
+    "${FONT_DIR}/src/ui_font_cn18.c"
+    "${FONT_DIR}/src/ui_font_cn18b.c"
+    "${FONT_DIR}/src/ui_font_cn18c.c"
+    "${FONT_DIR}/src/ui_font_cn18d.c"
+    "${FONT_DIR}/src/ui_font_cn_punct.c"
+)
+foreach(f ${FONT_SRCS})
+    if(NOT EXISTS "${f}")
+        message(FATAL_ERROR "缺少字库源文件：${f}")
+    endif()
+endforeach()
+
+# ---------------- 可执行文件 ----------------
+add_executable(p4_sim
+    main.c
+    ${FONT_SRCS}
+)
+
+target_include_directories(p4_sim PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}"
+    "${FONT_DIR}/include"
+)
+
+target_link_libraries(p4_sim PRIVATE
+    lvgl
+    SDL2::SDL2main
+    SDL2::SDL2
+)
+
+# 让 Windows 上双击/命令行运行都能找到 SDL2.dll
+if(WIN32)
+    add_custom_command(TARGET p4_sim POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim>"
+        COMMENT "copy SDL2.dll next to p4_sim.exe")
+endif()
