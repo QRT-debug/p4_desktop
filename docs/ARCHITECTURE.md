@@ -191,7 +191,8 @@ esp_err_t audio_out_set_master_volume(uint8_t vol_0_100);
 内部实现约定（定死，否则混音必出错）：
 
 - 一路**独立的写线程**按固定节拍（20 ms / 块）从各路 ringbuf 取样本；
-- 内部统一到 **48 kHz / 16 bit / 2 ch**；不匹配的走 ASRC（或直接用 GMF 的 transformer）；
+- 内部统一到 **48 kHz / 16 bit / MONO**（ES8311 + NS4150B 都是单声道，硬件上就没有立体声输出）；
+  不匹配的走 ASRC（或直接用 GMF 的 transformer）；
 - 求和后**饱和裁剪**（不是回绕），再乘主音量；
 - 某路 ringbuf 空 → 该路补静音（**不要等它**，否则一路卡住全系统）；
 - 所有流关闭 → 延时 200 ms 后放 PA 并使 I2S 空闲（省电 + 防爆音）。
@@ -322,9 +323,11 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 2. **TF 卡与 C6 的 SDIO 完全独立**（39–44 对 14–19/54，两组无交集）
    ⇒ 上一轮担心的"存储与网络初始化顺序耦合"**不存在**。
    我原先写成"推断：P4 有两个 SDMMC 控制器"，现在可以确认**板上就是两套独立引脚**。
-3. ★ **麦克风不是普通立体声 I2S，而是 TDM 4 声道**（ES7210 `SDOUT1/TDMOUT`）。
-   ⇒ `svc_audio_in` 必须按 **TDM、4 slot** 配置；AEC 要用多麦阵列就靠这个。
-   这条会影响 §6.2 的接口（`channels` 不是 2 而是最多 4）——**之前的设计按"立体声"写的，是错的**。
+3. ★ **麦克风的"4 声道"是硬件能力，不是默认配置**（2026-12-07 读 BSP 源码后修正）。
+   ES7210 是 4 路 ADC、`SDOUT1/TDMOUT` 支持 TDM，但**微雪 BSP 默认只跑 MONO 单麦**
+   （`BSP_I2S_DUPLEX_MONO_CFG` = `I2S_SLOT_MODE_MONO`）。
+   ⇒ 要 4 路阵列/AEC 必须自己把 slot_mode 配成 TDM 并调 ES7210 的通道寄存器；
+     不配就是"单麦正常工作、多麦拿不到"，不会报错。
 4. **I2C 一条线上挂了 5 类设备**：GT911（触摸）+ ES8311（codec）+ ES7210（ADC）+ MIPI-CSI 的 SCCB + 外部 PH2.0 I2C 口。
    ⇒ "总线单所有者 + 设备注册"在这里**不是设计偏好，是硬需求**：谁都不能自己 `i2c_new_master_bus()`。
 5. **板上只有一条 I2S**，录音与播放共用同一组 MCLK/SCLK/LRCK
@@ -364,6 +367,53 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 
 **这条也回答了一个隐含问题**：外设驱动不会从 BSP 自动获得，得一个个搬——所以 §4.1 的设备注册表不是"过度设计"，
 是**逐个搬驱动时唯一能让 main.c 不长大的办法**。
+
+### 9.4 ★★ 参考实现：微雪 BSP 源码坐标（不引依赖，只抄参数）
+
+**为什么不引依赖（实测，不是记忆）**：版本求解器直接给出了结论——
+
+```
+- waveshare/esp32_p4_wifi6_touch_lcd_7b (3.0.1) depends on lvgl/lvgl (~9.5.0)
+- waveshare/esp32_p4_wifi6_touch_lcd_7b (3.0.2) depends on lvgl/lvgl (~9.5.0)
+- project depends on lvgl/lvgl (9.6.0)          ⇒ version solving failed
+```
+
+**但它的源码是最好的参考**，而且**不需要下载**——manifest 里写死了仓库坐标：
+
+```
+仓库: https://github.com/waveshareteam/Waveshare-ESP32-components.git
+路径: bsp/esp32_p4_wifi6_touch_lcd_7b
+```
+
+关键参考文件：`esp32_p4_wifi6_touch_lcd_7b.c`（707 行，
+其中 `bsp_audio_init()` / `bsp_audio_codec_speaker_init()` / `bsp_audio_codec_microphone_init()` 三块是音频）
+
+#### 抄出来的、能直接用的参数（2026-12-07 读源码）
+
+| 项 | BSP 里的值 | 说明 |
+|---|---|---|
+| ES8311 地址 | `ES8311_CODEC_DEFAULT_ADDR` | **不用猜**，用这个宏（esp_codec_dev 定义） |
+| ES7210 地址 | `BSP_ES7210_CODEC_ADDR` = `ES7210_CODEC_DEFAULT_ADDR` | 同上 |
+| PA 使能 | `es8311_cfg.pa_pin = GPIO53`，`pa_reverted = false` | **由 codec 驱动管**，别自己拉 GPIO |
+| 硬件增益 | `.hw_gain = { pa_voltage = 5.0, codec_dac_voltage = 3.3 }` | 影响音量标定；我们板是 3.3V 供电，**5.0 这个值要核实** |
+| I2S 角色 | `I2S_ROLE_MASTER` + `auto_clear = true` | 全双工：`i2s_new_channel(&cfg, &tx, &rx)`，一条 I2S 两个 channel |
+| slot 格式 | `I2S_STD_PHILIP_SLOT_DEFAULT_CONFIG(16bit, **MONO**)` | 不是 stereo；默认采样率 22050，可按需改 48k |
+| MCLK | `use_mclk = true`，`invert_mclk/sclk = false` | — |
+| codec 模式 | `ESP_CODEC_DEV_WORK_MODE_DAC`（放音）/ 麦克风用 `ESP_CODEC_DEV_TYPE_IN` | 收发是两个独立的 esp_codec_dev 句柄，共用同一个 I2S data_if |
+
+#### ★ 一个必须记住的命名陷阱
+
+同一个引脚，**BSP 和我们的板级表命名方向相反**，抄错了 `.dout`/`.din` 会对调（表现为"放音没声/录到噪声"）：
+
+| GPIO | BSP 宏（站在 P4 视角） | 我们的 board.h（站在器件视角） | 填进 `i2s_std_gpio_config_t` 时 |
+|---|---|---|---|
+| **9** | `BSP_I2S_DOUT`（P4 **输出**） | `BOARD_I2S_DIN_GPIO`（进 codec） | 填 **`.dout`** ← 别被名字骗 |
+| **11** | `BSP_I2S_DSIN`（P4 **输入**） | `BOARD_I2S_DOUT_GPIO`（出 codec） | 填 **`.din`** |
+| 12 / 13 / 10 | SCLK / MCLK / LCLK | 同 | `.bclk` / `.mclk` / `.ws` |
+
+⇒ 建议在 `board_audio.c` 里**加一行编译期注释或静态断言式注释**，写明这个对应关系。
+  更稳的做法：把 board.h 的两个宏改名成 `BOARD_I2S_P4_TX_GPIO`(9) / `BOARD_I2S_P4_RX_GPIO`(11)，
+  彻底消除"器件视角 vs SoC 视角"的歧义。
 
 ---
 
