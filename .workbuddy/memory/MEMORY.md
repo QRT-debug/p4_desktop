@@ -77,7 +77,6 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 - **screen 默认可滚动** ⇒ `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`（工具改不到 screen）。
 - **PPA 开不了（三坑）**：`LV_DRAW_BUF_ALIGN`=**128** / `FAST_MEM_USE_IRAM` 冲突 / `esp_lv_decoder` 也要 `driver/ppa.h`；收益仅 20~30%。
 - **频闪 = 面板物理收敛**，不是代码（本板烧约 10 次一次没闪）。**perf monitor 的 CPU% 是自举假象**。
-- `°` 在画布字库里有，`×` 没有（写 ASCII `x`）。
 
 ## 7. UI 与组件现状（含 2026-12-07 已完成的重构）
 
