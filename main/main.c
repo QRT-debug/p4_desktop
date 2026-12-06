@@ -8,7 +8,7 @@
  * ★ 所有 LVGL 调用必须在 esp_lv_adapter_lock() 临界区内。
  */
 #include "board.h"
-#include "ui.h"
+#include "aidogui_ui.h"      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "net_wifi.h"
 #include "net_time.h"
 
@@ -70,7 +70,7 @@ static void net_status_task(void *arg)
             }
 
             if (ui_lock()) {
-                ui_set_status(buf);
+                /* TODO: 接生成的 UI —— 顶栏状态控件句柄见 aidogui_objects.h */
                 ui_unlock();
             }
             ESP_LOGI(TAG, "topbar status: %s", buf);
@@ -90,13 +90,108 @@ static void clock_task(void *arg)
         if (net_time_get_hhmm(buf, sizeof(buf)) && strcmp(buf, last) != 0) {
             snprintf(last, sizeof(last), "%s", buf);
             if (ui_lock()) {
-                ui_set_clock(buf);
+                /* TODO: 接生成的 UI —— 大时间的控件句柄见 aidogui_objects.h */
                 ui_unlock();
             }
             ESP_LOGI(TAG, "clock: %s", buf);
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+}
+
+/* ★ 触摸坐标探针（临时诊断用）
+ *   目的：确认右边缘拖动时上报的坐标是否连续、能否到达 1023。
+ *   只打印变化点，避免刷屏。诊断完可删。 */
+static void touch_probe_task(void *arg)
+{
+    (void)arg;
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(NULL)) == NULL) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    ESP_LOGI(TAG, "touch probe ready");
+    int lastx = -9999, lasty = -9999;
+
+    while (1) {
+        int x = -1, y = -1, pressed = 0;
+        if (ui_lock()) {
+            if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
+                lv_point_t p;
+                lv_indev_get_point(indev, &p);
+                x = (int)p.x;
+                y = (int)p.y;
+                pressed = 1;
+            }
+            ui_unlock();
+        }
+        if (pressed && (x != lastx || y != lasty)) {
+            ESP_LOGI("touchprobe", "x=%d y=%d", x, y);
+            lastx = x;
+            lasty = y;
+        } else if (!pressed && lastx != -9999) {
+            ESP_LOGI("touchprobe", "released");
+            lastx = -9999;
+            lasty = -9999;
+        }
+        vTaskDelay(pdMS_TO_TICKS(30));
+    }
+}
+
+/* ★ FPS 统计（测试用）
+ *   不用 lv_refr_get_fps_avg()——那是内部头，9.6 已废弃且 -Werror=cpp 会拦。
+ *   改用公开事件：display 每次刷新完成发 LV_EVENT_REFR_READY，自己计数。 */
+static volatile uint32_t s_frames = 0;
+
+static void refr_ready_cb(lv_event_t *e)
+{
+    (void)e;
+    s_frames++;
+}
+
+static void fps_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(2500));    /* 等首屏画完 */
+    lv_display_t *disp = lv_display_get_default();
+    if (disp) {
+        lv_display_add_event_cb(disp, refr_ready_cb, LV_EVENT_REFR_READY, NULL);
+    }
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        uint32_t n = s_frames;
+        s_frames = 0;
+        ESP_LOGI("fps", "avg=%u fps", (unsigned)(n / 2));
+    }
+}
+
+/* ★ 动画压力测试（临时）：8 个方块来回移动，叠在生成界面之上。
+ *   用来对比「静止 65fps」与「持续重绘时的 fps」——静止时拉不开差距。
+ *   测完把 app_main 里的 stress_boxes() 调用删掉即可。 */
+static void stress_boxes(void)
+{
+    lv_obj_t *scr = lv_screen_active();
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *b = lv_obj_create(scr);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, 46, 46);
+        lv_obj_set_style_bg_color(b, lv_color_hsv_to_rgb(i * 45, 85, 95), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_60, 0);
+        lv_obj_set_style_radius(b, 8, 0);
+        lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_y(b, 60 + i * 62);
+
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, b);
+        lv_anim_set_values(&a, 20, 900);
+        lv_anim_set_duration(&a, 1400 + i * 160);
+        lv_anim_set_playback_duration(&a, 1400 + i * 160);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_x);
+        lv_anim_start(&a);
+    }
+    ESP_LOGI(TAG, "stress boxes: 8 moving objects");
 }
 
 void app_main(void)
@@ -109,18 +204,50 @@ void app_main(void)
     ESP_ERROR_CHECK(board_lvgl_start());
     ESP_ERROR_CHECK(board_backlight_on());
 
-    /* 三色快检：确认 MIPI 时序/颜色正常（每次开机 0.75s） */
+    /* 三色快检（早期验证 MIPI 时序用，已关闭）
+     * 需要排查时序/颜色时把这三行放开即可。
     color_flash(0xFF0000, 250);
     color_flash(0x00FF00, 250);
     color_flash(0x0000FF, 250);
     ESP_LOGI(TAG, "color test done");
+    */
 
-    /* 共享界面 */
+    /* 生成的界面（AiDoGUI 导出） */
     if (ui_lock()) {
-        ui_start();
+        aidogui_init();
+
+        /* ★ 运行期修补（生成代码不能改，重新导出会覆盖）：
+         *   1) lv_led 的径向渐变在 RGB565 + 局部重绘下会累积误差，连点/拖动时"化"掉 ⇒ 直接隐藏
+         *   2) 表格第 1 行状态改用文字，不再依赖那个孤立圆点
+         *   3) 表格 4 行需 220px，容器 196 会裁掉第 4 行 ⇒ 加到 232
+         * 画布侧正式调整好之后，这三条可以删。 */
+        if (aidogui_ui.screen1.ledNet) {
+            lv_obj_add_flag(aidogui_ui.screen1.ledNet, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (aidogui_ui.screen1.tblParam) {
+            lv_obj_set_height(aidogui_ui.screen1.tblParam, 232);
+            /* ★ 不要在这里改中文！字库只含"画布里出现过的字"，
+             * 运行时写画布没有的词（如「已连接」「在线」）会渲染成方块。
+             * 要改文字必须在 AiDoGUI 画布里改，再重新导出。 */
+        }
+
+        /* ★ 必须在初始化之后关掉 screen 的滚动：
+         *   生成的代码把 screen 建成默认可滚动对象，手指拖动会让整个画面偏移，
+         *   右边缘的控件（比如状态灯）会被裁掉看起来像"消失"。
+         *   工具只能改组件的 scrolling，screen 本身不在组件树里，所以在这里补。 */
+        lv_obj_t *scr = lv_screen_active();
+        if (scr) {
+            lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
+        }
         ui_unlock();
     }
-    ESP_LOGI(TAG, "ui_start done (components/ui)");
+    ESP_LOGI(TAG, "aidogui_init done (generated/ui_p4)");
+
+    if (ui_lock()) {
+        /* stress_boxes();   临时动画压力测试，2026-12-07 测完已关（静止 65fps / 8 方块 60fps） */
+        ui_unlock();
+    }
 
     /* WiFi（非阻塞；SSID 为空则不启动，顶栏显示"WiFi 未配置"） */
     esp_err_t err = net_wifi_start(CONFIG_APP_WIFI_SSID, CONFIG_APP_WIFI_PASSWORD);
@@ -128,6 +255,8 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
+    xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
+    xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));

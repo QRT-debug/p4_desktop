@@ -1,0 +1,299 @@
+I (13568) touchprobe: x=912 y=187
+I (13598) touchprobe: x=918 y=180
+I (13628) touchprobe: x=928 y=147
+I (13658) touchprobe: x=938 y=122
+I (13688) touchprobe: x=950 y=95
+I (13718) touchprobe: x=968 y=61
+I (13748) touchprobe: x=987 y=33
+I (13778) touchprobe: x=1001 y=14
+I (13810) touchprobe: released
+I (17980) touchprobe: x=983 y=143
+I (18310) touchprobe: released
+I (18460) touchprobe: x=985 y=153
+I (18700) touchprobe: released
+I (18910) touchprobe: x=995 y=108
+I (19120) touchprobe: released
+I (19300) touchprobe: x=991 y=145
+I (19510) touchprobe: x=998 y=128
+I (19540) touchprobe: released
+I (19690) touchprobe: x=999 y=92
+I (19900) touchprobe: x=999 y=98
+I (19930) touchprobe: x=999 y=107
+I (19960) touchprobe: x=998 y=109
+I (19990) touchprobe: x=998 y=111
+I (20020) touchprobe: x=999 y=113
+I (20050) touchprobe: released
+I (20202) touchprobe: x=996 y=131
+I (20352) touchprobe: x=997 y=130
+I (20382) touchprobe: x=1003 y=110
+I (20412) touchprobe: x=1008 y=99
+I (20442) touchprobe: released
+I (20562) touchprobe: x=1006 y=83
+I (20742) touchprobe: x=1004 y=93
+I (20772) touchprobe: x=1004 y=102
+I (20802) touchprobe: x=1004 y=103
+I (20832) touchprobe: x=1004 y=106
+I (20862) touchprobe: x=1004 y=109
+I (20892) touchprobe: released
+I (23172) touchprobe: x=978 y=121
+I (23262) touchprobe: x=982 y=117
+I (23292) touchprobe: x=1000 y=87
+I (23322) touchprobe: released
+I (23472) touchprobe: x=989 y=85
+I (23592) touchprobe: x=989 y=95
+I (23622) touchprobe: x=987 y=125
+I (23652) touchprobe: x=985 y=138
+I (23682) touchprobe: released
+I (23802) touchprobe: x=982 y=157
+I (23952) touchprobe: x=985 y=154
+I (23982) touchprobe: x=1000 y=127
+I (24012) touchprobe: released
+I (24222) touchprobe: x=1016 y=58
+I (24282) touchprobe: x=1015 y=63
+I (24312) touchprobe: x=1012 y=108
+I (24342) touchprobe: x=1012 y=142
+I (24372) touchprobe: released
+I (24612) touchprobe: x=951 y=91
+I (24672) touchprobe: x=946 y=114
+I (24702) touchprobe: x=943 y=161
+I (24732) touchprobe: released
+I (24882) touchprobe: x=926 y=199
+I (25002) touchprobe: x=933 y=189
+I (25032) touchprobe: x=956 y=155
+I (25062) touchprobe: x=959 y=148
+I (25092) touchprobe: released
+I (25242) touchprobe: x=937 y=112
+I (25302) touchprobe: x=935 y=128
+I (25332) touchprobe: x=935 y=162
+I (25362) touchprobe: x=934 y=192
+I (25392) touchprobe: x=934 y=225
+I (25422) touchprobe: x=934 y=251
+I (25452) touchprobe: released
+I (25602) touchprobe: x=949 y=272
+I (25692) touchprobe: x=952 y=268
+I (25722) touchprobe: x=969 y=230
+I (25752) touchprobe: x=977 y=211
+I (25782) touchprobe: released
+I (25932) touchprobe: x=974 y=126
+I (26052) touchprobe: x=973 y=135
+I (26082) touchprobe: x=973 y=164
+I (26112) touchprobe: x=971 y=170
+I (26142) touchprobe: x=970 y=172
+I (26172) touchprobe: x=969 y=174
+I (26202) touchprobe: x=968 y=178
+I (26232) touchprobe: released
+I (26352) touchprobe: x=982 y=213
+I (26472) touchprobe: x=996 y=185
+I (26502) touchprobe: released
+I (26652) touchprobe: x=1013 y=119
+I (26802) touchprobe: x=1012 y=133
+I (26832) touchprobe: x=1010 y=145
+I (26862) touchprobe: x=1008 y=151
+I (26892) touchprobe: x=1007 y=155
+I (26922) touchprobe: released
+I (27072) touchprobe: x=1012 y=210
+I (27162) touchprobe: released
+I (27402) touchprobe: x=1005 y=91
+I (27462) touchprobe: x=1003 y=93
+I (27492) touchprobe: x=998 y=130
+I (27522) touchprobe: x=995 y=152
+I (27552) touchprobe: x=991 y=163
+I (27584) touchprobe: released
+I (27734) touchprobe: x=931 y=103
+I (27824) touchprobe: x=932 y=112
+I (27854) touchprobe: x=935 y=155
+I (27884) touchprobe: x=939 y=178
+I (27914) touchprobe: x=945 y=188
+I (27944) touchprobe: released
+I (28184) touchprobe: x=933 y=157
+I (28304) touchprobe: x=946 y=145
+I (28334) touchprobe: x=957 y=124
+I (28364) touchprobe: released
+I (28514) touchprobe: x=977 y=75
+I (28574) touchprobe: x=976 y=89
+I (28604) touchprobe: x=976 y=113
+I (28634) touchprobe: x=976 y=129
+I (28664) touchprobe: x=973 y=147
+I (28696) touchprobe: x=971 y=161
+I (28726) touchprobe: x=966 y=183
+I (28756) touchprobe: released
+I (28876) touchprobe: x=960 y=216
+I (28966) touchprobe: x=962 y=215
+I (28996) touchprobe: x=988 y=174
+I (29026) touchprobe: released
+I (29206) touchprobe: x=980 y=107
+I (29266) touchprobe: x=979 y=121
+I (29296) touchprobe: x=976 y=148
+I (29326) touchprobe: x=974 y=164
+I (29356) touchprobe: x=974 y=176
+I (29386) touchprobe: x=974 y=186
+I (29416) touchprobe: x=974 y=190
+I (29446) touchprobe: x=973 y=200
+I (29476) touchprobe: released
+I (29596) touchprobe: x=992 y=103
+I (29656) touchprobe: x=991 y=106
+I (29686) touchprobe: x=989 y=141
+I (29716) touchprobe: x=990 y=153
+I (29746) touchprobe: x=990 y=166
+I (29776) touchprobe: x=993 y=176
+I (29806) touchprobe: released
+I (29956) touchprobe: x=995 y=114
+I (29986) touchprobe: x=993 y=116
+I (30016) touchprobe: x=988 y=143
+I (30046) touchprobe: x=989 y=165
+I (30076) touchprobe: x=993 y=183
+I (30106) touchprobe: x=997 y=194
+I (30136) touchprobe: released
+I (30318) touchprobe: x=983 y=110
+I (30378) touchprobe: x=981 y=114
+I (30408) touchprobe: x=977 y=144
+I (30438) touchprobe: x=977 y=157
+I (30468) touchprobe: x=974 y=172
+I (30498) touchprobe: x=971 y=188
+I (30528) touchprobe: released
+I (30708) touchprobe: x=941 y=234
+I (30798) touchprobe: x=944 y=231
+I (30828) touchprobe: x=957 y=201
+I (30858) touchprobe: x=962 y=191
+I (30888) touchprobe: x=964 y=188
+I (30918) touchprobe: x=967 y=181
+I (30948) touchprobe: x=972 y=174
+I (30978) touchprobe: x=977 y=167
+I (31008) touchprobe: x=981 y=162
+I (31038) touchprobe: x=983 y=158
+I (31068) touchprobe: released
+I (31218) touchprobe: x=976 y=107
+I (31278) touchprobe: x=973 y=112
+I (31308) touchprobe: x=969 y=148
+I (31338) touchprobe: x=966 y=166
+I (31368) touchprobe: x=962 y=185
+I (31398) touchprobe: released
+I (31520) touchprobe: x=926 y=242
+I (31640) touchprobe: x=929 y=238
+I (31670) touchprobe: x=939 y=212
+I (31700) touchprobe: x=944 y=202
+I (31730) touchprobe: x=946 y=199
+I (31760) touchprobe: x=950 y=195
+I (31790) touchprobe: x=956 y=187
+I (31820) touchprobe: x=960 y=180
+I (31850) touchprobe: x=965 y=173
+I (31880) touchprobe: x=968 y=164
+I (31910) touchprobe: released
+I (32060) touchprobe: x=973 y=112
+I (32120) touchprobe: x=972 y=112
+I (32150) touchprobe: x=968 y=135
+I (32180) touchprobe: x=967 y=148
+I (32210) touchprobe: x=967 y=153
+I (32240) touchprobe: x=967 y=165
+I (32270) touchprobe: x=965 y=177
+I (32300) touchprobe: x=963 y=187
+I (32330) touchprobe: x=962 y=196
+I (32360) touchprobe: x=960 y=205
+I (32390) touchprobe: x=958 y=215
+I (32420) touchprobe: x=956 y=225
+I (32450) touchprobe: x=954 y=234
+I (32480) touchprobe: x=953 y=243
+I (32510) touchprobe: x=953 y=252
+I (32540) touchprobe: x=952 y=261
+I (32570) touchprobe: x=952 y=265
+I (32600) touchprobe: x=951 y=276
+I (32630) touchprobe: x=949 y=285
+I (32660) touchprobe: released
+I (32810) touchprobe: x=969 y=120
+I (32900) touchprobe: x=967 y=123
+I (32930) touchprobe: x=962 y=151
+I (32960) touchprobe: x=958 y=168
+I (32990) touchprobe: x=952 y=191
+I (33020) touchprobe: released
+I (33140) touchprobe: x=941 y=229
+I (33230) touchprobe: x=943 y=226
+I (33260) touchprobe: x=950 y=190
+I (33290) touchprobe: x=953 y=179
+I (33320) touchprobe: x=954 y=168
+I (33350) touchprobe: released
+I (33560) touchprobe: x=853 y=124
+I (33620) touchprobe: x=854 y=124
+I (33650) touchprobe: x=858 y=146
+I (33680) touchprobe: x=859 y=164
+I (33710) touchprobe: x=858 y=177
+I (33740) touchprobe: x=859 y=182
+I (33770) touchprobe: x=859 y=183
+I (33800) touchprobe: x=859 y=184
+I (33830) touchprobe: released
+I (33980) touchprobe: x=832 y=180
+I (34100) touchprobe: released
+I (34220) touchprobe: x=835 y=176
+I (34310) touchprobe: released
+I (34701) touchprobe: x=837 y=102
+I (34971) touchprobe: x=839 y=109
+I (35001) touchprobe: x=840 y=146
+I (35031) touchprobe: x=840 y=152
+I (35061) touchprobe: x=839 y=155
+I (35091) touchprobe: x=839 y=161
+I (35121) touchprobe: x=839 y=165
+I (35151) touchprobe: x=839 y=170
+I (35181) touchprobe: x=839 y=173
+I (35211) touchprobe: released
+I (35871) touchprobe: x=821 y=186
+I (35961) touchprobe: released
+I (36324) touchprobe: x=821 y=170
+I (36444) touchprobe: released
+I (36684) touchprobe: x=819 y=153
+I (36804) touchprobe: released
+I (37044) touchprobe: x=808 y=134
+I (37134) touchprobe: released
+I (37284) touchprobe: x=818 y=98
+I (37374) touchprobe: released
+I (37554) touchprobe: x=827 y=76
+I (37705) touchprobe: x=825 y=100
+I (37735) touchprobe: x=824 y=123
+I (37765) touchprobe: x=822 y=135
+I (37795) touchprobe: x=822 y=144
+I (37825) touchprobe: x=822 y=147
+I (37855) touchprobe: x=822 y=150
+I (37885) touchprobe: x=822 y=151
+I (37915) touchprobe: x=822 y=154
+I (37945) touchprobe: released
+I (38095) touchprobe: x=829 y=102
+I (38155) touchprobe: x=828 y=106
+I (38185) touchprobe: x=826 y=149
+I (38215) touchprobe: x=825 y=160
+I (38245) touchprobe: x=823 y=173
+I (38275) touchprobe: released
+I (38455) touchprobe: x=902 y=185
+I (38545) touchprobe: x=907 y=179
+I (38575) touchprobe: x=931 y=139
+I (38605) touchprobe: x=944 y=120
+I (38635) touchprobe: x=958 y=106
+I (38665) touchprobe: released
+I (38845) touchprobe: x=929 y=82
+I (38935) touchprobe: x=929 y=91
+I (38965) touchprobe: x=929 y=123
+I (38995) touchprobe: x=927 y=138
+I (39025) touchprobe: x=925 y=152
+I (39055) touchprobe: x=921 y=162
+I (39085) touchprobe: x=919 y=165
+I (39115) touchprobe: released
+I (39205) touchprobe: x=914 y=217
+I (39325) touchprobe: x=918 y=213
+I (39355) touchprobe: x=933 y=185
+I (39385) touchprobe: x=938 y=172
+I (39415) touchprobe: released
+I (39565) touchprobe: x=910 y=113
+I (39655) touchprobe: x=913 y=128
+I (39685) touchprobe: x=913 y=161
+I (39715) touchprobe: x=909 y=193
+I (39745) touchprobe: x=904 y=228
+I (39775) touchprobe: released
+I (39865) touchprobe: x=899 y=224
+I (39985) touchprobe: x=913 y=208
+I (40015) touchprobe: x=924 y=187
+I (40045) touchprobe: x=926 y=183
+I (40075) touchprobe: x=929 y=172
+I (40105) touchprobe: released
+I (40225) touchprobe: x=915 y=120
+I (40345) touchprobe: x=915 y=123
+I (40375) touchprobe: x=914 y=153
+I (40405) touchprobe: x=911 y=173
+I (40435) touchprobe: x=910 y=178
+I (40465) touchprobe: released

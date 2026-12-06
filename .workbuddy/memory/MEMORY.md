@@ -1,5 +1,9 @@
 # P4 桌面屏项目 · 工程约定
 
+> **★ 交接文档**：`docs/HANDOFF_2026-12-07.md`（今晚打通 AiDoGUI 链路后的完整交接：坑、验证、明天顺序）
+> ★ **记忆位置**：本文件属于 P4 工程；`sample_project/.workbuddy/memory/` 是 S31 老项目，别混。
+
+
 ## 目录铁律（2026-12-06 用户明确）
 
 - **本工程 = `C:\Users\Admin\Desktop\p4_desktop`**（`project(p4_desktop)`，target `esp32p4`）
@@ -488,3 +492,37 @@ components/board/
   有编译期断言 **`LV_COLOR_FORMAT_DEFAULT == RGB565`**（我们的 sim 正好是）；带 `custom/custom.c` 用户挂钩
 - **已验证**：导出代码放进 `generated/ui_p4/`，用 `sim` 新增的 **`p4_sim_gen` 目标**（main_gen.c + GLOB 源）编译通过并渲染成功，
   与画布一致（中文无豆腐块）。★ 它自带的 `verify_pc` 不可用（`PC_TOOLCHAIN_UNAVAILABLE: gcc`，进程环境没有 gcc）
+
+## P4 这块板 + AiDoGUI 的真实结论（2026-12-07 凌晨实测，修正旧记忆）
+
+- ★★ **屏不是 RGB 并口**：是 **MIPI DSI 2 lane × 1000 Mbps**（`board_display.c`: DSI_LANE_NUM=2,
+  DSI_LANE_BITRATE_MBPS=1000, **DPI_BUFFER_NUMS=3 三缓冲**，`require_double_buffer=false` 只是 adapter 参数）。
+  ⇒ 之前记忆里"800×480 RGB / PCLK 40MHz / 1120×541"是**另一块板**，本板是 1024×600 EK79007。
+  ⇒ **不存在"单缓冲撕裂风险"**；DSI 链路 250MB/s，RGB565 只用 71.7、RGB888 107.6 ⇒ **色深换 888 链路够**，
+     真正代价是 LVGL 写内存 +50%（压力场景 60fps → 约 42fps），静止不受影响。
+- ★★ **PPA 开不了（三个坑，别再当"两行配置"）**：
+  1. `LV_DRAW_BUF_ALIGN` 必须 = **128**（= `CONFIG_CACHE_L2_CACHE_LINE_SIZE`，**P4 是 128 不是 64**），否则编译期 `#error`;
+  2. `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` → LVGL 9.6 section 属性冲突（`-Werror=attributes`），编不过；
+  3. `lv_draw_ppa_private.h` include `driver/ppa.h`，而 **`esp_lv_decoder` 也 include 它** ⇒ 只给 lvgl 组件补
+     `esp_driver_ppa` 不够（日志显示链接成功但 esp_lv_decoder 仍报 No such file）。需遍历组件补依赖，或摘掉 lv_decoder。
+  回退方式：`sdkconfig.bak.ppa` + 项目根 CMakeLists 的补丁已注释。
+- ★★ **帧数实测**：静止 **65fps**（=面板 66 上限）；8 个方块全屏移动 **60fps**（丢 5 帧）⇒ 渲染 ≈14~16ms，性能不是瓶颈。
+- ★★★ **中文字库只含"画布里出现过的字"**：`prepare_font_assets` 的 characters 只是上限，导出按画布实际字符生成。
+  ⇒ **运行时 `lv_table_set_cell_value("在线")` 必成方块**（"在"不在画布）。动态内容（WiFi 名/歌名）必须换**全字库**（≈1.2MB）。
+- **硬件**：屏幕旁 **6 脚 SOT23-6 的发热件 = 背光升压 IC**，自身开关损耗，属正常；不要在本体上压导热垫（焊点脆弱），
+  要降就降背光 PWM 或铺铜。**COG/COF 驱动 IC 绝对不能受任何机械压力。**
+
+## 屏幕频闪：更正一条旧结论（2026-12-07 用户指出，重要）
+
+★★ 旧记忆写「持续几分钟的频闪 = 面板 VCOM 偏压 + 液晶离子扩散」——**这条是混了两个机制，已作废**：
+- **VCOM 直流残留 / 离子迁移**：真实存在，但时间尺度是**小时～天**，必须**断电隔夜**才干净；
+- **几分钟～几十分钟自己好**：是**液晶预热**（冷态分子预倾角不齐，加电后靠电场逐渐梳理），与 VCOM 无关。
+
+★ 实测背景：S31 + 配套屏、鱼鹰（**也是 MIPI 屏**）+ 配套屏，**烧录后都会频闪，过一段时间自愈**；
+卖家评论区也有多人反馈同现象 ⇒ **屏的批次级通病**，非驱动/代码问题。
+⇒ 所以「频闪」不能用接口类型（RGB/MIPI）解释，也不能一概归给 VCOM。
+
+★ 本板（P4 + EK79007）**无此现象**，两个已确认条件：
+1. **背光 PWM = 5kHz**（`BL_LEDC_FREQ_HZ`，远高于人眼可感知）⇒ 排除背光频闪；
+2. 这块屏批次较好（面板自身）。
+⇒ 以后别的屏在本板闪光，**先看背光频率，再看是不是需要预热**，不要一上来改 LVGL/DSI 参数。
