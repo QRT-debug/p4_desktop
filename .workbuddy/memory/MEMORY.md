@@ -12,15 +12,12 @@
   2. **导航 4 键是死的**：只 1 屏，`aido_event_screen1.c` 是空函数。
   3. **首页是拼盘**：`tblParam` 是开发调试数据、`arcTemp` 的 26℃ 是假数据（板子没有温度传感器）。
 - **界面内容未定稿**（A 桌面时钟屏 / B 设备监控面板）。**不定就动代码 = 返工。**
-- **架构重构：只有设计稿，未落地**（`docs/ARCHITECTURE.md`，2026-12-07）。
-  核心判断：**不是"多 app 抢硬件"，而是"多路流汇入单 I2S 单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
-  **★ 原理图已核对（2026-12-07 04:00）**：音频 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53 全部证实；
-  TF 卡 GPIO43/44/39/40/41/42 与 C6 SDIO 14–19/54 **两套独立引脚**（原先的"可能耦合"担心解除）；
-  **麦克风是 TDM 4 声道**（ES7210 SDOUT1/TDMOUT），**不是立体声**；I2C 单总线 GPIO8/7 挂 5 类设备。
-  `main.c` 膨胀的解法 = **设备注册表** `board_devices.c`（加外设只加一行，main.c 不变）。
-  音频栈推荐 B→A：先用 `esp_audio_simple_player`（SD/HTTP/Flash 三源一个组件）+ `esp_codec_dev`，要混音/AEC 再上 GMF。
-  微雪 18 个示例**不全搬**；BSP 组件**不引入**（会钉 LVGL 版本），只当参考实现抄参数。
-  ★ **待拍板**见该文档 §12，没拍板前不要改目录结构。
+- **架构**（`docs/ARCHITECTURE.md`）：核心判断 = **不是"多 app 抢硬件"，而是"多路流汇入单 I2S 单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
+  原理图已核对：音频 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53；TF 卡 43/44/39–42 与 C6 SDIO 14–19/54 **两套独立**；
+  **麦克风是 TDM 4 声道**（ES7210 SDOUT1/TDMOUT），不是立体声；I2C 单总线 8/7 挂 5 类设备。
+  `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
+  音频栈推荐 B→A：先 `esp_audio_simple_player` + `esp_codec_dev`，要混音/AEC 再上 GMF。
+  微雪 18 示例**不全搬**；BSP **不引入**（会钉 LVGL 版本），只抄参数。★ 待拍板见其 §12。
 
 ## 2. 工程身份（别再搞错目录）
 
@@ -71,12 +68,11 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 
 ## 6. 已确认的坑（速查，细节见 HANDOFF_2026-12-07.md）
 
-- **画布侧**：`lv_obj` 默认 `bgOpa=0` + `padAll=18`（容器须显式 4 边 pad=0，要底色必须 bgOpa=255）；`arc` 轨道色用 `arcColor` 不是 `bgColor`；`scrollDir` 不是样式（走 `properties.scrolling.scroll_dir`）；`lv_led` 高频重绘会"化"掉；`buttonmatrix` 的 selected 没暴露（用 4 个 `lv_btn` + `patch {"text":""}`）；**撤销会连字体资源一起回滚** ⇒ 重跑 `prepare_font_assets`。
-- **screen 默认可滚动** ⇒ 手指拖动整屏偏移，右边缘控件像"消失"。工具改不到 screen，在 `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`。
-- **PPA 开不了（三坑）**：① `LV_DRAW_BUF_ALIGN` 必须 **128**（P4 L2 cache line）；② `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` 触发 9.6 属性冲突；③ `esp_lv_decoder` 也 include `driver/ppa.h`。回退件 `sdkconfig.bak.ppa` + 根 CMakeLists 注释补丁。收益仅 20~30%（矢量为主），**不是功能**。
-- **频闪不是代码**：烧录后闪、几分钟~几十分钟自愈 = 面板物理收敛（S31 屏、鱼鹰 MIPI 屏都有），与接口类型/VCOM 无关；本板 7b 烧约 10 次一次没闪。**一直不愈**才查背光频率 / DSI。
-- **perf monitor 的 CPU% 是自举假象**，不能当判据；要测用 `vTaskGetRunTimeStats()` 或真实动画场景。
-- `°` **在画布字库里有**（画布已含「体感 24°」）；手写 cn18 那套没有，`×` 也没有 ⇒ 尺寸乘号写 ASCII `x`。
+- **画布侧**：`lv_obj` 默认 `bgOpa=0` + `padAll=18`（容器须显式 4 边 pad=0，要底色必须 255）；`arc` 轨道色用 `arcColor`；`scrollDir` 走 `properties.scrolling.scroll_dir`；`lv_led` 高频重绘会"化"；**撤销会连字体资源一起回滚** ⇒ 重跑 `prepare_font_assets`。
+- **screen 默认可滚动** ⇒ 手指拖动整屏偏移；工具改不到 screen，在 `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`。
+- **PPA 开不了（三坑）**：`LV_DRAW_BUF_ALIGN` 必须 **128**；`FAST_MEM_USE_IRAM` 属性冲突；`esp_lv_decoder` 也要 `driver/ppa.h`。收益仅 20~30%，**不是功能**。
+- **频闪不是代码**：烧录后闪、几十分钟自愈 = 面板物理收敛；本板烧约 10 次一次没闪。
+- **perf monitor 的 CPU% 是自举假象**；`°` 在画布字库里有，`×` 没有（写 ASCII `x`）。
 
 ## 7. UI 与组件现状（含 2026-12-07 已完成的重构）
 
