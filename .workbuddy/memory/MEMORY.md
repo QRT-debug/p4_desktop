@@ -1,0 +1,159 @@
+# P4 桌面屏项目 · 工程约定
+
+## 目录铁律（2026-12-06 用户明确）
+
+- **本工程 = `C:\Users\Admin\Desktop\p4_desktop`**（`project(p4_desktop)`，target `esp32p4`）
+- **一律用这个，不要再碰 `esp32-p4-panel`** —— 那是 `project(deskpanel)`，驱动 **JD9366**（10 寸屏）的旧工程，
+  里面有 29 次烧录记录和大量代码，但**不是 7B 的工程**
+- **S31 项目在 `sample_project`**（target `esp32s31`），两边绝不混：文件、工具、记忆各归各
+
+## 硬件
+
+- 微雪 **7B**（SKU 32510）：ESP32-P4NRW32 + **32MB Flash** + 32MB PSRAM
+- 屏 **EK79007** 1024×600，触摸 **GT911**
+- 烧录/日志口：
+  - **H1 = CH343P**（Windows 上 COM6，名字含 `USB-Enhanced-SERIAL CH343`）
+  - **H2 = P4 USB-Serial-JTAG**（COM7，VID `303A` PID `1001`，名字 `USB 串行设备`）
+  - USB-A = Host，只出不进
+
+## 屏幕驱动方式（2026-12-06 定案，别自己写点屏代码）
+
+**用微雪官方 BSP 组件，不要手写 EK79007 初始化序列。**
+
+`main/idf_component.yml`：
+```yaml
+dependencies:
+  idf: ">=5.4"
+  waveshare/esp32_p4_wifi6_touch_lcd_7b:
+    version: "==3.0.1"
+  lvgl/lvgl:
+    version: "==9.5.0"      # BSP 的 esp_lvgl_adapter 要求 9.5，别升 9.6
+    public: true
+```
+
+API（头文件 `bsp/esp-bsp.h`、`bsp/display.h`）：
+```c
+bsp_display_cfg_t cfg = {
+    .lv_adapter_cfg  = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
+    .rotation        = ESP_LV_ADAPTER_ROTATE_180,      /* ★ 必须 180，见下 */
+    .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_TRIPLE_PARTIAL,
+    .touch_flags = { .swap_xy = 0, .mirror_x = 0, .mirror_y = 0 },  /* ★ 实测值，见下 */
+};
+bsp_display_start_with_config(&cfg);   // 失败返回 NULL
+bsp_display_backlight_on();
+```
+
+### ★ 方向参数是实测出来的，别照抄例程（2026-12-06 踩过）
+
+| 参数 | 微雪例程 08 | BSP 默认 | **实测正确** |
+|---|---|---|---|
+| `rotation` | `ROTATE_0` ❌ 文字上下倒置 | **`ROTATE_180`** ✅ | **180** |
+| `touch_flags.mirror_x` | 1 ❌ | 1 | **0** |
+| `touch_flags.mirror_y` | 1 ❌ | 1 | **0** |
+
+**判断依据**：`bsp_display_start()`（无参版）内部用的是 `ROTATE_180` + mirror 1/1 —— **rotation 它对、mirror 它也不对**。
+例程 08 的 `ROTATE_0` 是错的（或只适用别的批次）。
+**踩坑过程**：ROTATE_0 → 文字倒；改 180 → 文字正但触摸左右反；mirror_x 改 0 → 左右正但上下反；mirror_y 改 0 → 全对。
+所以正确组合是：**rotation=180, swap_xy=0, mirror_x=0, mirror_y=0**。
+
+- 自动拉下来的组件：`espressif__esp_lcd_ek79007` 2.0.2、`espressif__esp_lcd_touch_gt911`、
+  `espressif__esp_lvgl_adapter`、`lvgl__lvgl` 9.5.0
+- `main/CMakeLists.txt` **不用改 REQUIRES**，组件管理器会自动挂依赖
+
+## ★ flash mode：header 写 DIO 是正常的，别去改（2026-12-06 误判过）
+
+**现象**：`build/*.bin` 的 header 第 3 字节 = `0x02 (DIO)`，`idf.py build` 提示 `--flash-mode dio`。
+
+**真相（IDF 6.1 源码 `esptool_py/Kconfig.projbuild:79`）**：
+```kconfig
+config ESPTOOLPY_FLASHMODE
+    string
+    default "dio" if ESPTOOLPY_FLASHMODE_QIO      # ← QIO 也返回 "dio"
+    # 注释原文：The 1st and 2nd bootloader doesn't support opi mode ...
+    #          In ROM the flash mode information get from efuse,
+    #          so don't care this dout choice.
+```
+⇒ **IDF 故意这么写**（一级 bootloader 不支持 opi，ROM 从 efuse 读模式，不看该字段）。
+⇒ 手动改 `CONFIG_ESPTOOLPY_FLASHMODE="qio"` 会在下次 cmake 时被**重算回 "dio"**。
+
+**真正决定运行模式的是 `CONFIG_ESPTOOLPY_FLASHMODE_VAL`**：
+`1=QIO / 2=QOUT / 3=DIO / 4=DOUT / 5=OPI`。本项目 `VAL=1`，**已经是 QIO**。
+写 `CONFIG_ESPTOOLPY_FLASHMODE_QIO=y` 就会带出 `VAL=1`，**不需要额外操作**。
+
+**教训**：判断 flash 模式要看 `ESPTOOLPY_FLASHMODE_VAL`，或看启动日志里 bootloader 打印的 `SPI Mode : QIO`；
+**不要拿 bin header 的 spi_mode 字节当证据**。
+
+## ★ 自建 board 层（2026-12-06 完成，已取代微雪 BSP）
+
+`components/board/`（3 文件，约 250 行），**不再依赖 `waveshare/esp32_p4_wifi6_touch_lcd_7b`**，
+换来 LVGL 版本自由（`esp_lvgl_adapter` 只要求 `>=8,<10`）。
+
+```
+components/board/
+├── include/board.h     # 引脚/方向常量 + API
+├── board_display.c     # 背光 PWM + LDO + DSI + EK79007 + adapter 注册
+└── board_touch.c       # I2C1 + GT911 + indev 注册
+```
+调用顺序：`board_display_init()` → `board_touch_init()` → `board_lvgl_start()` → `board_backlight_on()`
+
+### ★★ 两个必须记住的坑
+
+1. **`DPI_BUFFER_NUMS` 必须 = 3，不是 2。** adapter 的 `TRIPLE_PARTIAL` 强制要 3 个 fb；
+   写 2 会先报 `invalid frame buffer number` / `required=3`，随后 assert 崩在 `heap_caps_get_allocated_size`。
+   BSP Kconfig 默认就是 3（`default 3, range 1 3`）——我凭记忆写 2，崩了一次。
+2. **LEDC `output_invert = 1`**：本板背光反相驱动，照抄 BSP，别推理。
+   通道 1 / timer 1 / 10bit / 5kHz / duty_max 1023。
+
+### 其他关键值（全来自 BSP 实测，别改）
+
+- **I2C 用 `I2C_NUM_1`**（不是 0）：SCL=8 SDA=7，400kHz，`enable_internal_pullup=true`
+- GT911 @ **0x5D**（备用 0x14），rst/int 均 `GPIO_NUM_NC`（靠屏复位上电）
+- DSI：2 lane / 1000Mbps / PHY LDO **ch3 @2500mV** / DPI 52MHz
+- video timing 由 `EK79007_1024_600_PANEL_60HZ_CONFIG_CF(LCD_COLOR_FMT_RGB565)` 内置
+- `esp_lv_adapter_lock(timeout_ms)` 返回 **esp_err_t**（不是 bool）
+- 组件依赖写 `esp_driver_ledc` / `esp_driver_i2c` / `esp_driver_gpio`，
+  **不能只写 `driver`**（IDF 6 拆分了驱动组件）
+
+固件 742KB（比用 BSP 时小 3KB），app 分区占 18%。
+
+### 待做
+
+- **升 LVGL 9.6 验证**（官方称 P4 旋转 ARGB 27→60fps）——先用副本工程试，别动主工程
+- 触摸日志会重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），不影响功能，可优化
+
+## sdkconfig 的正确改法（重要）
+
+**`sdkconfig` 是生成物，改配置要改 `sdkconfig.defaults`，然后删 `sdkconfig` 重新生成。**
+直接在 `sdkconfig` 里手写 `CONFIG_SPIRAM=y` 而不开子项会不生效（子项在父项开启后才出现在 Kconfig 里）。
+
+`sdkconfig.defaults` 已按微雪 08 例程写好，关键项：
+`CONFIG_SPIRAM=y` + `SPIRAM_SPEED_200M` + `SPIRAM_XIP_FROM_PSRAM` +
+`CACHE_L2_CACHE_256KB` + `CACHE_L2_CACHE_LINE_128B` + 自定义分区表 + LVGL 565/15ms。
+**PSRAM 不开会直接崩**（LVGL 三缓冲 3.6MB 无处安放）。
+
+## 当前状态（2026-12-06 18:52）
+
+- **屏已点亮**：`main.c` = BSP 初始化 → 三色自检（红/绿/蓝各 700ms）→ 触摸画板（白底 + 红点 + 坐标）
+- 编译 745KB，**app 分区占 18%，余 82%**
+- 运行验证：`alive, free heap = 28800 KB`（**进入 while 说明 display init 成功**——失败会 return）
+- **flash size 已从 2MB 改为 32MB**
+- **自定义分区表已生效**（`partitions.csv`，回读 0x8000 对比 = SAME）：
+  - nvs 24K @0x9000 / phy_init 4K @0xf000
+  - **factory app 4MB** @0x10000
+  - coredump 64K @0x410000
+  - spiffs 6MB @0x420000
+  - fatfs 21.9MB @0xa20000（正好铺满 32MB）
+- **日志在 COM7 就能看**：IDF 6.1 默认 `CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y`，
+  主 console 仍挂 UART0，但**次级 console 让 USB-JTAG 也输出** —— 不用改配置，H1 也不必插
+- 出厂 **ESP-Brookesia 固件已被覆盖**，可从微雪 GitHub `firmware/` 或例程 `11_esp_brookesia_phone` 恢复
+
+## 环境
+
+- IDF：`D:\esp\.espressif\v6.1\esp-idf`（v6.1）
+- Python venv：`C:\Espressif\tools\python\v6.1\venv`
+- **Git Bash 不能跑 `export.sh`**（IDF 不支持 MSYS）→ 要 build 用 **PowerShell** 或 VS Code 扩展
+- 直接烧录可绕过 IDF：`esptool`（v5.7.0）在 venv 里，能烧 `build/` 里的 bin
+
+## 工具
+
+- `tools/watch_serial.py` —— 零扰动串口监听（`DTR/RTS` 在 `open()` 前拉低，不复位设备）
