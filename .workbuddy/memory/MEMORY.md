@@ -65,6 +65,64 @@ bsp_display_backlight_on();
   `espressif__esp_lvgl_adapter`、`lvgl__lvgl` 9.5.0
 - `main/CMakeLists.txt` **不用改 REQUIRES**，组件管理器会自动挂依赖
 
+## ★ PC 模拟器（2026-12-06 完成，`sim/`）
+
+**目的**：在电脑上调界面，再烧板子。**与板子共用同一份 LVGL 源码 + 同一份中文字库**，
+所以 PC 上看到的排版 / 中文 / 颜色 ≈ 板子上的样子（剩下的差异只有屏幕硬件色域/背光）。
+
+```
+sim/
+├── CMakeLists.txt   # LVGL 走 add_subdirectory（指向 ../managed_components/lvgl__lvgl）
+│                    # 字库直接编 ../components/ui_fonts/src/*.c（5 份）
+├── lv_conf.h        # 由 lvgl/lv_conf_template.h 生成后改 5 处
+├── main.c           # SDL 窗口 1024x600 + 交互页面
+├── build.cmd        # 双击编译
+└── run.cmd          # 双击运行
+```
+
+**工具链（本机已具备，不用装）**：
+- `C:\msys64\mingw64` gcc **16.2.0**（MSYS2）
+- SDL2 **2.32.10**（`mingw-w64-x86_64-SDL2`，自带 CMake config）
+- CMake **4.4.2** + Ninja（PATH 里已有）
+- **没有 MSVC**（vswhere 找不到）→ 只能走 MinGW
+
+**`lv_conf.h` 相对模板只改 5 处**（其余保持模板默认）：
+| 项 | 值 | 原因 |
+|---|---|---|
+| 首行 `#if 0` | **`#if 1`** | 模板默认关内容 |
+| `LV_MEM_SIZE` | **8MB** | 三缓冲 1024x600x2x2 ≈ 2.4~3.6MB |
+| `LV_DEF_REFR_PERIOD` | **15** | 对齐 60Hz，与板子一致 |
+| `LV_USE_LOG` | **1** | 看日志 |
+| `LV_USE_SDL` | **1** | SDL 驱动 |
+- 颜色格式不用改：9.6 的 `LV_COLOR_FORMAT_DEFAULT` 默认就是 **RGB565**，与板子一致
+
+**关键 CMake 点**：
+- LVGL 用变量 **`LV_BUILD_CONF_PATH`**（不是 `LV_CONF_PATH`）指定 lv_conf.h 绝对路径
+- LVGL 的 SDL 驱动内部是 `#include "SDL2/SDL.h"` → 必须给 `lvgl` target 加
+  `target_include_directories(lvgl PUBLIC "${MSYS2_MINGW_ROOT}/include")`
+- 链接顺序：`lvgl` + `SDL2::SDL2main` + `SDL2::SDL2`（Windows 下不链接 SDL2main 会缺 `SDL_main`）
+- 编译后自动把 `SDL2.dll` 复制到 exe 旁边（否则运行报找不到 DLL）
+
+**命令**（也可直接双击 `build.cmd` / `run.cmd`）：
+```powershell
+$env:PATH = "C:\msys64\mingw64\bin;" + $env:PATH
+cmake -S sim -B sim/build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+      -DCMAKE_C_COMPILER=C:/msys64/mingw64/bin/gcc.exe `
+      -DCMAKE_CXX_COMPILER=C:/msys64/mingw64/bin/g++.exe
+cmake --build sim/build -j 8
+sim\build\p4_sim.exe
+```
+- 首次编译 **972 个目标**（含 LVGL ThorVG / demos / examples 静态库），约 1 分钟；增量很快
+
+### ★ 本机两个"工具受限"（踩过）
+- **PowerShell `Add-Type` 被安全策略拦截**（"compiles and loads .NET code at runtime"）→ 不能用来截屏
+- 系统 python **没有 PIL**（`ModuleNotFoundError: PIL`）→ 也不能截屏
+⇒ **模拟器效果只能人工看窗口**，我不能自动截图验证。别反复试这两种截图方式。
+
+### 待做
+- **把 UI 抽成 `components/ui/`**（`ui.h` + `ui_xxx.c`），让 `main/main.c`（板子）和
+  `sim/main.c`（PC）都调同一个 `ui_start()` —— 现在是两边各自画，还没真正共用代码
+
 ## ★ flash mode：header 写 DIO 是正常的，别去改（2026-12-06 误判过）
 
 **现象**：`build/*.bin` 的 header 第 3 字节 = `0x02 (DIO)`，`idf.py build` 提示 `--flash-mode dio`。
