@@ -17,14 +17,13 @@
   ★ **TF 与 C6 引脚独立但 slot 撞**：`SDMMC_HOST_DEFAULT()` 默认 `slot=SLOT_1`，esp_hosted 也用 SLOT_1
   ⇒ TF 必须显式 `host.slot = SDMMC_HOST_SLOT_0`，否则 `add_slot(): slot is not available`；
   **麦克风：ES7210 是 4 路 ADC 且支持 TDM，但微雪 BSP 默认只跑 MONO 单麦**（要 4 路得自己配 TDM slot）；I2C 单总线 8/7 挂 5 类设备。
-  ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；官方仓库已稀疏克隆在 **`ref/`**；
+  ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；
   引脚命名陷阱（GPIO9 是 P4 的 .dout 不是 .din）见 ARCHITECTURE §9.4。
   `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
-  **音频栈已定 A = ESP-GMF**：`esp_audio_simple_player` + `esp_audio_render` 已装（**IDF 6.1 编过**）；
-  **`board_audio.c` 已落地：【已出声】**：ES8311 认到（本版地址宏 **0x30** 可用）、**走 MCLK**（no_mclk=false）、PA=GPIO53、hw_gain 按 3.3V；
-  ★ **必须 `open()` + `set_out_mute(false)`** —— 漏了会"日志全对、零异常、喇叭静音"；
-  音频只占 **+120KB**。★ 字段名按 v2.0-beta 写，**别抄 BSP 旧字段**；
-  `esp_capture`（mic/AEC）等麦克风那步再装。微雪 18 示例不全搬；`ref/` 有官方仓库稀疏克隆（gitignore）。
+  **音频栈 A = ESP-GMF**：`esp_audio_simple_player`+`esp_audio_render` 已装（IDF 6.1 编过）；
+  **`board_audio.c`【已出声】**：ES8311 认到（地址宏 **0x30** 可用）、MCLK、PA=53、hw_gain 3.3V；
+  ★ **必须 `open()`+`set_out_mute(false)`**，漏了＝日志全对、喇叭静音；只占 **+120KB**；字段名按 v2.0-beta 写。
+  `esp_capture`（mic/AEC）等麦克风那步再装；微雪 18 示例不全搬；`ref/` = 官方仓库稀疏克隆。
 
 ## 2. 工程身份（别再搞错目录）
 
