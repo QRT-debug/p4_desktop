@@ -4,7 +4,7 @@
 > 交接：`docs/HANDOFF.md`（开工先读）· 当日细账 `docs/HANDOFF_2026-12-07.md` · 架构 `docs/PROJECT_MAP.md`
 
 ## 1. 现在在哪（读这段就能开工）
-- **链路已通**：AiDoGUI 画布 → `project_export(c)` → `generated/ui_p4/` → `components/ui_gen` → 烧板，渲染与画布 1:1。
+- **链路已通**：画布 → `project_export(c)` → `generated/ui_p4` → `ui_gen` → 烧板，渲染与画布 1:1。
 - **★ 画布锁已解开**（2026-12-07 01:25 查）：`transaction: null`、`revision=1`、`screenCount=1`（仍只有 Screen1）。可以改画布了。
 - **还没做的三件事**（`main/main.c` 里就是空 TODO，第 73 / 93 行）：
   1. `clock_task` / `net_status_task` **算出字符串却没设进控件** ⇒ 时间写死 22:53 不走、顶栏 WiFi 不上屏。
