@@ -20,8 +20,11 @@ extern "C" {
 /** @brief 构建并显示主界面（清空当前屏后重建；调用方负责 LVGL 锁） */
 void ui_start(void);
 
-/** @brief 更新顶栏右侧的状态文字（NULL 表示恢复默认），可后续接 WiFi/电量 */
+/** @brief 更新顶栏右侧的状态文字（NULL 表示留空），用于 WiFi/电量等 */
 void ui_set_status(const char *text);
+
+/** @brief 更新顶栏中间的时间（"HH:MM"；NULL 显示占位 "--:--"） */
+void ui_set_clock(const char *hhmm);
 
 #ifdef __cplusplus
 }

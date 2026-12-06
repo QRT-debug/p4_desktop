@@ -14,7 +14,7 @@ p.dtr = False
 p.rts = False
 p.open()
 
-DUR = 20
+DUR = 30
 print(f"# listening {PORT} @ {BAUD} for {DUR}s", flush=True)
 t0 = time.time()
 n = 0

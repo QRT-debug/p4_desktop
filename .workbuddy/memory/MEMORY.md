@@ -139,11 +139,40 @@ components/net/
 3. `ui_set_status(NULL)` 的默认文案由"1024x600 · RGB565 · LVGL 9.6.0"改为**空字符串**
    （那是模拟器信息，不该上板）
 
+### ★ NTP 校时实测通过（2026-12-06 20:43）
+
+```
+7.52  got ip: 192.168.1.12
+7.86  net.time: SNTP started (ntp.aliyun.com / cn.pool.ntp.org)
+10.13 net.time: SNTP synced: 2026-12-06 20:43:59
+10.84 app: clock: 20:44
+```
+**开机 → 时间准确：10.8 秒。**
+
+实现要点：
+- 组件：`components/net/net_time.{h,c}`，依赖 `lwip`（`esp_sntp.h` 在 lwip 组件里）
+- 启动时机：**拿到 IP 之后**（main 的 `net_status_task` 首次见到 CONNECTED 时调 `net_time_start()`）
+- API 用 `esp_sntp_*` 系列：`setoperatingmode(POLL)` / `setservername` / `esp_sntp_set_time_sync_notification_cb` / `esp_sntp_init`
+- 服务器：`ntp.aliyun.com` + `cn.pool.ntp.org`（国内快）
+
+### ★★ 时区写成 `"CST-8"`，不是 `"CST+8"`（POSIX 语义反直觉）
+`setenv("TZ", "CST-8", 1)` 表示 **本地 = UTC+8**。
+写 `CST+8` 会变成 UTC−8（美洲时间）。这是经典坑。
+
+### 顶栏结构（三段）
+`P4 桌面屏`（左） | `HH:MM`（中，`ui_set_clock`） | `WiFi 已连接 IP RSSI`（右，`ui_set_status`）
+- UI 侧只管显示，**不自己取时间**；板子由 `clock_task` 每秒查、分钟变化才重绘
+
+### 模拟器也要有时钟（否则设计时钟页看不到效果）
+`sim/main.c` 里 `lv_timer_create(sim_clock_cb, 1000, NULL)` 用 **PC 本地时间**喂 `ui_set_clock()`。
+- ★ **MinGW 没有 `localtime_r`**（POSIX 扩展），会报 implicit declaration
+  → 用 `localtime()` + 判空（LVGL 单线程，安全）
+
 ### 待做
-- **NTP 校时**（现在有网了，下一步）：`esp_sntp` → 写入 RTC → 顶栏/时钟页用真实时间
-- 板子屏上的实际观感待确认（与模拟器截图对照色差）
-- 触摸日志会重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），不影响功能，可优化
-- 做频谱/动画时再测真实性能（见上"perf monitor 不可信"）
+- **界面骨架**（状态栏 / 主内容区 / 底部导航）—— 网络与时间已就绪，可以搭真实产品结构
+- 天气数据（需要 API key）
+- 屏保时钟（需要大字号数字字库，S31 项目里有 `ui_font_digit_96` 可搬）
+- 触摸日志重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），可优化
 
 ## ★ UI 层已共享（2026-12-06，`components/ui/`）
 

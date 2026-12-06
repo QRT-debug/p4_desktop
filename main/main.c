@@ -10,6 +10,9 @@
 #include "board.h"
 #include "ui.h"
 #include "net_wifi.h"
+#include "net_time.h"
+
+#include <string.h>
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -39,9 +42,17 @@ static void net_status_task(void *arg)
 {
     (void)arg;
     int last = -1;
+    bool sntp_started = false;
 
     while (1) {
         int st = (int)net_wifi_state();
+
+        /* 第一次拿到 IP → 启动 SNTP 校时（必须有网才能用） */
+        if (!sntp_started && st == NET_WIFI_CONNECTED) {
+            sntp_started = true;
+            net_time_start();
+        }
+
         if (st != last) {
             last = st;
 
@@ -63,6 +74,26 @@ static void net_status_task(void *arg)
                 ui_unlock();
             }
             ESP_LOGI(TAG, "topbar status: %s", buf);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
+/* 顶栏时钟：每分钟变一次，变了才重绘 */
+static void clock_task(void *arg)
+{
+    (void)arg;
+    char last[8] = "";
+
+    while (1) {
+        char buf[8];
+        if (net_time_get_hhmm(buf, sizeof(buf)) && strcmp(buf, last) != 0) {
+            snprintf(last, sizeof(last), "%s", buf);
+            if (ui_lock()) {
+                ui_set_clock(buf);
+                ui_unlock();
+            }
+            ESP_LOGI(TAG, "clock: %s", buf);
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
@@ -96,6 +127,7 @@ void app_main(void)
     ESP_LOGI(TAG, "net_wifi_start -> %s", esp_err_to_name(err));
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
+    xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));

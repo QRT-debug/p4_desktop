@@ -29,6 +29,7 @@
 #define CARD_PAD    20
 
 static lv_obj_t * s_status;      /* 顶栏右侧状态文字 */
+static lv_obj_t * s_clock;       /* 顶栏中间时间 */
 
 /* ---------------- 小工具 ---------------- */
 
@@ -100,6 +101,12 @@ void ui_set_status(const char *text)
     lv_label_set_text(s_status, (text != NULL) ? text : "");
 }
 
+void ui_set_clock(const char *hhmm)
+{
+    if (s_clock == NULL) return;
+    lv_label_set_text(s_clock, (hhmm != NULL) ? hhmm : "--:--");
+}
+
 void ui_start(void)
 {
     const int32_t W = scr_w();
@@ -123,6 +130,9 @@ void ui_start(void)
 
     lv_obj_t *title = mk_text(bar, "P4 桌面屏", C_ON_DARK);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
+
+    s_clock = mk_text(bar, "--:--", C_ON_DARK);
+    lv_obj_align(s_clock, LV_ALIGN_CENTER, 0, 0);
 
     s_status = mk_text(bar, "", C_ON_DARK2);
     lv_obj_align(s_status, LV_ALIGN_RIGHT_MID, 0, 0);

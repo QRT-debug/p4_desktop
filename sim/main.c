@@ -10,9 +10,28 @@
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
+#include <time.h>
 
 #define SIM_HOR_RES 1024
 #define SIM_VER_RES 600
+
+/*
+ * 模拟器没有 SNTP，但顶栏时钟不能一直 "--:--"（否则设计时钟页时看不到效果）。
+ * 用 PC 本地时间喂给 ui_set_clock，让模拟器和板子表现一致。
+ */
+static void sim_clock_cb(lv_timer_t *t)
+{
+    (void)t;
+    time_t now = time(NULL);
+
+    /* MinGW 没有 localtime_r（POSIX 扩展）；LVGL 在单线程里跑，localtime 安全 */
+    struct tm *tm_local = localtime(&now);
+    if (tm_local == NULL) return;
+
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%02d:%02d", tm_local->tm_hour, tm_local->tm_min);
+    ui_set_clock(buf);
+}
 
 int main(int argc, char **argv)
 {
@@ -36,6 +55,10 @@ int main(int argc, char **argv)
 
     /* ★ 与板子 main.c 调的是同一个函数 */
     ui_start();
+
+    /* 让顶栏时钟走起来（板子上是 SNTP，这里是 PC 本地时间） */
+    lv_timer_create(sim_clock_cb, 1000, NULL);
+    sim_clock_cb(NULL);
 
     printf("[sim] window up, %dx%d, shared ui from components/ui\n", SIM_HOR_RES, SIM_VER_RES);
     fflush(stdout);
