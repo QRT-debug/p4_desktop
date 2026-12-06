@@ -1,6 +1,16 @@
 # ARCHITECTURE — p4_desktop 分层与复用设计
 
-> 状态：**设计提案，未落地**（2026-12-07）。落地前请先读 §11「明确不做的事」。
+> 状态：**设计已定；"只搬不改"的部分已落地**（2026-12-07 04:10，commit `897b640` / `b122614` / `512db5a`）。
+> 已落地：A1 死代码退役（`components/ui` → `legacy/ui`）、A2 I2C 单所有者（`board_i2c.c`）、
+> A3 音频+SD 引脚补齐、A4 诊断外移（`board_diag.c`）、A5+A6 注释与空占位块。
+> **未落地**：设备注册表 `board_devices.c`、services / framework / apps 三层、任何音频代码
+> —— 这些都在等 §12 拍板。
+>
+> 两条**实测更正**（写在这里以免再被引用错）：
+> ① 死代码**不占 flash**：`components/ui` 移出前后固件都是 1,142,416 B（本来就没被链接，`--gc-sections` 早丢了）。
+>    它真正的成本是**每次编译多编 317 行**。
+> ② 引脚**本来就已经集中在** `board.h`，不是"散在 3 个文件"。缺的是新外设那几根，现已补。
+>
 > 关联：`docs/HANDOFF.md`（当前状态）· `docs/PROJECT_MAP.md`（现状架构）
 
 ---
@@ -52,20 +62,14 @@ L0 板级 (board)      引脚 / 时钟 / 总线 / 驱动 / LVGL 适配
 ```
 components/
 ├── board/            L0 保留原名（改名无收益，churn 大）
-│   ├── include/board.h          ← 现有
-│   ├── board_pins.h             ← 新增：引脚单点定义（现在散在 3 个文件里）
-│   ├── bus/                     ← 新增：**总线单所有者**（一条总线只有一个人 init）
-│   │   ├── board_i2c.c               GPIO7/8，5 类设备共用（见 §9）
-│   │   ├── board_i2s.c               只有一条 I2S0，全双工
-│   │   ├── board_sdmmc.c            TF 卡（与 C6 的 SDIO 无关，见 §9）
-│   │   └── board_uart.c             将来 RS485 / 扩展串口
-│   ├── dev/                     ← 新增：**设备**（每个芯片一个文件，只做"注册到总线 + 暴露句柄"）
-│   │   ├── dev_gt911.c / dev_ek79007.c     ← 从现有 board_display/touch 拆出
-│   │   ├── dev_es8311.c / dev_es7210.c
-│   │   ├── dev_sdcard.c
-│   │   └── dev_rs485.c / dev_twai.c / dev_csi.c   ← **先不写，留位置**
-│   └── board_devices.c          ← ★ 设备注册表：初始化顺序与"可选设备"都在这张表里
-├── board_legacy/    （过渡期：board_display.c / board_touch.c 原样放这，迁完删）
+│   ├── include/board.h          ← 引脚**已集中在此**（2026-12-07 补齐音频 6 根 + SD 6 根）
+│   ├── board_i2c.c              ← ✅ 已落地：I2C 单所有者（GPIO8/7，五类设备共用）
+│   ├── board_display.c          ← 现有（待拆：显示参数 + 面板驱动）
+│   ├── board_touch.c            ← ✅ 已改：只向 board_i2c 申请设备，不再自己建总线
+│   ├── board_diag.c             ← ✅ 已落地：诊断（FPS/触摸探针/三色/压力方块），Kconfig 默认关
+│   └── board_devices.c          ← 计划：设备注册表（P1 剩余部分；加外设只加一行）
+│
+│   —— 计划里的 bus/ + dev/ 二级目录**留到 P3**（音频落地时文件才值得分）——
 
 ├── services/         L1 ★ 新增
 │   ├── include/svc_audio_out.h      音频出：唯一所有者 + 多流混音
@@ -83,7 +87,10 @@ components/
 ├── ui_gen/           现有（generated/ui_p4 的编译封装，不动）
 ├── ui_fonts/         现有
 ├── net/              现有 → 内容逐步迁进 services/svc_net，迁完删
-└── ui/               现有手写 4 页 → **直接移出构建**（死代码，占 flash 且干扰理解）
+└── (无 ui/)
+
+legacy/            ★ 新增：已退役、不参与固件构建的代码（不在 components/ 下，ESP-IDF 不会编）
+└── ui/               手写 4 页（2026-12-07 从 components/ 移出）
 ```
 
 **`main/main.c` 的目标形态：从 265 行降到 ~60 行**，只做“初始化板级 → 初始化服务 → 注册 app → 起 framework”。
@@ -393,11 +400,11 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 
 | 现在 | 目标 | 动作 |
 |---|---|---|
-| `main/main.c` 265 行（板级 + UI + net + 探针 + 任务） | ~60 行组装 | 拆到 board / services / framework；设备走注册表 |
-| `components/board/board_touch.c` 内部 init I2C | `bus/board_i2c.c` + touch 只申请设备 | 抽出总线 |
+| `main/main.c` 265 行（板级 + UI + net + 探针 + 任务） | ~60 行组装 | ✅ 已降到 **167 行**（诊断外移）；剩余靠 services/framework 再降 |
+| `components/board/board_touch.c` 内部 init I2C | `board_i2c.c` + touch 只申请设备 | ✅ 已完成（硬件验证：I2C1 up → GT911 found） |
 | `components/board/board_display.c` | `dev/dev_ek79007.c` + `bus/board_i2s.c`(无关) | 拆显示与设备 |
 | `components/net/*` | `services/svc_net.*` | 包一层，接口不变 |
-| `components/ui/`（死代码） | 删除 | 移出构建 |
+| `components/ui/`（死代码） | `legacy/ui`（不参与构建） | ✅ 已完成 |
 | `generated/ui_p4/` | 保留 + `ui_view/ui_bind.c` | 单向数据流 |
 | `aido_event_screen1.c`（空） | 转成 `intent` 发给 `fw_app_switch` | 导航入口 |
 | `main.c` 里 3 条运行期补丁 | 回画布修（`ledNet`/表格高度/滚动） | 画布定稿后删补丁 |

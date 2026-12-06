@@ -81,8 +81,17 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 ## 7. 两套 UI 的关系
 
 - **活的**：`generated/ui_p4/` + `components/ui_gen`，入口 **`aidogui_init()`**，句柄 `aidogui_ui.screen1.xxx`（见 `aidogui_objects.h`）。
-- **死的**：`components/ui/`（手写 4 页，`ui_start()` 已无人调）—— 仍参与编译占 flash，可择机移出。
-- 组件：`board`（自建显示/触摸/背光，取代微雪 BSP，换来 LVGL 9.6 自由）/ `net`（WiFi+C6+SNTP）/ `ui_fonts`。
+- **已退役**：手写 4 页 UI 已移到 **`legacy/ui/`**（不在 `components/` 下，固件不编）。
+  ★ **实测：移出前后固件都是 1,142,416 B** —— 死代码本来就没被链接（`--gc-sections`），成本只是每次多编 317 行，**不占 flash**。
+- 组件：`board`（显示/触摸/背光/**I2C 单所有者**/诊断）/ `net`（WiFi+C6+SNTP）/ `ui_fonts`（现在只有 sim 用）。
+
+## 7.1 已完成的重构（2026-12-07，已烧板验证）
+
+- `board_i2c.c` = I2C 唯一所有者（GPIO8/7，五类设备共用）；`board_touch.c` 只申请设备。
+- `board.h` 引脚表已补齐音频 6 根 + SD 6 根（见 §1 架构条）。
+- 诊断代码 → `components/board/board_diag.c`，`CONFIG_BOARD_DIAG_ENABLE` 默认关；`main.c` **265 → 167 行**。
+- 验证工具：`python tools/boot_log.py COM7`（复位抓启动日志，自带判据）。
+- 未做：`board_devices.c` 设备注册表、services/framework/apps、音频 —— 等拍板。
 
 ## 8. 参考（需要时按指针查 MEMORY_DETAIL.md）
 

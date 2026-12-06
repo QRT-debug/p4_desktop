@@ -20,6 +20,17 @@ TF 卡（GPIO39–44）与 C6 SDIO（14–19/54）**两套独立引脚**、不�
 I2C 单总线（GPIO8/7）上挂 **5 类设备**（GT911 + ES8311 + ES7210 + CSI SCCB + 外部口）。
 另：`main.c` 膨胀问题用**设备注册表**（`board_devices.c`）解决 —— 加外设 = 表里加一行，main.c 不变。
 
+**★ 重构进度（2026-12-07 04:10，已烧板验证）**：
+- ✅ `components/ui` → `legacy/ui`（不在 `components/` 下 ⇒ ESP-IDF 不再编译它）。
+  **实测固件体积不变**（1,142,416 B）—— 死代码本来就没被链接，`--gc-sections` 早丢了；成本只是每次多编 317 行。
+- ✅ `board_i2c.c` 成为 **I2C 唯一所有者**（SCL8/SDA7，五类设备共用）；`board_touch.c` 只申请设备。
+- ✅ `board.h` 补齐音频 6 根 + SD 6 根引脚（全部对到原理图网络名）。
+- ✅ 诊断代码（FPS/触摸探针/三色/压力方块，约 103 行）→ `components/board/board_diag.c`，
+  Kconfig `BOARD_DIAG_ENABLE` **默认关**。`main.c` **265 → 167 行**。
+- ⏳ 未做：`board_devices.c` 设备注册表、services/framework/apps 三层、任何音频代码（等拍板）。
+- 验证手段：`python tools/boot_log.py COM7`（复位抓 12s 启动日志，自带 PASS/MISS 判据）。
+  本次结果：`I2C1 up` ✓ / `GT911 found` ✓ / `aidogui_init done` ✓ / **无 fps 与 touchprobe 日志** ✓（证明烧的是新固件）。
+
 ## Update Rule
 
 Refresh this file after substantial work. Treat work as substantial when at least one of these happened:

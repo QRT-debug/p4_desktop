@@ -42,9 +42,9 @@
 - `components/net/*`、`components/ui_fonts/*`（若仍被引用）
 
 **在树里但已不被调用**：
-- `components/ui/`（手写的 4 页 UI，`ui_start()` / `ui_set_status()` / `ui_set_clock()`）——
-  `main.c` 已改为调用 `aidogui_init()`，这套现在是死代码（仍参与编译，占 flash）。
-- `components/ui_gen` 之外的旧字体组件（若与生成的 `fonts/ui_font_*.c` 重复）
+- 手写的 4 页 UI（`ui_start()` / `ui_set_status()` / `ui_set_clock()`）已于 2026-12-07 从 `components/`
+  移到 **`legacy/ui/`**（不在 components 下 ⇒ ESP-IDF 不编译它）。`main.c` 早已改为调用 `aidogui_init()`。
+- `components/ui_fonts/`：固件里已无人引用（只有 PC 模拟器 `p4_sim` 用），实际不进固件。
 
 **注意**：`components/ui/include/ui.h` 与生成的界面头文件**曾经撞名**，现已通过改名（`aidogui_ui.h`）隔离。
 
