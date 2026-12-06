@@ -196,3 +196,19 @@ idf.py build
 
 见 `docs/HANDOFF_2026-12-07.md` §1.4 的 6 条命令：
 `cp -r` 同步 → **`ui.h` 改名为 `aidogui_ui.h`** → `sed` 改所有 include（含 `"../ui.h"`）→ `idf.py reconfigure`（若文件增减）→ `build` → `flash`。
+
+---
+
+## ⏳ 待办：音频采样率改成固定 48 kHz（用户 2026-12-07 06:06 定的，**等他叫再动**）
+
+**为什么现在还没改**：他正在用耳朵试听 SD 卡上的三首 44.1k WAV，改采样率会让他听到的音调变化，
+搅乱判断。改动已写好又**全部撤回**，固件没有烧。
+
+改法（已定）：
+1. 删掉 `board_diag.c` / `board_diag_player.c` 里的 `board_audio_set_fs(w.rate)` 调用；
+2. 换成 `if (w.rate != BOARD_AUDIO_SAMPLE_RATE) ESP_LOGW(...)` —— 只警告，不静默变调；
+3. 每块长度按 **48k** 算 20ms（`48000*2/50`），不要再用文件采样率；
+4. `board_audio_set_fs()` 函数**保留**，将来放 44.1k 源时仍可用；
+5. 44.1k 源的正确出路是**重采样到 48k**（GMF transformer / esp_asrc），不是切 I2S 时钟。
+
+他提到"后续会重新放歌曲"⇒ 换成 48k 素材后本来就不会变调。
