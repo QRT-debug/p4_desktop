@@ -1,6 +1,6 @@
 # P4 桌面屏 · 记忆（结论索引版，2026-12-07 01:30 精简）
 
-> 精简前全文归档：`.workbuddy/memory/MEMORY_DETAIL.md`（34KB，历史细节全在那）。
+> 精简前全文归档：`.workbuddy/memory/MEMORY_DETAIL.md`（历史细节全在那）。
 > 交接：`docs/HANDOFF.md`（开工先读）· 当日细账 `docs/HANDOFF_2026-12-07.md` · 架构 `docs/PROJECT_MAP.md`
 
 ## 1. 现在在哪（读这段就能开工）
