@@ -27,18 +27,6 @@ static const char *TAG = "app";
 static inline bool ui_lock(void)   { return esp_lv_adapter_lock(-1) == ESP_OK; }
 static inline void ui_unlock(void) { esp_lv_adapter_unlock(); }
 
-static void color_flash(uint32_t hex, uint32_t ms)
-{
-    if (ui_lock()) {
-        lv_obj_t *scr = lv_screen_active();
-        lv_obj_clean(scr);
-        lv_obj_set_style_bg_color(scr, lv_color_hex(hex), 0);
-        lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-        ui_unlock();
-    }
-    vTaskDelay(pdMS_TO_TICKS(ms));
-}
-
 /* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
 static void net_status_task(void *arg)
 {
@@ -107,104 +95,13 @@ static void clock_task(void *arg)
     }
 }
 
-/* ★ 触摸坐标探针（临时诊断用）
- *   目的：确认右边缘拖动时上报的坐标是否连续、能否到达 1023。
- *   只打印变化点，避免刷屏。诊断完可删。 */
-static void touch_probe_task(void *arg)
-{
-    (void)arg;
-    lv_indev_t *indev = NULL;
-    while ((indev = lv_indev_get_next(NULL)) == NULL) {
-        vTaskDelay(pdMS_TO_TICKS(200));
-    }
-    ESP_LOGI(TAG, "touch probe ready");
-    int lastx = -9999, lasty = -9999;
-
-    while (1) {
-        int x = -1, y = -1, pressed = 0;
-        if (ui_lock()) {
-            if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
-                lv_point_t p;
-                lv_indev_get_point(indev, &p);
-                x = (int)p.x;
-                y = (int)p.y;
-                pressed = 1;
-            }
-            ui_unlock();
-        }
-        if (pressed && (x != lastx || y != lasty)) {
-            ESP_LOGI("touchprobe", "x=%d y=%d", x, y);
-            lastx = x;
-            lasty = y;
-        } else if (!pressed && lastx != -9999) {
-            ESP_LOGI("touchprobe", "released");
-            lastx = -9999;
-            lasty = -9999;
-        }
-        vTaskDelay(pdMS_TO_TICKS(30));
-    }
-}
-
-/* ★ FPS 统计（测试用）
- *   不用 lv_refr_get_fps_avg()——那是内部头，9.6 已废弃且 -Werror=cpp 会拦。
- *   改用公开事件：display 每次刷新完成发 LV_EVENT_REFR_READY，自己计数。 */
-static volatile uint32_t s_frames = 0;
-
-static void refr_ready_cb(lv_event_t *e)
-{
-    (void)e;
-    s_frames++;
-}
-
-static void fps_task(void *arg)
-{
-    (void)arg;
-    vTaskDelay(pdMS_TO_TICKS(2500));    /* 等首屏画完 */
-    lv_display_t *disp = lv_display_get_default();
-    if (disp) {
-        lv_display_add_event_cb(disp, refr_ready_cb, LV_EVENT_REFR_READY, NULL);
-    }
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        uint32_t n = s_frames;
-        s_frames = 0;
-        ESP_LOGI("fps", "avg=%u fps", (unsigned)(n / 2));
-    }
-}
-
-/* ★ 动画压力测试（临时）：8 个方块来回移动，叠在生成界面之上。
- *   用来对比「静止 65fps」与「持续重绘时的 fps」——静止时拉不开差距。
- *   测完把 app_main 里的 stress_boxes() 调用删掉即可。 */
-static void stress_boxes(void)
-{
-    lv_obj_t *scr = lv_screen_active();
-    for (int i = 0; i < 8; i++) {
-        lv_obj_t *b = lv_obj_create(scr);
-        lv_obj_remove_style_all(b);
-        lv_obj_set_size(b, 46, 46);
-        lv_obj_set_style_bg_color(b, lv_color_hsv_to_rgb(i * 45, 85, 95), 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_60, 0);
-        lv_obj_set_style_radius(b, 8, 0);
-        lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
-        lv_obj_set_y(b, 60 + i * 62);
-
-        lv_anim_t a;
-        lv_anim_init(&a);
-        lv_anim_set_var(&a, b);
-        lv_anim_set_values(&a, 20, 900);
-        lv_anim_set_duration(&a, 1400 + i * 160);
-        lv_anim_set_playback_duration(&a, 1400 + i * 160);
-        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_x);
-        lv_anim_start(&a);
-    }
-    ESP_LOGI(TAG, "stress boxes: 8 moving objects");
-}
+/* ★ 诊断代码（触摸坐标探针 / FPS 统计 / 三色快检 / 压力方块）已搬到
+ *   components/board/board_diag.c —— 原来这 4 段占了本文件约 103 行。
+ *   默认关闭（CONFIG_BOARD_DIAG_ENABLE），打开方式见 board.h 里 board_diag_* 的注释。 */
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "=== p4_desktop (own board layer + shared ui + wifi) ===");
+    ESP_LOGI(TAG, "=== p4_desktop (board layer + generated ui + wifi) ===");
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 
     ESP_ERROR_CHECK(board_display_init());
@@ -212,13 +109,12 @@ void app_main(void)
     ESP_ERROR_CHECK(board_lvgl_start());
     ESP_ERROR_CHECK(board_backlight_on());
 
-    /* 三色快检（早期验证 MIPI 时序用，已关闭）
-     * 需要排查时序/颜色时把这三行放开即可。
-    color_flash(0xFF0000, 250);
-    color_flash(0x00FF00, 250);
-    color_flash(0x0000FF, 250);
-    ESP_LOGI(TAG, "color test done");
-    */
+    /* 三色快检（早期验证 MIPI 时序用，默认不做）
+     * 需要排查时序/颜色时：menuconfig 打开 BOARD_DIAG_ENABLE，再放开这三行。
+     *   board_diag_color_flash(0xFF0000, 250);
+     *   board_diag_color_flash(0x00FF00, 250);
+     *   board_diag_color_flash(0x0000FF, 250);
+     */
 
     /* 生成的界面（AiDoGUI 导出） */
     if (ui_lock()) {
@@ -252,10 +148,7 @@ void app_main(void)
     }
     ESP_LOGI(TAG, "aidogui_init done (generated/ui_p4)");
 
-    if (ui_lock()) {
-        /* stress_boxes();   临时动画压力测试，2026-12-07 测完已关（静止 65fps / 8 方块 60fps） */
-        ui_unlock();
-    }
+    /* 动画压力测试：board_diag_stress_boxes()，用 CONFIG_BOARD_DIAG_STRESS_BOXES 打开 */
 
     /* WiFi（非阻塞；SSID 为空则不启动，顶栏显示"WiFi 未配置"） */
     esp_err_t err = net_wifi_start(CONFIG_APP_WIFI_SSID, CONFIG_APP_WIFI_PASSWORD);
@@ -263,8 +156,9 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
-    xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
-    xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
+
+    /* 诊断任务（fps / 触摸探针）——默认关闭，Kconfig 打开后才会真的起任务 */
+    board_diag_start();
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));

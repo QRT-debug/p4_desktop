@@ -74,6 +74,15 @@ i2c_master_bus_handle_t board_i2c_bus(void);
 /** @brief 取 LVGL display 指针 */
 lv_display_t *board_display(void);
 
+/* ---------------- 开发期诊断（默认关闭，见 CONFIG_BOARD_DIAG_ENABLE） ----------------
+ * 搬到 board_diag.c（原在 main.c 里约 103 行）。关闭时以下三个都是空函数，
+ * 调用处不需要 #ifdef。打开方式：
+ *   idf.py menuconfig → Component config → p4_desktop board → 开发期诊断
+ */
+void board_diag_start(void);                              /**< 起 FPS 统计 + 触摸坐标探针任务 */
+void board_diag_color_flash(uint32_t hex, uint32_t ms);   /**< 全屏纯色（查时序/颜色） */
+void board_diag_stress_boxes(void);                       /**< 8 方块来回移动（测压力帧数） */
+
 #ifdef __cplusplus
 }
 #endif

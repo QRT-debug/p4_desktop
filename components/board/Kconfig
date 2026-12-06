@@ -1,0 +1,23 @@
+menu "p4_desktop board"
+
+    config BOARD_DIAG_ENABLE
+        bool "开发期诊断（FPS 统计 + 触摸坐标探针）"
+        default n
+        help
+            打开后：
+              - 每 2 秒打印 `fps: avg=N`
+              - 手指按下时打印 `touchprobe: x= y=`
+            同时 board_diag_color_flash() / board_diag_stress_boxes() 才真正有实现。
+
+            这两个任务会持续产生日志，**正式使用时保持关闭**。
+            排查帧数或触摸坐标时再打开，烧一次即可。
+
+    config BOARD_DIAG_STRESS_BOXES
+        bool "开机运行 8 方块动画压力测试"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            在生成的界面之上叠 8 个来回移动的方块，用来测持续重绘下的帧数。
+            2026-12-07 实测：静止 65fps / 8 方块 60fps。
+
+endmenu

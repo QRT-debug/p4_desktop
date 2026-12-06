@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "board_display.c" "board_touch.c"
+    SRCS "board_display.c" "board_touch.c" "board_diag.c"
     INCLUDE_DIRS "include"
     REQUIRES
         esp_lcd
