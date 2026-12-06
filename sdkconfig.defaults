@@ -59,3 +59,10 @@ CONFIG_LV_TXT_BREAK_CHARS=" ,.;:-_"
 CONFIG_LV_USE_SYSMON=y
 CONFIG_LV_USE_PERF_MONITOR=y
 CONFIG_LV_USE_IMGFONT=y
+
+# ---- 崩溃现场保留（Core dump 到 flash，2026-12-07）----
+# 崩溃时把寄存器/调用栈写进 coredump 分区（partitions.csv 里已有 0x10000@0x1FF0000），
+# 复位后用 `idf.py coredump-info -p COM7` 解出函数名与任务栈。
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_CHECK_BOOT=y
+CONFIG_ESP_COREDUMP_LOGS=y

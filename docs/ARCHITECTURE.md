@@ -552,3 +552,56 @@ idf.py menuconfig → Component config → p4_desktop board → 开发期诊断 
 | `generated/ui_p4/` | 保留 + `ui_view/ui_bind.c` | 单向数据流 |
 | `aido_event_screen1.c`（空） | 转成 `intent` 发给 `fw_app_switch` | 导航入口 |
 | `main.c` 里 3 条运行期补丁 | 回画布修（`ledNet`/表格高度/滚动） | 画布定稿后删补丁 |
+
+---
+
+## 14. ★ 崩溃现场保留（Core Dump，2026-12-07 已开启并验证）
+
+**目的**：程序崩了之后，能知道"哪个任务、在哪一行、调用链是什么"，而不是只看到一句 `Guru Meditation` 然后猜。
+
+### 14.1 配置（已落地）
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| 分区 | `coredump, data, coredump, 0x1FF0000, 0x10000` | 64 KB；`partitions.csv` 里已有 |
+| 开关 | `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y` | 写进 `sdkconfig.defaults` |
+| 格式 | ELF（由 `ESP_COREDUMP_ENABLE` 自动 select） | 才能解出函数名/行号 |
+| 校验 | `CONFIG_ESP_COREDUMP_CHECK_BOOT=y` | 启动时校验，坏了会说 |
+| 前提 | 任务栈**必须在内部 RAM** | 官方限制：栈放 PSRAM 时 coredump-to-flash 不可用；本工程 `SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY` 未开，满足 |
+
+### 14.2 崩了之后怎么用
+
+```console
+idf.py coredump-info -p COM7                                            # 解出任务/寄存器/调用栈
+python -m esptool --chip esp32p4 -p COM7 erase-region 0x1ff0000 0x10000  # 清掉，否则每次启动都提示有一份
+```
+
+⚠️ `idf.py coredump-erase` 在 IDF 6.1 里**不存在**（不是 Ninja target），要用上面的 esptool 直接擦。
+
+**实测输出**（故意 `abort()` 一次，2026-12-07）：
+
+```
+Crashed task handle: 0x4ff9532c, name: 'crashtest'
+Panic reason: abort() was called at PC 0x4802013f on core 0
+
+#0 panic_abort (...) at esp_system/panic.c:509
+#2 abort () at esp_libc/src/abort.c:38
+#3 0x48020142 in crash_test_task (...) at .../components/board/board_diag.c:328   <= 自己的文件+行号
+#5 vPortTaskWrapper at freertos/.../port.c:261
+```
+
+dump 大小 **18272 字节**（64KB 分区绰绰有余；若打开 `CAPTURE_DRAM` 需 >=128KB，那时要扩分区）。
+
+### 14.3 配合的"复位原因"日志
+
+`main.c` 启动时打印 `esp_reset_reason()`，带 ★ 的才是真崩：
+
+```
+app: reset reason: PANIC 程序崩溃 ★ [4]                  <= 崩的
+app: reset reason: USB 串口复位（烧录/工具抓日志）[11]     <= 烧录/工具复位，正常
+```
+
+### 14.4 故意崩一次的验证开关
+
+`CONFIG_BOARD_DIAG_CRASH_TEST=y` => 开机 8 秒后 `abort()`。
+**只崩一次**：下次启动看到复位原因是 PANIC 就跳过，不会进死循环。验证完务必关掉。

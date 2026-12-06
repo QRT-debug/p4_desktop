@@ -73,4 +73,17 @@ menu "p4_desktop board"
 
             注意：它和"触摸任意位置播一次"（WAV_TEST）会抢触摸，两个别同时开。
 
+    config BOARD_DIAG_CRASH_TEST
+        bool "故意崩溃一次，验证 core dump（只崩一次）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            开机 8 秒后调 abort()，让 Core Dump 写进 flash 的 coredump 分区。
+            **只崩一次**：崩完复位，下次启动会看到复位原因是 PANIC 就跳过，
+            免得陷入"开机→崩→重启→崩"的死循环。
+
+            验证方法（崩溃后）：
+                idf.py coredump-info -p COM7
+            会打印任务列表、寄存器、各级调用栈（带函数名和源码行号）。
+
 endmenu

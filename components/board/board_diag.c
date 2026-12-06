@@ -307,11 +307,37 @@ static void wav_autoplay_task(void *arg)
 #endif
 #endif /* CONFIG_BOARD_DIAG_WAV_TEST */
 
+/* ---------------- 故意崩溃一次：验证 core dump 能落盘并解出来 ----------------
+ * 只崩一次：第二次启动看到复位原因是 PANIC 就跳过，避免"开机→崩→重启"死循环。 */
+#if CONFIG_BOARD_DIAG_CRASH_TEST
+#include <stdlib.h>
+
+static void crash_test_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(8000));
+
+    if (esp_reset_reason() == ESP_RST_PANIC) {
+        ESP_LOGW(TAG, "上次已经崩过一次（core dump 应已落盘），本次跳过");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    ESP_LOGE(TAG, "=== 故意崩溃：验证 core dump ===");
+    ESP_LOGE(TAG, "崩溃后可执行： idf.py coredump-info -p COM7");
+    abort();
+}
+#endif /* CONFIG_BOARD_DIAG_CRASH_TEST */
+
 void board_diag_start(void)
 {
     xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
     xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
     ESP_LOGI(TAG, "diagnostics ON (fps + touch probe)");
+
+#if CONFIG_BOARD_DIAG_CRASH_TEST
+    xTaskCreate(crash_test_task, "crashtest", 4096, NULL, 2, NULL);
+#endif
 
 #if CONFIG_BOARD_DIAG_STRESS_BOXES
     vTaskDelay(pdMS_TO_TICKS(300));     /* 让首屏先画出来 */
