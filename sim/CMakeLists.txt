@@ -54,14 +54,22 @@ foreach(f ${FONT_SRCS})
     endif()
 endforeach()
 
+# ---------------- 界面层（与板子同一份） ----------------
+set(UI_DIR "${CMAKE_CURRENT_LIST_DIR}/../components/ui")
+if(NOT EXISTS "${UI_DIR}/ui_main.c")
+    message(FATAL_ERROR "找不到共享 UI：${UI_DIR}/ui_main.c")
+endif()
+
 # ---------------- 可执行文件 ----------------
 add_executable(p4_sim
     main.c
+    "${UI_DIR}/ui_main.c"
     ${FONT_SRCS}
 )
 
 target_include_directories(p4_sim PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}"
+    "${UI_DIR}/include"
     "${FONT_DIR}/include"
 )
 

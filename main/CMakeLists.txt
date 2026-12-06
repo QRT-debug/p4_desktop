@@ -1,6 +1,6 @@
 idf_component_register(SRCS "main.c"
                     INCLUDE_DIRS "."
-                    REQUIRES board ui_fonts)
+                    REQUIRES board ui ui_fonts)
 
 # ---- LVGL 9.6 兼容补丁 ----
 # 9.6 把公共头从 src/ 迁到 include/lvgl/，旧路径只给 #warning。
