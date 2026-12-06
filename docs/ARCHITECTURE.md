@@ -85,7 +85,8 @@ components/
 ├── apps/             L3 ★ 新增：app_clock / app_media / app_settings / app_monitor
 ├── ui_view/          L4 ★ 新增：ui_bind.c（把事件翻成 LVGL 更新；把点击翻成 intent）
 ├── ui_gen/           现有（generated/ui_p4 的编译封装，不动）
-├── ui_fonts/         现有
+├── ui_fonts/         现有：**未启用但保留**（无组件 REQUIRES ⇒ 已编译未链接，0 flash 占用）
+│                     若将来要动态中文：加一行 `REQUIRES ui_fonts` 即可，代价 ≈ +670KB；见其 README
 ├── net/              现有 → 内容逐步迁进 services/svc_net，迁完删
 └── (无 ui/)
 
