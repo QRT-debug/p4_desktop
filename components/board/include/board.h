@@ -27,10 +27,52 @@ extern "C" {
 #define BOARD_I2C_PORT          I2C_NUM_1   /* 与 BSP 一致：用 I2C1 而非 I2C0 */
 #define BOARD_I2C_SCL_GPIO      8
 #define BOARD_I2C_SDA_GPIO      7
+#define BOARD_I2C_SPEED_HZ      400000      /* GT911 / ES8311 / ES7210 共用 */
 #define BOARD_LCD_BACKLIGHT_GPIO 32
 #define BOARD_LCD_RST_GPIO      33
 #define BOARD_LCD_TOUCH_RST_GPIO GPIO_NUM_NC  /* 硬件悬空：GT911 靠上电复位 */
 #define BOARD_LCD_TOUCH_INT_GPIO GPIO_NUM_NC  /* 硬件悬空：轮询读取 */
+
+/* ---- 音频：ES8311 codec + ES7210 四路 ADC + NS4150B 功放 ----
+ *
+ * ★ 2026-12-07 按原理图 `ESP32-P4-WIFI6-Touch-LCD-7B.pdf` 逐网络名核对（一手）：
+ *     MCLK  NLGPIO13 → NLI2S0MCLK
+ *     SCLK  NLGPIO12 → NLI2S0SCLK
+ *     LRCK  NLGPIO10 → NLI2S0LRCK
+ *     DIN   NLGPIO9  → NLI2S0DSDIN    （P4 → codec，播放）
+ *     DOUT  NLGPIO11 → NLI2S0ASDOUT   （ES7210 → P4，录音）
+ *     PA    NLGPIO53 → NLPA0CTRL      （经 R125 0R，高电平有效）
+ *   与微雪 wiki 一致；**全图无 I2S1** ⇒ 板上只有这一条 I2S 总线。
+ *
+ * ★ 麦克风是 TDM 4 声道（ES7210 的 SDOUT1/TDMOUT 经 R114 51R 接到 I2S0_DSDIN），
+ *   **不是立体声**。按 stereo 配会只读到前两路。
+ *
+ * ES8311 / ES7210 的 CDATA/CCLK 挂 BOARD_I2C_*（与触摸同一总线）。
+ * 地址未从原理图确认，**以 i2c scan 为准**（预期 ES8311=0x18 / ES7210=0x40）。
+ */
+#define BOARD_I2S_MCLK_GPIO     13
+#define BOARD_I2S_SCLK_GPIO     12
+#define BOARD_I2S_LRCK_GPIO     10
+#define BOARD_I2S_DIN_GPIO       9
+#define BOARD_I2S_DOUT_GPIO     11
+#define BOARD_PA_CTRL_GPIO      53
+#define BOARD_I2S_PORT_NUM       0      /* 板上只有 I2S0 */
+#define BOARD_AUDIO_SAMPLE_RATE  48000  /* 内部统一 PCM 采样率 */
+#define BOARD_AUDIO_MIC_CHANNELS 4      /* ES7210 TDM，最多 4 路 */
+
+/* ---- TF 卡：SD1 卡座，4-bit ----
+ *
+ * ★ 同一份原理图核对：CLK=43 / CMD=44 / D0=39 / D1=40 / D2=41 / D3=42
+ * ★ **与 ESP32-C6 的 SDIO 完全不共用**（C6 是 CLK18 / CMD19 / D0–D3 14–17 / CHIP_PU54）
+ *   ⇒ 存储与网络互不耦合，两者初始化顺序无约束。
+ * 卡座第 9 脚是插卡检测（CD），GPIO 号尚未确认，暂不定义。
+ */
+#define BOARD_SD_CLK_GPIO       43
+#define BOARD_SD_CMD_GPIO       44
+#define BOARD_SD_D0_GPIO        39
+#define BOARD_SD_D1_GPIO        40
+#define BOARD_SD_D2_GPIO        41
+#define BOARD_SD_D3_GPIO        42
 
 /**
  * @brief 屏幕旋转 + 触摸镜像（本板实测值，别照抄例程）
@@ -68,7 +110,17 @@ esp_err_t board_backlight_set(uint8_t percent);
 esp_err_t board_backlight_on(void);
 esp_err_t board_backlight_off(void);
 
-/** @brief 取 I2C 总线句柄（供音频 codec 等复用同一条总线） */
+/**
+ * @brief 初始化 I2C 总线（幂等；**唯一**创建总线的地方）
+ * @note  触摸、音频 codec、ADC、摄像头 SCCB、外部 I2C 口都挂在这条线上，
+ *        所以任何设备初始化前都应先确保总线已起。
+ */
+esp_err_t board_i2c_init(void);
+
+/**
+ * @brief 取 I2C 总线句柄（供音频 codec 等复用同一条总线）
+ * @note  返回 NULL 表示总线还没初始化；调用方应自己决定是否先 board_i2c_init()
+ */
 i2c_master_bus_handle_t board_i2c_bus(void);
 
 /** @brief 取 LVGL display 指针 */
