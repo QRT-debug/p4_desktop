@@ -147,7 +147,6 @@ static void audio_tone_task(void *arg)
 
     if (board_audio_init() != ESP_OK) {
         ESP_LOGE(TAG, "audio init failed —— 无法播测试音");
-        vTaskDelete(NULL);
         return;
     }
 
@@ -238,13 +237,12 @@ static bool wav_read_info(FILE *f, wav_info_t *w)
     }
 }
 
-static void wav_test_task(void *arg)
+/* 播放一次（同步，会阻塞到播完或出错）。触摸任务与自动播都调它。 */
+static void diag_play_wav(void)
 {
-    (void)arg;
 
     if (board_sd_mount() != ESP_OK) {
         ESP_LOGE(TAG, "SD 未挂载，跳过 WAV 试播");
-        vTaskDelete(NULL);
         return;
     }
 
@@ -252,7 +250,6 @@ static void wav_test_task(void *arg)
     FILE *f = fopen(path, "rb");
     if (f == NULL) {
         ESP_LOGE(TAG, "打不开 %s", path);
-        vTaskDelete(NULL);
         return;
     }
 
@@ -260,7 +257,6 @@ static void wav_test_task(void *arg)
     if (!wav_read_info(f, &w)) {
         ESP_LOGE(TAG, "%s 不是可识别的 WAV", path);
         fclose(f);
-        vTaskDelete(NULL);
         return;
     }
     ESP_LOGI(TAG, "wav: %u Hz / %u ch / %u bit / %u bytes (~%.1f s)",
@@ -271,14 +267,12 @@ static void wav_test_task(void *arg)
         ESP_LOGE(TAG, "只支持 mono/16bit（现在是 %u ch / %u bit）—— 不做静默降级",
                  w.ch, w.bits);
         fclose(f);
-        vTaskDelete(NULL);
         return;
     }
 
     if (board_audio_set_fs(w.rate) != ESP_OK) {
         ESP_LOGE(TAG, "按源采样率重开 codec 失败");
         fclose(f);
-        vTaskDelete(NULL);
         return;
     }
 
@@ -292,7 +286,6 @@ static void wav_test_task(void *arg)
     if (buf == NULL) {
         ESP_LOGE(TAG, "内存不够");
         fclose(f);
-        vTaskDelete(NULL);
         return;
     }
 
@@ -312,8 +305,53 @@ static void wav_test_task(void *arg)
     free(buf);
     fclose(f);
     ESP_LOGI(TAG, "wav test done: 播了 %.1f s", (double)done / bytes_per_sec);
+}
+
+/* ---- 手动触发：触摸屏幕任意位置播一次（默认方式，开机不再自响） ----
+ * 为什么用触摸而不是按键：GT911 已经验证可用，不需要再确认某个按键的 GPIO。
+ * 播完才能再触发（s_busy 保护），否则连点会叠着放。 */
+static volatile bool s_wav_busy = false;
+
+static void wav_touch_task(void *arg)
+{
+    (void)arg;
+
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(NULL)) == NULL) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    ESP_LOGI(TAG, "WAV 已就绪：触摸屏幕任意位置播放一次（%s）", CONFIG_BOARD_DIAG_WAV_PATH);
+
+    bool was_pressed = false;
+    while (1) {
+        bool pressed = false;
+        if (ui_lock()) {
+            pressed = (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED);
+            ui_unlock();
+        }
+        if (pressed && !was_pressed && !s_wav_busy) {
+            s_wav_busy = true;
+            ESP_LOGI(TAG, "触摸触发播放");
+            diag_play_wav();                 /* 同步：播完才返回 */
+            s_wav_busy = false;
+            ESP_LOGI(TAG, "播放结束，可再次触摸");
+        }
+        was_pressed = pressed;
+        vTaskDelay(pdMS_TO_TICKS(30));
+    }
+}
+
+#if CONFIG_BOARD_DIAG_WAV_AUTOPLAY
+static void wav_autoplay_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(500));
+    s_wav_busy = true;
+    diag_play_wav();
+    s_wav_busy = false;
     vTaskDelete(NULL);
 }
+#endif
 #endif /* CONFIG_BOARD_DIAG_WAV_TEST */
 
 void board_diag_start(void)
@@ -333,8 +371,11 @@ void board_diag_start(void)
 #endif
 
 #if CONFIG_BOARD_DIAG_WAV_TEST
-    /* 同样独立任务：挂载 SD + 读文件都会阻塞 */
-    xTaskCreate(wav_test_task, "wavtest", 6144, NULL, 2, NULL);
+    /* 默认：触摸触发，不自响 */
+    xTaskCreate(wav_touch_task, "wavtouch", 6144, NULL, 2, NULL);
+#if CONFIG_BOARD_DIAG_WAV_AUTOPLAY
+    xTaskCreate(wav_autoplay_task, "wavauto", 6144, NULL, 2, NULL);
+#endif
 #endif
 }
 

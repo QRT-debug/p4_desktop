@@ -479,6 +479,13 @@ idf.py menuconfig → Component config → p4_desktop board → 开发期诊断 
 或在 `board_diag.c` 里调 `board_diag_audio_tone()` 的参数（频率/时长/音量）。
 **默认关闭**，否则每次开机都会响一声。
 
+#### 放卡上的 WAV（手动触发，不自响）
+
+`BOARD_DIAG_WAV_TEST=y` 时：开机**不**播放，日志打一行
+`WAV 已就绪：触摸屏幕任意位置播放一次（/sdcard/music/Inferno.wav）`，
+**触摸屏幕任意位置**播一次（默认 10 秒，`BOARD_DIAG_WAV_SECONDS` 可调）。
+想回到"开机就响"再开 `BOARD_DIAG_WAV_AUTOPLAY`（默认关）。
+
 #### 下一步（音频继续往上走）
 
 1. **SD 挂载已实现**（`board_sd.c`，slot 0 + 4-bit + `/sdcard`），WAV 直通试播已接好：
