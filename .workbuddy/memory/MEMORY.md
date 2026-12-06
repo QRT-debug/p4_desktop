@@ -65,6 +65,64 @@ bsp_display_backlight_on();
   `espressif__esp_lvgl_adapter`、`lvgl__lvgl` 9.5.0
 - `main/CMakeLists.txt` **不用改 REQUIRES**，组件管理器会自动挂依赖
 
+## ★★ WiFi（P4 + C6）：IDF 6.1 内置 remote，别外挂组件（2026-12-06 实测踩坑）
+
+**结论：只依赖 `espressif/esp_hosted`，绝对不要加 `espressif/esp_wifi_remote`。**
+
+| 事实 | 依据 |
+|---|---|
+| IDF 6.1 **自带** `components/esp_wifi/remote/` | 目录存在，含 `Kconfig.remote` |
+| `CONFIG_ESP_WIFI_REMOTE_IN_IDF` | `bool, default y` |
+| `CONFIG_ESP_WIFI_REMOTE_ENABLED` | `bool, default y if !ESP_HOST_WIFI_ENABLED` |
+| `CONFIG_ESP_WIFI_REMOTE_LIBRARY` | 默认 `..._HOSTED` |
+
+**踩坑现象**（外挂 `esp_wifi_remote 1.2.5`，微雪例程那样写）：
+```
+error: unknown type name 'nan_vendor_ie_t'
+error: unknown type name 'wifi_nan_discovery_security_params_t'
+error: 'ESP_WIFI_NAN_NDP_PMK_LEN' undeclared
+```
+外加 Kconfig 里 `WIFI_RMT_TASK_CORE_ID` / `ESP_WIFI_REMOTE_LIBRARY` **multiple definitions**。
+根因：外部组件的旧头（含 `include/injected/`）覆盖了 IDF 6.1 的新 `esp_wifi_types_generic.h`，
+而 IDF 6.1 的 `esp_private/wifi.h` 已经用上新 NAN 类型。**微雪那条 1.2.5 是给 IDF 6.0 及更早的。**
+
+**IDF 6 还必须给 esp_hosted 补 SDMMC 依赖**（照抄微雪 05_wifistation 的 main/CMakeLists.txt）：
+```cmake
+idf_component_get_property(_hosted_lib espressif__esp_hosted COMPONENT_LIB)
+idf_component_get_property(_sdmmc_lib  esp_driver_sdmmc    COMPONENT_LIB)
+target_link_libraries(${_hosted_lib} PRIVATE ${_sdmmc_lib})
+```
+（esp_hosted 1.4.x 依赖 IDF 5 伞形 driver 的传递 include，IDF 6 拆了组件）
+
+### 7B 上 esp_hosted 默认配置**正好匹配**（已对照原理图核对，别改）
+
+| 项 | 值 | 核对结果 |
+|---|---|---|
+| 接口 | `ESP_HOSTED_SDIO_HOST_INTERFACE`，4-bit | ✅ |
+| CMD / CLK | **19 / 18** | ✅ 与原理图一致 |
+| D0–D3 | **14 / 15 / 16 / 17** | ✅ 与原理图一致（那排 51K 上拉就是它） |
+| **RESET_SLAVE** | **GPIO54** | ✅ 原理图 `GPIO54 --R31 0R-- C6_CHIP_PU` |
+| 从机目标 | `esp32c6` | ✅ |
+| SDIO 时钟 | 40MHz | ✅ |
+
+### 组件结构
+
+```
+components/net/
+├── include/net_wifi.h   # 状态枚举 + start/state/get_info/state_text
+└── net_wifi.c           # NVS + netif + event + esp_wifi；start 非阻塞（内部任务）
+```
+- 对外仍是**标准 `esp_wifi` API**（remote 透明转发），代码里看不到 esp_hosted
+- 密码走 **Kconfig**（`main/Kconfig.projbuild` → `CONFIG_APP_WIFI_SSID` / `_PASSWORD`）
+  ⇒ 不进 git（sdkconfig 已被 .gitignore 排除）
+- `wifi_config_t.sta.ssid` 是 `uint8_t[32]` **不含 NUL** ⇒ 用 `memcpy`（`-Werror` 下
+  strlcpy/strncpy 会报 truncation）
+- main 里 `net_status_task` 每秒查状态，**变化时才**在锁内 `ui_set_status()`
+
+### 待验证（下一步）
+- 填 SSID/密码 → 烧板 → 判据：`esp_wifi_scan` 能扫到 AP（说明 SDIO 链路 + C6 从机固件都通）
+- 若 SDIO 通但握手失败 → C6 从机固件版本不匹配，用 7B 的 **H4（C6-UART 座 + 拨码）** 重烧
+
 ## ★ UI 层已共享（2026-12-06，`components/ui/`）
 
 ```

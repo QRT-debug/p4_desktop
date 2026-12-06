@@ -2,16 +2,17 @@
  * p4_desktop — 板子入口
  *
  * 流程：board 初始化 → 三色快检 → ui_start()（与 PC 模拟器同一份 UI）
+ *       → WiFi 启动（非阻塞，后台任务）→ 状态任务同步到顶栏
  *
- * ★ UI 全部在 components/ui 里，本文件不画任何控件 ——
- *   改界面请改 components/ui/ui_main.c，模拟器与板子会同时变。
- *
+ * ★ UI 全部在 components/ui，本文件不画控件。
  * ★ 所有 LVGL 调用必须在 esp_lv_adapter_lock() 临界区内。
  */
 #include "board.h"
 #include "ui.h"
-#include "esp_log.h"
+#include "net_wifi.h"
+
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -33,9 +34,43 @@ static void color_flash(uint32_t hex, uint32_t ms)
     vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
+/* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
+static void net_status_task(void *arg)
+{
+    (void)arg;
+    int last = -1;
+
+    while (1) {
+        int st = (int)net_wifi_state();
+        if (st != last) {
+            last = st;
+
+            char buf[64];
+            if (st == NET_WIFI_CONNECTED) {
+                net_wifi_info_t info;
+                if (net_wifi_get_info(&info)) {
+                    snprintf(buf, sizeof(buf), "%s  %s  %d dBm",
+                             net_wifi_state_text(st), info.ip, info.rssi);
+                } else {
+                    snprintf(buf, sizeof(buf), "%s", net_wifi_state_text(st));
+                }
+            } else {
+                snprintf(buf, sizeof(buf), "%s", net_wifi_state_text(st));
+            }
+
+            if (ui_lock()) {
+                ui_set_status(buf);
+                ui_unlock();
+            }
+            ESP_LOGI(TAG, "topbar status: %s", buf);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
 void app_main(void)
 {
-    ESP_LOGI(TAG, "=== p4_desktop (own board layer + shared ui) ===");
+    ESP_LOGI(TAG, "=== p4_desktop (own board layer + shared ui + wifi) ===");
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 
     ESP_ERROR_CHECK(board_display_init());
@@ -55,6 +90,12 @@ void app_main(void)
         ui_unlock();
     }
     ESP_LOGI(TAG, "ui_start done (components/ui)");
+
+    /* WiFi（非阻塞；SSID 为空则不启动，顶栏显示"WiFi 未配置"） */
+    esp_err_t err = net_wifi_start(CONFIG_APP_WIFI_SSID, CONFIG_APP_WIFI_PASSWORD);
+    ESP_LOGI(TAG, "net_wifi_start -> %s", esp_err_to_name(err));
+
+    xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));

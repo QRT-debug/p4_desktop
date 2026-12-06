@@ -1,0 +1,16 @@
+menu "p4_desktop config"
+
+    config APP_WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            留空则不启动 WiFi（UI 顶栏显示"WiFi 未配置"）。
+            改完记得 idf.py build 重新编译；密码写在 sdkconfig 里（已被 .gitignore 排除）。
+
+    config APP_WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+        help
+            WPA2 密码，8-63 字符。留空表示开放网络。
+
+endmenu

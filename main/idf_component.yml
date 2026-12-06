@@ -11,3 +11,14 @@ dependencies:
   lvgl/lvgl:
     version: "9.6.0"     # 9.6 是 v9 收官稳定性版本；官方称 P4 旋转渲染 27→60fps
     public: true
+
+  # ---- WiFi：P4 无射频，靠 C6 协处理器（走 esp_hosted / SDIO）----
+  # ★★ 不要外挂 espressif/esp_wifi_remote（微雪例程写它，是因为他们面向 IDF 6.0 及更早）
+  #    IDF 6.1 已内置 components/esp_wifi/remote/：
+  #      CONFIG_ESP_WIFI_REMOTE_ENABLED  默认 y
+  #      CONFIG_ESP_WIFI_REMOTE_LIBRARY  默认 ESP_WIFI_REMOTE_LIBRARY_HOSTED
+  #    再拉一份外部组件会造成 Kconfig 多重定义 + 头文件互相覆盖，
+  #    表现为编译报 unknown type name 'nan_vendor_ie_t'
+  #    / 'ESP_WIFI_NAN_NDP_PMK_LEN' undeclared（2026-12-06 实测踩过）。
+  espressif/esp_hosted:
+    version: "1.4.*"

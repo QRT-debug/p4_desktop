@@ -1,0 +1,196 @@
+/*
+ * net_wifi.c — WiFi 管理实现
+ *
+ * 用的是标准 esp_wifi API —— 在 P4 上这些调用被 `esp_wifi_remote` 转发到
+ * C6 协处理器（走 esp_hosted / SDIO），所以代码里看不到 esp_hosted 的影子。
+ */
+
+#include "net_wifi.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "nvs_flash.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+static const char *TAG = "net.wifi";
+
+#define WIFI_MAX_RETRY   5
+#define BIT_CONNECTED    BIT0
+#define BIT_FAILED       BIT1
+
+static EventGroupHandle_t s_evt;
+static SemaphoreHandle_t  s_lock;
+static net_wifi_state_t   s_state = NET_WIFI_IDLE;
+static net_wifi_info_t    s_info;
+static int                s_retry;
+static char               s_ssid[33];
+static char               s_pass[64];
+
+/* ---------------- 状态读写（s_lock 保护） ---------------- */
+
+static void state_set(net_wifi_state_t st)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_state = st;
+    xSemaphoreGive(s_lock);
+}
+
+net_wifi_state_t net_wifi_state(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    net_wifi_state_t st = s_state;
+    xSemaphoreGive(s_lock);
+    return st;
+}
+
+bool net_wifi_get_info(net_wifi_info_t *out)
+{
+    if (out == NULL) return false;
+    bool ok;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    *out = s_info;
+    ok = (s_state == NET_WIFI_CONNECTED);
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
+const char *net_wifi_state_text(net_wifi_state_t st)
+{
+    switch (st) {
+    case NET_WIFI_CONNECTING: return "WiFi 连接中...";
+    case NET_WIFI_CONNECTED:  return "WiFi 已连接";
+    case NET_WIFI_FAILED:     return "WiFi 连接失败";
+    case NET_WIFI_IDLE:
+    default:                  return "WiFi 未配置";
+    }
+}
+
+/* ---------------- 事件 ---------------- */
+
+static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    (void)arg;
+
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        ESP_LOGI(TAG, "STA started, connecting...");
+        state_set(NET_WIFI_CONNECTING);
+        esp_wifi_connect();
+
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_retry < WIFI_MAX_RETRY) {
+            s_retry++;
+            state_set(NET_WIFI_CONNECTING);
+            ESP_LOGW(TAG, "disconnected, retry %d/%d", s_retry, WIFI_MAX_RETRY);
+            esp_wifi_connect();
+        } else {
+            state_set(NET_WIFI_FAILED);
+            xEventGroupSetBits(s_evt, BIT_FAILED);
+            ESP_LOGE(TAG, "connect failed after %d retries", WIFI_MAX_RETRY);
+        }
+
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        snprintf(s_info.ip, sizeof(s_info.ip), IPSTR, IP2STR(&e->ip_info.ip));
+        snprintf(s_info.ssid, sizeof(s_info.ssid), "%s", s_ssid);
+        s_state = NET_WIFI_CONNECTED;
+        xSemaphoreGive(s_lock);
+
+        s_retry = 0;
+        xEventGroupSetBits(s_evt, BIT_CONNECTED);
+        ESP_LOGI(TAG, "got ip: " IPSTR, IP2STR(&e->ip_info.ip));
+
+        /* RSSI 只在连接后有意义 */
+        wifi_ap_record_t ap;
+        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_info.rssi = ap.rssi;
+            xSemaphoreGive(s_lock);
+            ESP_LOGI(TAG, "ap rssi = %d dBm", ap.rssi);
+        }
+    }
+}
+
+/* ---------------- 初始化（跑在独立任务里，不阻塞调用者） ---------------- */
+
+static void net_wifi_task(void *arg)
+{
+    (void)arg;
+
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "nvs needs erase (%s), erasing", esp_err_to_name(ret));
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
+
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
+                                                        &wifi_event_handler, NULL, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+                                                        &wifi_event_handler, NULL, NULL));
+
+    /*
+     * wifi_config_t 的 ssid 是 uint8_t[32]、password 是 uint8_t[64]，**不含 NUL**。
+     * 用 memcpy 而不是 strlcpy/strncpy —— 后者会触发 format-truncation /
+     * stringop-truncation（本项目 -Werror）。
+     * 长度限制留 1 字节给 NUL，方便后续当字符串用。
+     */
+    wifi_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+
+    size_t sl = strnlen(s_ssid, sizeof(s_ssid));
+    if (sl > 31) sl = 31;
+    memcpy(cfg.sta.ssid, s_ssid, sl);
+
+    size_t pl = strnlen(s_pass, sizeof(s_pass));
+    if (pl > 63) pl = 63;
+    memcpy(cfg.sta.password, s_pass, pl);
+
+    cfg.sta.threshold.authmode = (pl > 0) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    ESP_ERROR_CHECK(esp_wifi_start());
+
+    ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
+    vTaskDelete(NULL);
+}
+
+esp_err_t net_wifi_start(const char *ssid, const char *pass)
+{
+    if (ssid == NULL || ssid[0] == '\0') {
+        ESP_LOGW(TAG, "SSID empty -> WiFi disabled (menuconfig: p4_desktop config)");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (s_lock == NULL) {
+        s_lock = xSemaphoreCreateMutex();
+        s_evt  = xEventGroupCreate();
+        if (s_lock == NULL || s_evt == NULL) return ESP_ERR_NO_MEM;
+    }
+
+    snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
+    if (pass != NULL) {
+        snprintf(s_pass, sizeof(s_pass), "%s", pass);
+    }
+
+    BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
+    return (ok == pdPASS) ? ESP_OK : ESP_ERR_NO_MEM;
+}
