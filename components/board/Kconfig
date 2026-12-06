@@ -59,4 +59,18 @@ menu "p4_desktop board"
         default 10
         range 1 600
 
+    config BOARD_DIAG_WAV_PLAYER
+        bool "临时播放界面：3 首 + STOP（点选完整播放）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            在界面底部叠一个面板：[1 Inferno] [2 REMEMBER] [3 TheDOGS] [STOP]，
+            点一首就完整播完，点 STOP 立刻停。状态贴在屏幕顶部。
+
+            开发调试用，随时可删。文字只用 ASCII —— 生成的字体只含画布出现过的字，
+            写中文会变方块。曲目表在 board_diag_player.c 里的 s_tracks[]，
+            换成你自己的歌就改那里（文件名必须是 ASCII）。
+
+            注意：它和"触摸任意位置播一次"（WAV_TEST）会抢触摸，两个别同时开。
+
 endmenu

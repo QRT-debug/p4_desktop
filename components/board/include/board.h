@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include "esp_err.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
@@ -122,6 +123,18 @@ esp_err_t board_sd_mount(void);
 /** @brief 卡是否已挂载 */
 bool board_sd_mounted(void);
 
+/* ---------------- WAV（极简 PCM 头解析） ---------------- */
+typedef struct {
+    uint32_t rate;
+    uint16_t ch;
+    uint16_t bits;
+    long     data_off;
+    uint32_t data_len;
+} board_wav_info_t;
+
+/** @brief 从已打开的 FILE 读 RIFF 头，定位 data chunk。返回 false 表示不是可识别的 PCM WAV */
+bool board_wav_read_info(FILE *f, board_wav_info_t *w);
+
 /* ---------------- 初始化（设备注册表） ---------------- */
 
 /**
@@ -189,6 +202,13 @@ lv_display_t *board_display(void);
 void board_diag_start(void);                              /**< 起 FPS 统计 + 触摸坐标探针任务 */
 void board_diag_color_flash(uint32_t hex, uint32_t ms);   /**< 全屏纯色（查时序/颜色） */
 void board_diag_stress_boxes(void);                       /**< 8 方块来回移动（测压力帧数） */
+
+/**
+ * @brief 临时 WAV 播放界面：3 首 + STOP，点选完整播放
+ * @note  开发用，随时可删。`CONFIG_BOARD_DIAG_WAV_PLAYER` 关闭时为空实现。
+ *        必须在 aidogui_init() 之后调用（要往已有界面上叠面板）。
+ */
+esp_err_t board_diag_player_init(void);
 
 #ifdef __cplusplus
 }

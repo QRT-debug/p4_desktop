@@ -191,53 +191,6 @@ static void audio_tone_task(void *arg)
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-    uint32_t rate;
-    uint16_t ch;
-    uint16_t bits;
-    long     data_off;
-    uint32_t data_len;
-} wav_info_t;
-
-static bool wav_read_info(FILE *f, wav_info_t *w)
-{
-    uint8_t hdr[12];
-    if (fread(hdr, 1, sizeof(hdr), f) != sizeof(hdr) ||
-        memcmp(hdr, "RIFF", 4) != 0 || memcmp(hdr + 8, "WAVE", 4) != 0) {
-        return false;
-    }
-    bool have_fmt = false;
-    for (;;) {
-        uint8_t ck[8];
-        if (fread(ck, 1, sizeof(ck), f) != sizeof(ck)) {
-            return false;
-        }
-        const uint32_t sz = (uint32_t)ck[4] | ((uint32_t)ck[5] << 8) |
-                            ((uint32_t)ck[6] << 16) | ((uint32_t)ck[7] << 24);
-        if (memcmp(ck, "fmt ", 4) == 0) {
-            uint8_t b[16];
-            if (sz < 16 || fread(b, 1, sizeof(b), f) != sizeof(b)) {
-                return false;
-            }
-            w->ch   = (uint16_t)(b[2] | (b[3] << 8));
-            w->rate = (uint32_t)b[4] | ((uint32_t)b[5] << 8) |
-                      ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
-            w->bits = (uint16_t)(b[14] | (b[15] << 8));
-            have_fmt = true;
-            if (sz > 16) {
-                fseek(f, (long)(sz - 16), SEEK_CUR);
-            }
-        } else if (memcmp(ck, "data", 4) == 0) {
-            w->data_off = ftell(f);
-            w->data_len = sz;
-            return have_fmt;
-        } else {
-            fseek(f, (long)(sz + (sz & 1)), SEEK_CUR);   /* chunk 2 字节对齐 */
-        }
-    }
-}
-
-/* 播放一次（同步，会阻塞到播完或出错）。触摸任务与自动播都调它。 */
 static void diag_play_wav(void)
 {
 
@@ -253,8 +206,8 @@ static void diag_play_wav(void)
         return;
     }
 
-    wav_info_t w = {0};
-    if (!wav_read_info(f, &w)) {
+    board_wav_info_t w = {0};
+    if (!board_wav_read_info(f, &w)) {
         ESP_LOGE(TAG, "%s 不是可识别的 WAV", path);
         fclose(f);
         return;
@@ -376,6 +329,11 @@ void board_diag_start(void)
 #if CONFIG_BOARD_DIAG_WAV_AUTOPLAY
     xTaskCreate(wav_autoplay_task, "wavauto", 6144, NULL, 2, NULL);
 #endif
+#endif
+
+#if CONFIG_BOARD_DIAG_WAV_PLAYER
+    /* 临时播放界面（3 首 + STOP）。必须在 aidogui_init() 之后，本函数正是那时被调用。 */
+    board_diag_player_init();
 #endif
 }
 
