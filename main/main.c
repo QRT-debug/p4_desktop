@@ -19,6 +19,9 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+#include "esp_core_dump.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -126,6 +129,22 @@ void app_main(void)
     ESP_LOGI(TAG, "=== p4_desktop (board layer + generated ui + wifi) ===");
     ESP_LOGI(TAG, "reset reason: %s [%d]", reset_reason_str(esp_reset_reason()),
              (int)esp_reset_reason());
+
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+    /* 开机自检：flash 里是不是躺着一份上次的崩溃现场。有就直接告诉人怎么取，
+     * 否则"崩过一次"这件事会随着复位一起蒸发（2026-12-07 加）。 */
+    {
+        size_t dump_addr = 0, dump_size = 0;
+        if (esp_core_dump_image_check() == ESP_OK &&
+            esp_core_dump_image_get(&dump_addr, &dump_size) == ESP_OK) {
+            ESP_LOGW(TAG, "★ 上次崩溃的现场还在 flash：%u 字节 @0x%x",
+                     (unsigned)dump_size, (unsigned)dump_addr);
+            ESP_LOGW(TAG, "  查看： idf.py coredump-info -p COM7");
+            ESP_LOGW(TAG, "  清掉： python -m esptool --chip esp32p4 -p COM7 "
+                          "erase-region 0x1ff0000 0x10000");
+        }
+    }
+#endif
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 
     /* 板级初始化：按 board_devices.c 里的注册表顺序执行。

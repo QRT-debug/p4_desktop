@@ -592,14 +592,29 @@ Panic reason: abort() was called at PC 0x4802013f on core 0
 
 dump 大小 **18272 字节**（64KB 分区绰绰有余；若打开 `CAPTURE_DRAM` 需 >=128KB，那时要扩分区）。
 
-### 14.3 配合的"复位原因"日志
+### 14.3 配合的"复位原因"日志 + 开机自检
 
-`main.c` 启动时打印 `esp_reset_reason()`，带 ★ 的才是真崩：
+`main.c` 启动时做两件事：
+
+**① 打印复位原因**，带 ★ 的才是真崩：
 
 ```
 app: reset reason: PANIC 程序崩溃 ★ [4]                  <= 崩的
 app: reset reason: USB 串口复位（烧录/工具抓日志）[11]     <= 烧录/工具复位，正常
 ```
+
+**② 检查 flash 里是否躺着一份崩溃现场**（`esp_core_dump_image_check()` + `esp_core_dump_image_get()`）：
+
+```
+W app: ★ 上次崩溃的现场还在 flash：19136 字节 @0x1ff0000
+W app:   查看： idf.py coredump-info -p COM7
+W app:   清掉： python -m esptool --chip esp32p4 -p COM7 erase-region 0x1ff0000 0x10000
+```
+
+没有 dump 时这三行**不出现**（实测两种状态都验过）。
+⇒ 以后不用记命令：**崩过就会自己喊出来**。
+
+⚠️ `main` 需要 `PRIV_REQUIRES ... espcoredump`，否则 `esp_core_dump.h` 找不到。
 
 ### 14.4 故意崩一次的验证开关
 
