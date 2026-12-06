@@ -20,8 +20,8 @@
   `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
   **音频栈已定 A = ESP-GMF**：`esp_audio_simple_player` + `esp_audio_render` 已装（**IDF 6.1 编过**）；
   **`board_audio.c` 已落地：【已出声】**：ES8311 认到（本版地址宏 **0x30** 可用）、**走 MCLK**（no_mclk=false）、PA=GPIO53、hw_gain 按 3.3V；
-  ★ **必须 `esp_codec_dev_open()` + `set_out_mute(false)`** —— 漏了会"日志全对、全无异常、喇叭静音"；
-  音频只占 **+120KB**（不是几 MB）。★ 字段名按 `esp_codec_dev` **v2.0-beta5**，**不能抄 BSP 旧字段**；
+  ★ **必须 `open()` + `set_out_mute(false)`** —— 漏了会"日志全对、零异常、喇叭静音"；
+  音频只占 **+120KB**。★ 字段名按 v2.0-beta 写，**别抄 BSP 旧字段**；
   `esp_capture`（mic/AEC）等麦克风那步再装。微雪 18 示例不全搬；`ref/` 有官方仓库稀疏克隆（gitignore）。
 
 ## 2. 工程身份（别再搞错目录）
