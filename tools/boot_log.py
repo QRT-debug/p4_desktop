@@ -43,7 +43,9 @@ print(text)
 
 print("\n--- 判据 ---")
 checks = [
-    ("board.i2c: I2C1 up", "新的 I2C 单所有者生效"),
+    ("board.i2c: I2C1 up", "I2C 单所有者生效"),
+    ("board.init: ek79007", "显示驱动进来了（注册表第 1 项）"),
+    ("board.init: board init done: 4 ok, 0 failed", "4 个设备全部成功、无一失败"),
     ("GT911 found", "触摸正常"),
     ("aidogui_init done", "界面正常"),
 ]

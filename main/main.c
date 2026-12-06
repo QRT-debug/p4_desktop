@@ -104,10 +104,17 @@ void app_main(void)
     ESP_LOGI(TAG, "=== p4_desktop (board layer + generated ui + wifi) ===");
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 
-    ESP_ERROR_CHECK(board_display_init());
-    ESP_ERROR_CHECK(board_touch_init());
-    ESP_ERROR_CHECK(board_lvgl_start());
-    ESP_ERROR_CHECK(board_backlight_on());
+    /* 板级初始化：按 board_devices.c 里的注册表顺序执行。
+     * 关键设备（display/lvgl）失败才算致命；触摸/背光失败只降级，继续启动。 */
+    esp_err_t board_err = board_init_all();
+    if (board_err != ESP_OK) {
+        ESP_LOGE(TAG, "关键板级设备失败 (%s) —— 3 秒后重启", esp_err_to_name(board_err));
+        vTaskDelay(pdMS_TO_TICKS(3000));
+        esp_restart();
+    }
+    if (!board_device_ok("gt911")) {
+        ESP_LOGW(TAG, "触摸不可用：界面仍会显示，但无法交互");
+    }
 
     /* 三色快检（早期验证 MIPI 时序用，默认不做）
      * 需要排查时序/颜色时：menuconfig 打开 BOARD_DIAG_ENABLE，再放开这三行。

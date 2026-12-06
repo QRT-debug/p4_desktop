@@ -27,9 +27,14 @@ I2C 单总线（GPIO8/7）上挂 **5 类设备**（GT911 + ES8311 + ES7210 + CSI
 - ✅ `board.h` 补齐音频 6 根 + SD 6 根引脚（全部对到原理图网络名）。
 - ✅ 诊断代码（FPS/触摸探针/三色/压力方块，约 103 行）→ `components/board/board_diag.c`，
   Kconfig `BOARD_DIAG_ENABLE` **默认关**。`main.c` **265 → 167 行**。
-- ⏳ 未做：`board_devices.c` 设备注册表、services/framework/apps 三层、任何音频代码（等拍板）。
+- ✅ `board_devices.c` **设备注册表**落地（B1）：`board_init_all()` 按表初始化、逐项打印耗时；
+  **CRITICAL**（display/lvgl）失败才停止启动，**OPTIONAL**（gt911/backlight）失败降级继续。
+  ★ 已实测：临时插入必失败的假设备 ⇒ `4 ok, 1 failed` 后仍 `aidogui_init done` + `alive`。
+- ⏳ 未做：services/framework/apps 三层、任何音频代码（等拍板）。
 - 验证手段：`python tools/boot_log.py COM7`（复位抓 12s 启动日志，自带 PASS/MISS 判据）。
-  本次结果：`I2C1 up` ✓ / `GT911 found` ✓ / `aidogui_init done` ✓ / **无 fps 与 touchprobe 日志** ✓（证明烧的是新固件）。
+  本次结果：`I2C1 up` ✓ / `ek79007 ok 204ms` ✓ / `gt911 ok 47ms` ✓ / `4 ok, 0 failed` ✓ /
+  `aidogui_init done` ✓ / **无 fps 与 touchprobe 日志** ✓（证明烧的是新固件）。
+  顺带得到启动耗时分布：**display 204ms、触摸 47ms、LVGL 9ms**（背光 0.01ms）。
 
 ## Update Rule
 

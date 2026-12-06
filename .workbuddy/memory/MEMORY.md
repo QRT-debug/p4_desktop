@@ -81,9 +81,11 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
   ★ 实测：移出前后固件都是 1,142,416 B ⇒ **死代码不占 flash**（没被链接），只多花 317 行编译。
 - 组件：`board`（显示/触摸/背光/**I2C 单所有者**/诊断）/ `net`（WiFi+C6+SNTP）/ `ui_fonts`（仅 sim 用）。
 - ✅ 已落地：`board_i2c.c` 独占 I2C（8/7，五类设备共用）；`board.h` 补齐音频 6 根 + SD 6 根引脚；
-  诊断 → `board_diag.c`（`CONFIG_BOARD_DIAG_ENABLE` 默认关），`main.c` **265 → 167 行**。
+  `board_devices.c` **设备注册表**（CRITICAL/OPTIONAL：display/lvgl 致命，gt911/backlight 降级）；
+  诊断 → `board_diag.c`（`CONFIG_BOARD_DIAG_ENABLE` 默认关），`main.c` **265 → 174 行**。
+  ★ 启动耗时分布（实测）：display 204ms / 触摸 47ms / LVGL 9ms。
 - 验证工具：`python tools/boot_log.py COM7`（复位抓启动日志，自带 PASS/MISS 判据）。
-- ⏳ 未做：`board_devices.c` 设备注册表、services/framework/apps、音频 —— 等拍板。
+- ⏳ 未做：services/framework/apps 三层、音频 —— 等拍板。
 
 ## 8. 参考（需要时按指针查 MEMORY_DETAIL.md）
 

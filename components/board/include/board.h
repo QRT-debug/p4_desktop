@@ -9,6 +9,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "esp_err.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
@@ -87,7 +88,27 @@ extern "C" {
 #define BOARD_TOUCH_MIRROR_X    0
 #define BOARD_TOUCH_MIRROR_Y    0
 
-/* ---------------- API ---------------- */
+/* ---------------- 初始化（设备注册表） ---------------- */
+
+/**
+ * @brief 按依赖顺序初始化全部板级设备（表在 board_devices.c）
+ *
+ * 语义与旧的 ESP_ERROR_CHECK 链不同：
+ *   - **关键设备**（display / lvgl）失败 → 立即停止并返回错误，调用方应重启；
+ *   - **可选设备**（touch / backlight）失败 → 只打警告、降级继续启动。
+ * 每项都会打印耗时，方便看是哪一步拖慢了启动。
+ *
+ * @return ESP_OK 表示关键设备都起来了；否则返回第一个关键设备的错误码
+ */
+esp_err_t board_init_all(void);
+
+/**
+ * @brief 查某个设备这次是否初始化成功（名字与注册表里的 name 一致）
+ * @note  用途：触摸坏了时界面可以提示"触摸不可用"，而不是默默没反应
+ */
+bool board_device_ok(const char *name);
+
+/* ---------------- 单独初始化（多用于诊断/测试，产品启动走 board_init_all） ---------------- */
 
 /**
  * @brief 初始化显示：背光 PWM + DSI PHY 供电 + DSI 总线 + EK79007 + LVGL 注册

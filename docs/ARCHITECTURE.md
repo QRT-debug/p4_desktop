@@ -67,7 +67,7 @@ components/
 │   ├── board_display.c          ← 现有（待拆：显示参数 + 面板驱动）
 │   ├── board_touch.c            ← ✅ 已改：只向 board_i2c 申请设备，不再自己建总线
 │   ├── board_diag.c             ← ✅ 已落地：诊断（FPS/触摸探针/三色/压力方块），Kconfig 默认关
-│   └── board_devices.c          ← 计划：设备注册表（P1 剩余部分；加外设只加一行）
+│   └── board_devices.c          ← ✅ 已落地：设备注册表 + CRITICAL/OPTIONAL 语义
 │
 │   —— 计划里的 bus/ + dev/ 二级目录**留到 P3**（音频落地时文件才值得分）——
 
@@ -94,37 +94,50 @@ legacy/            ★ 新增：已退役、不参与固件构建的代码（不
 ```
 
 **`main/main.c` 的目标形态：从 265 行降到 ~60 行**，只做“初始化板级 → 初始化服务 → 注册 app → 起 framework”。
+（现状：**174 行**。）
 
-### 4.1 ★ 怎么让 main.c 永远不再"堆东西"：设备注册表
+### 4.1 ★ 怎么让 main.c 永远不再"堆东西"：设备注册表（✅ 已落地）
 
-现在 `main.c` 会膨胀，是因为**每个外设都要在这里多写 3 段**：init 调用、失败检查、任务创建。
+以前 `main.c` 会膨胀，是因为**每个外设都要在这里多写 3 段**：init 调用、失败检查、任务创建。
 后面还有 RS485 / CAN / 摄像头 / 传感器，照这个写法 main.c 会变成 600 行。
 
-改成"表驱动"后，**加外设 = 表里加一行，main.c 一个字符都不变**：
+**而且 `ESP_ERROR_CHECK` 的语义本身是错的**：任何一项失败就整机重启。
+"没插 SD 卡""触摸芯片没响应"这类**可降级**的情况，屏还能显示、串口还能看日志，比反复重启好排查。
+
+现在 `components/board/board_devices.c` 就是这张表，**加外设 = 表里加一行，main.c 一个字符都不变**：
 
 ```c
-/* components/board/board_devices.c */
-typedef enum { DEV_CRITICAL, DEV_OPTIONAL } dev_need_t;   /* ★ 关键/可选 */
+typedef enum { DEV_CRITICAL, DEV_OPTIONAL } dev_need_t;
 
 typedef struct {
     const char *name;
     esp_err_t (*init)(void);
-    dev_need_t need;        /* CRITICAL: 失败即 abort；OPTIONAL: 失败只记日志，继续启动 */
-    bool       inited;
+    dev_need_t need;
+    bool       ok;
 } board_dev_t;
 
 static board_dev_t s_devs[] = {                            /* 顺序 = 依赖顺序 */
-    { "i2c",     board_i2c_init,    DEV_CRITICAL, false },  /* 必须最先 */
-    { "ek79007", dev_ek79007_init,  DEV_CRITICAL, false },
-    { "gt911",   dev_gt911_init,    DEV_OPTIONAL, false },  /* 触摸坏了屏还能看 */
-    { "es8311",  dev_es8311_init,   DEV_OPTIONAL, false },
-    { "es7210",  dev_es7210_init,   DEV_OPTIONAL, false },
-    { "sdcard",  dev_sdcard_init,   DEV_OPTIONAL, false },  /* 没插卡 ≠ 启动失败 */
-    /* 将来：rs485 / twai / csi —— 只在这里加一行 */
+    { "ek79007",   board_display_init, DEV_CRITICAL, false },   /* 必须最先 */
+    { "gt911",     board_touch_init,   DEV_OPTIONAL, false },   /* 触摸坏了屏还能看 */
+    { "lvgl",      board_lvgl_start,   DEV_CRITICAL, false },
+    { "backlight", board_backlight_on, DEV_OPTIONAL, false },
+    /* 将来：es8311 / es7210 / sdcard / rs485 / twai / csi —— 只在这里加一行 */
 };
 
-esp_err_t board_init_all(void);       /* 遍历表；打印每个设备的耗时与失败原因 */
+esp_err_t board_init_all(void);      /* 遍历表；逐项打印耗时；返回第一个关键错误 */
+bool      board_device_ok(const char *name);   /* 界面可据此提示"触摸不可用" */
 ```
+
+**判据（别乱标 CRITICAL）**：
+- `CRITICAL` = 没了它继续跑**没有意义**（无显示/无 LVGL ⇒ 就没有"桌面屏"这个产品形态）
+- `OPTIONAL` = 缺了**降级仍可用**。
+  反例说明：背光失败时屏是黑的，但系统活着、串口能看出原因 ——
+  这比"反复重启且看不到原因"更利于排查，所以它也是 OPTIONAL。
+
+**已实测**（2026-12-07）：临时往表里插一个必定失败的 `simfail`（OPTIONAL），
+启动日志为 `simfail FAIL (ESP_ERR_NOT_FOUND) —— 可选设备，降级继续启动`、
+`board init done: 4 ok, 1 failed`，随后 `aidogui_init done` + `alive` 正常
+⇒ 可选设备失败**确实不会阻塞启动**。CRITICAL 分支（失败→3 秒后重启）尚未实测。
 
 `board_init_all()` 内做三件事：逐项 init、按 `need` 决定是否致命、把结果发布成一条 `board/dev_ready` 事件。
 **`main.c` 只有一行 `board_init_all()`。**
