@@ -30,7 +30,11 @@ I2C 单总线（GPIO8/7）上挂 **5 类设备**（GT911 + ES8311 + ES7210 + CSI
 - ✅ `board_devices.c` **设备注册表**落地（B1）：`board_init_all()` 按表初始化、逐项打印耗时；
   **CRITICAL**（display/lvgl）失败才停止启动，**OPTIONAL**（gt911/backlight）失败降级继续。
   ★ 已实测：临时插入必失败的假设备 ⇒ `4 ok, 1 failed` 后仍 `aidogui_init done` + `alive`。
-- ⏳ 未做：services/framework/apps 三层、任何音频代码（等拍板）。
+- ⏳ 未做：services/framework/apps 三层、音频接线（等拍板/对齐 API）。
+  **音频进展（2026-12-07 04:50）**：GMF 依赖已装且能在 IDF 6.1 编过；
+  `board_audio.c` 写了两版都编不过、**已回滚**（工作树干净），根因是
+  `esp_codec_dev` 实际是 **2.0.0-beta5**，`es8311_codec_cfg_t` / `audio_codec_*_cfg_t` 全换新模型。
+  逐字段映射与下一步清单见 `docs/ARCHITECTURE.md` §9.5，**别再照抄 BSP 的字段名**。
 - 验证手段：`python tools/boot_log.py COM7`（复位抓 12s 启动日志，自带 PASS/MISS 判据）。
   本次结果：`I2C1 up` ✓ / `ek79007 ok 204ms` ✓ / `gt911 ok 47ms` ✓ / `4 ok, 0 failed` ✓ /
   `aidogui_init done` ✓ / **无 fps 与 touchprobe 日志** ✓（证明烧的是新固件）。

@@ -415,6 +415,38 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
   更稳的做法：把 board.h 的两个宏改名成 `BOARD_I2S_P4_TX_GPIO`(9) / `BOARD_I2S_P4_RX_GPIO`(11)，
   彻底消除"器件视角 vs SoC 视角"的歧义。
 
+### 9.5 音频接入现状：**依赖已装、代码未写、卡在 API 版本**（2026-12-07 04:50）
+
+**试过了，编不过，已回滚**（工作树干净）。原因不是我们写错，而是**组件版本比 BSP 新一代**：
+
+我们拉到的是 `esp_codec_dev` **2.0.0-beta5**（编译宏实测 `-DESP_CODEC_DEV_VERSION="2.0.0-beta5"`，
+manifest 写 `^1.5.0`）——**是个 beta**。微雪 BSP 3.0.1 那套代码按旧 API 写，照抄必失败。
+
+已从头文件确认的三处破坏性变更：
+
+| # | 旧 | 新（v2.0） |
+|---|---|---|
+| 1 | `es8311_codec_cfg_t{codec_mode, pa_pin, pa_reverted, master_mode, use_mclk, digital_mic, invert_mclk, invert_sclk, hw_gain}` | `{ctrl_if, gpio_if, **sys_cfg**, **adc_cfg**, **dac_cfg**, **pa_cfg**}`；`codec_mode` / `invert_*` **无等价字段** |
+| 2 | `audio_codec_i2c_cfg_t{port, addr, bus_handle}` | `audio_codec_ctrl_if_cfg_t{type, union{ i2c{addr, bus_handle}, spi{...} }}` —— **没有 `.port`** |
+| 3 | `i2s_port_t` 可直接用 | IDF 6.1 下报 `'i2s_port_t' undeclared` ⇒ 类型名/头文件要重新确认 |
+
+官方给了逐字段映射表：组件目录内 `docs/api_migration_guide.md` §3.2
+（`master_mode→sys_cfg.is_master`、`use_mclk→no_mclk`（**取反**）、
+`pa_pin/pa_reverted/hw_gain→pa_cfg.*`、`no_dac_ref→dac_cfg.ref_enable`（**取反**））。
+
+**另一个要当心的数值**：这版头文件里 `ES8311_CODEC_DEFAULT_ADDR` = **0x30**（不是常见的 0x18）。
+BSP 也用这个宏，大概率可用；但**第一次跑必须打印实际探测结果**，别默认 0x18 对。
+
+#### 下一步（按这个顺序，约 1 小时）
+
+1. 确认 IDF 6.1 里 I2S 端口类型（`i2s_chan_config_t.id` 的真实类型名）。
+2. 按 v2.0 结构重写 `board_audio.c` 的 codec 段（照上面映射表）。
+3. 用 `BOARD_DIAG_AUDIO_TONE` 播 1kHz 试音（Kconfig 开关已留好，`board_diag.c` 补 ~30 行）。
+4. 出声之后再谈 `esp_audio_render` 的 `out_writer` 接到 `esp_codec_dev_write`。
+
+**要不要把 `esp_codec_dev` 降级到 1.x 躲开 beta？** 不建议：GMF 的 `gmf_io` 依赖它，
+降级会和 GMF 的版本约束打架；而 v2.0 的分组模型（sys/adc/dac/pa）本身更清晰，值得适应一次。
+
 ---
 
 ## 10. 迁移路线（五阶段，每阶段都能烧、能跑、能回滚）
