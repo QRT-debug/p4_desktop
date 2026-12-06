@@ -30,6 +30,9 @@ static i2s_chan_handle_t s_tx = NULL;
 static i2s_chan_handle_t s_rx = NULL;
 static const audio_codec_data_if_t *s_data_if = NULL;
 static esp_codec_dev_handle_t s_spk = NULL;
+/* 目标音量（0-100）。存起来是为了"重开 codec 之后还能恢复" ——
+ * esp_codec_dev 每次 open 都可能回到 codec 的默认音量，不记住就会一换流就变响。 */
+static uint8_t s_vol = CONFIG_BOARD_AUDIO_DEFAULT_VOL;
 
 esp_err_t board_audio_init(void)
 {
@@ -136,10 +139,10 @@ esp_err_t board_audio_init(void)
     };
     ESP_RETURN_ON_ERROR(esp_codec_dev_open(s_spk, &fs), TAG, "codec open");
     esp_codec_dev_set_out_mute(s_spk, false);
-    esp_codec_dev_set_out_vol(s_spk, 60);
+    esp_codec_dev_set_out_vol(s_spk, s_vol);
 
-    ESP_LOGI(TAG, "ES8311 ready (%dHz/16bit/mono, PA=GPIO%d, pa_voltage=3.3V, clk=MCLK)",
-             BOARD_AUDIO_SAMPLE_RATE, BOARD_PA_CTRL_GPIO);
+    ESP_LOGI(TAG, "ES8311 ready (%dHz/16bit/mono, PA=GPIO%d, pa_voltage=3.3V, clk=MCLK, vol=%u)",
+             BOARD_AUDIO_SAMPLE_RATE, BOARD_PA_CTRL_GPIO, s_vol);
     return ESP_OK;
 }
 
@@ -159,8 +162,9 @@ size_t board_audio_write(const void *pcm, size_t bytes)
 
 void board_audio_set_volume(uint8_t vol_0_100)
 {
+    s_vol = (vol_0_100 > 100) ? 100 : vol_0_100;   /* 记下来，重开 codec 时要用 */
     if (s_spk != NULL) {
-        esp_codec_dev_set_out_vol(s_spk, vol_0_100);
+        esp_codec_dev_set_out_vol(s_spk, s_vol);
     }
 }
 
@@ -189,6 +193,7 @@ esp_err_t board_audio_set_fs(uint32_t rate)
     };
     ESP_RETURN_ON_ERROR(esp_codec_dev_open(s_spk, &fs), TAG, "codec reopen");
     esp_codec_dev_set_out_mute(s_spk, false);
+    esp_codec_dev_set_out_vol(s_spk, s_vol);   /* ★ 重开后会回落到默认音量，必须重新应用 */
 
     ESP_LOGI(TAG, "fs -> %u Hz / 16bit / mono", (unsigned)rate);
     return ESP_OK;

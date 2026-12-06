@@ -20,7 +20,10 @@ param(
     [int]$Tail = 25
 )
 
-$ErrorActionPreference = 'Stop'
+# ★ 必须是 Continue：idf.py 经常往 stderr 写提示（如 Kconfig 的 NOTE），
+#   在 'Stop' 下 PS 5.1 会把它当成 NativeCommandError 直接中止脚本 —— 明明构建没问题。
+#   成功与否一律看 $LASTEXITCODE。
+$ErrorActionPreference = 'Continue'
 $proj = Split-Path -Parent $PSScriptRoot
 $log  = Join-Path $proj "build_last.log"
 
@@ -88,4 +91,5 @@ try {
 finally {
     Pop-Location
 }
+
 

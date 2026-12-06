@@ -12,6 +12,17 @@ menu "p4_desktop board"
             这两个任务会持续产生日志，**正式使用时保持关闭**。
             排查帧数或触摸坐标时再打开，烧一次即可。
 
+    config BOARD_AUDIO_DEFAULT_VOL
+        int "默认音量 (0-100)"
+        default 30
+        range 0 100
+        help
+            上电后 codec 的输出音量，0-100（esp_codec_dev_set_out_vol 的百分比）。
+            注意这不是"线性响度"：人耳感知近似对数，30 → 60 听起来大约响一倍多。
+
+            切歌/换采样率重开 codec 时会自动重新应用这个值（见 board_audio_set_fs）。
+            开发期诊断开关（BOARD_DIAG_ENABLE）不影响它。
+
     config BOARD_DIAG_STRESS_BOXES
         bool "开机运行 8 方块动画压力测试"
         depends on BOARD_DIAG_ENABLE
