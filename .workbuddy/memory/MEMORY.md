@@ -31,7 +31,7 @@
 |---|---|
 | **`Desktop/p4_desktop`** | ★ 本工程，`project(p4_desktop)`，target esp32p4，有 `.git` |
 | `Desktop/esp32-p4-panel` | 旧工程 `project(deskpanel)`，JD9366 10 寸屏，**无 git**，别碰 |
-| `Desktop/sample_project` | S31 老工程（esp32s31）；**板子已退货（2026-12-07），只当参考，不必兼容** |
+| `Desktop/sample_project` | S31 老工程（esp32s31）；**板子已退货，板已退货(2026-12)，只当参考** |
 
 板子：微雪 **7B**（SKU 32510）P4NRW32 + 32MB Flash + 32MB PSRAM；屏 EK79007 1024×600；触摸 GT911。
 串口 **COM7 = `VID_303A&PID_1001` 的 USB-Serial-JTAG**（2026-12-07 用 WMI 实查，**不是 CH343P**）；
