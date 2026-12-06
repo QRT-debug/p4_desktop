@@ -1,5 +1,7 @@
 # Project Map
 
+> 本文件描述**现状**。**目标分层架构（设计稿，未落地）**见 `docs/ARCHITECTURE.md`。
+
 ## Project Identity
 
 - repository type: 嵌入式固件单仓（ESP-IDF 工程）+ PC 模拟器 + 可视化设计器产物

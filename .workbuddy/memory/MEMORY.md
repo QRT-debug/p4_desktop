@@ -4,7 +4,6 @@
 > 交接：`docs/HANDOFF.md`（开工先读）· 当日细账 `docs/HANDOFF_2026-12-07.md` · 架构 `docs/PROJECT_MAP.md`
 
 ## 1. 现在在哪（读这段就能开工）
-
 - **链路已通**：AiDoGUI 画布 → `project_export(c)` → `generated/ui_p4/` → `components/ui_gen` → 烧板，渲染与画布 1:1。
 - **★ 画布锁已解开**（2026-12-07 01:25 查）：`transaction: null`、`revision=1`、`screenCount=1`（仍只有 Screen1）。可以改画布了。
 - **还没做的三件事**（`main/main.c` 里就是空 TODO，第 73 / 93 行）：
@@ -13,6 +12,11 @@
   2. **导航 4 键是死的**：只 1 屏，`aido_event_screen1.c` 是空函数。
   3. **首页是拼盘**：`tblParam` 是开发调试数据、`arcTemp` 的 26℃ 是假数据（板子没有温度传感器）。
 - **界面内容未定稿**（A 桌面时钟屏 / B 设备监控面板）。**不定就动代码 = 返工。**
+- **架构重构：只有设计稿，未落地**（`docs/ARCHITECTURE.md`，2026-12-07）。
+  核心判断：**不是"多 app 抢硬件"，而是"多路流汇入单 I2S 单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
+  P4 **只有 1 个 I2S**（官方 wiki）；7B 音频件 = ES8311 + ES7210 + NS4150B，引脚 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53（**待与原理图复核**）。
+  音频栈推荐 B→A：先用 `esp_audio_simple_player`（SD/HTTP/Flash 三源一个组件）+ `esp_codec_dev`，要混音/AEC 再上 GMF。
+  ★ **四条待拍板**见该文档 §12，没拍板前不要改目录结构。
 
 ## 2. 工程身份（别再搞错目录）
 

@@ -11,6 +11,11 @@ P4 桌面屏（1024×600）。**AiDoGUI 可视化设计器 → 导出 C → 本�
 **★ 画布锁已解开**（2026-12-07 01:25 查 `get_editor_state`：`transaction: null`、`revision=1`、`screenCount=1`）
 ⇒ 可以改画布了；但画布内容与上一轮相同（仍只有 Screen1）。
 
+**★ 架构方向已有设计稿**（2026-12-07 03:5x，`docs/ARCHITECTURE.md`，**未落地**）：
+针对"后续喇叭/麦克风加入、多路音频并发"提出五层结构（board / services / framework / apps / views）。
+核心判断：**问题不是"多 app 抢硬件"，而是"多路流汇入单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
+落地前有 4 条待拍板（音频栈选型、是否单前台、视图层边界、死代码处置），见该文档 §12。
+
 ## Update Rule
 
 Refresh this file after substantial work. Treat work as substantial when at least one of these happened:
@@ -92,6 +97,8 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 
 1. **★ 这屏显示什么还没定**：A 桌面时钟屏（时间/日期/天气/日程/音乐）还是 B 设备监控面板（网络/内存/存储/帧率）。
    不定这个，后面做啥都可能返工。
+2. **★ 分层重构方案待拍板**（`docs/ARCHITECTURE.md` §12 四条：音频栈选型 / 单前台 vs 分屏 / 视图层边界 / 死代码处置）。
+   定了才动工程结构 —— **注意：重构与"首页内容"是两件独立的事，可以并行决定，但不要同时开工**。
 2. **交互逻辑已对齐但未实现**：4 页 + 屏保（5 分钟无操作进屏保、触摸退出）+ 首页只读不可点、操作全在媒体/设置页。
 3. ~~画布 pending 事务未接受~~ → **已解开**（2026-12-07 01:25 `transaction: null`），导出通道畅通。
 4. 字库策略（**已升级为"卡住时钟"的硬问题**，见 §21）：
