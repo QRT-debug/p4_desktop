@@ -19,8 +19,8 @@
   `github.com/waveshareteam/Waveshare-ESP32-components` → `bsp/esp32_p4_wifi6_touch_lcd_7b`；
   参数与**引脚命名陷阱**（GPIO9 是 P4 的 .dout 不是 .din）见 ARCHITECTURE §9.4。
   `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
-  音频栈推荐 B→A：先 `esp_audio_simple_player` + `esp_codec_dev`，要混音/AEC 再上 GMF。
-  微雪 18 示例**不全搬**；BSP **不引入**（会钉 LVGL 版本），只抄参数。★ 待拍板见其 §12。
+  **音频栈已定 A = ESP-GMF 一步到位**：已装 `esp_audio_simple_player` + `esp_audio_render`（**IDF 6.1 编过**，实测）；
+  `esp_capture`（mic/AEC）等麦克风那步再装（它会拖 esp-sr/video/camera）。微雪 18 示例不全搬。
 
 ## 2. 工程身份（别再搞错目录）
 
