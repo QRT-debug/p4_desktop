@@ -93,4 +93,4 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 
 ## 8. 参考（需要时按指针查 MEMORY_DETAIL.md）
 
-亚克力底板（175×110、4×φ3.0、孔距 156×89、M2.5×15 + `M2.5*15+6` 单通柱）· 分区表（双 OTA 6MB + spiffs 8MB + fatfs 11.8MB）· 模拟器 CMake（`LV_BUILD_CONF_PATH`、SDL2 include/link 顺序、MinGW 无 `localtime_r`）· 微雪 BSP 时代方向参数（rotation=180 / mirror=0/0）· WiFi（IDF 6.1 内置 wifi_remote 别外挂、esp_hosted 补 SDMMC、`TZ=CST-8`）。
+亚克力底板与紧固件（`hardware/acrylic/`）· 分区表（双 OTA 6MB + spiffs 8MB + fatfs 11.8MB）· 模拟器 CMake（`LV_BUILD_CONF_PATH`、SDL2 include/link 顺序、MinGW 无 `localtime_r`）· 微雪 BSP 时代方向参数（rotation=180 / mirror=0/0）· WiFi（IDF 6.1 内置 wifi_remote 别外挂、esp_hosted 补 SDMMC、`TZ=CST-8`）。
