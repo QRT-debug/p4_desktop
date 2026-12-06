@@ -1,0 +1,16 @@
+components/ui_comp.c
+components/ui_comp_hook.c
+ui.c
+ui_helpers.c
+ui_comm.c
+i18n/lv_i18n.c
+i18n/ui_i18n.c
+fonts/ui_fonts.c
+animations/ui_animations.c
+screens/ui_screen1.c
+events/aido_event_screen1.c
+fonts/ui_font_ai_ai_font_356495b9b8fbe3b8818d8ea8_ttf_18.c
+fonts/ui_font_ai_ai_font_8fa803e5abc7fff0c78c62cd_ttf_64.c
+fonts/ui_font__aidogui_default_alibaba__16.c
+fonts/ui_font_ai_ai_font_8fa803e5abc7fff0c78c62cd_ttf_28.c
+custom/custom.c

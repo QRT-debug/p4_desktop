@@ -1,0 +1,2145 @@
+{
+  "$defs": {
+    "FlowDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "intervalMs": {
+          "maximum": 2147483647,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "lifetime": {
+          "enum": [
+            "source",
+            "project"
+          ]
+        },
+        "reentry": {
+          "enum": [
+            "ignore",
+            "restart",
+            "queue"
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/FlowStep"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "version": {
+          "const": 1
+        }
+      },
+      "required": [
+        "version",
+        "steps",
+        "reentry",
+        "lifetime"
+      ],
+      "type": "object"
+    },
+    "FlowExpr": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "type": {
+              "const": "float"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "type": {
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "type": {
+              "const": "string"
+            },
+            "value": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "variable"
+            },
+            "variableId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "variableId"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "widget"
+            },
+            "property": {
+              "type": "string"
+            },
+            "widgetId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "widgetId",
+            "property"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "event"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "binary"
+            },
+            "left": {
+              "$ref": "#/$defs/FlowExpr"
+            },
+            "op": {
+              "enum": [
+                "+",
+                "-",
+                "*",
+                "/",
+                "==",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">=",
+                "and",
+                "or"
+              ]
+            },
+            "right": {
+              "$ref": "#/$defs/FlowExpr"
+            }
+          },
+          "required": [
+            "kind",
+            "op",
+            "left",
+            "right"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unary"
+            },
+            "op": {
+              "enum": [
+                "not",
+                "-"
+              ]
+            },
+            "value": {
+              "$ref": "#/$defs/FlowExpr"
+            }
+          },
+          "required": [
+            "kind",
+            "op",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "convert"
+            },
+            "type": {
+              "enum": [
+                "integer",
+                "float",
+                "boolean",
+                "string"
+              ]
+            },
+            "value": {
+              "$ref": "#/$defs/FlowExpr"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "concat"
+            },
+            "values": {
+              "items": {
+                "$ref": "#/$defs/FlowExpr"
+              },
+              "maxItems": 256,
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "values"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FlowStep": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "actionParams": {
+              "type": "object"
+            },
+            "actionType": {
+              "description": "Atomic action or SET_VARIABLE; nesting FLOW is forbidden",
+              "type": "string"
+            },
+            "bindings": {
+              "additionalProperties": {
+                "$ref": "#/$defs/FlowExpr"
+              },
+              "type": "object"
+            },
+            "id": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "const": "action"
+            },
+            "metadata": {
+              "type": "object"
+            },
+            "waitCompletion": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "actionType",
+            "actionParams"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "duration": {
+              "$ref": "#/$defs/FlowExpr"
+            },
+            "id": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "const": "delay"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "duration"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "condition": {
+              "$ref": "#/$defs/FlowExpr"
+            },
+            "else": {
+              "items": {
+                "$ref": "#/$defs/FlowStep"
+              },
+              "maxItems": 256,
+              "type": "array"
+            },
+            "id": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "const": "if"
+            },
+            "then": {
+              "items": {
+                "$ref": "#/$defs/FlowStep"
+              },
+              "maxItems": 256,
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "condition",
+            "then",
+            "else"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "WidgetEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actionParams": {
+          "additionalProperties": true,
+          "properties": {
+            "customCode": {
+              "additionalProperties": false,
+              "properties": {
+                "implementation": {
+                  "type": "string"
+                },
+                "includes": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "includes",
+                "implementation"
+              ],
+              "type": "object"
+            },
+            "flow": {
+              "$ref": "#/$defs/FlowDefinition"
+            }
+          },
+          "type": "object"
+        },
+        "actionType": {
+          "type": "string"
+        },
+        "condition": {
+          "additionalProperties": false,
+          "properties": {
+            "checked": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "eventType": {
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "squareLine": {
+          "description": "Read-only imported metadata; unchanged previous value only",
+          "type": "object"
+        }
+      },
+      "required": [
+        "eventType",
+        "actionType"
+      ],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "aiWorkspacePath": {
+      "description": "当前项目 .ai-workspace 的绝对路径",
+      "type": "string"
+    },
+    "allowFormatUpgrade": {
+      "description": "首次FLOW需显式true：升级formatVersion3且旧版无法打开；validateOnly不修改工程",
+      "type": "boolean"
+    },
+    "expectedRevision": {
+      "description": "必须使用 get_editor_state 返回的最新 revision；请传 JSON 数字，不要加引号",
+      "type": "number"
+    },
+    "expectedTransactionId": {
+      "description": "外部 AI 已有 Pending 事务时，每次后续写入都必须传上一笔写入返回的 transaction.id。读取或失败不会结束事务；可用 get_editor_state 的 data.transaction 或 batch_get 的 get_ai_transaction 操作查询，不要猜测 ID 或覆盖其他任务的事务。",
+      "type": "string"
+    },
+    "idempotencyKey": {
+      "type": "string"
+    },
+    "operations": {
+      "items": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentIds": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "definitionId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "replace_definition_source"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentIds",
+              "definitionId",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "structure": {
+                "additionalProperties": false,
+                "properties": {
+                  "fields": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "defaultValue": {
+                          "type": [
+                            "number",
+                            "string",
+                            "boolean"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "integer",
+                            "float",
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "defaultValue"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "fields"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "upsert_structure"
+              }
+            },
+            "required": [
+              "type",
+              "structure"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_structure"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "upsert_variable_declaration"
+              },
+              "variable": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "initialValue": {
+                    "type": [
+                      "number",
+                      "string",
+                      "boolean",
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "enum": [
+                      "global",
+                      "page",
+                      "widget"
+                    ]
+                  },
+                  "structType": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "integer",
+                      "float",
+                      "string",
+                      "boolean",
+                      "struct"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "type",
+                  "scope",
+                  "initialValue"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "type",
+              "variable"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_variable_declaration"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "additionalProperties": false,
+                "properties": {
+                  "assetIds": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "bitmap",
+                      "font",
+                      "mixed"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "type",
+                  "assetIds"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "upsert_asset_group"
+              }
+            },
+            "required": [
+              "type",
+              "group"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_asset_group"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "bitmapId": {
+                "type": "string"
+              },
+              "name": {
+                "description": "图片逻辑名称。保留磁盘源文件，保护动画帧序列及工程引用。",
+                "type": "string"
+              },
+              "type": {
+                "const": "rename_bitmap"
+              }
+            },
+            "required": [
+              "type",
+              "bitmapId",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "row": {
+                "additionalProperties": false,
+                "properties": {
+                  "bpp": {
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      8
+                    ]
+                  },
+                  "characters": {
+                    "type": "string"
+                  },
+                  "enableFontAwesome": {
+                    "type": "boolean"
+                  },
+                  "fontName": {
+                    "type": "string"
+                  },
+                  "fontSize": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "includeAscii": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "nameMode": {
+                    "enum": [
+                      "auto",
+                      "manual"
+                    ]
+                  },
+                  "range": {
+                    "type": "string"
+                  },
+                  "symbols": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "fontName",
+                  "symbols",
+                  "range",
+                  "enableFontAwesome"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "upsert_charset_row"
+              }
+            },
+            "required": [
+              "type",
+              "row"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_charset_row"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "display": {
+                "additionalProperties": false,
+                "properties": {
+                  "colorDepth": {
+                    "type": "integer"
+                  },
+                  "cornerRadius": {
+                    "type": "integer"
+                  },
+                  "displayColorFormat": {
+                    "type": "string"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "offsetX": {
+                    "type": "integer"
+                  },
+                  "offsetY": {
+                    "type": "integer"
+                  },
+                  "shape": {
+                    "enum": [
+                      "rectangle",
+                      "rounded",
+                      "circle"
+                    ]
+                  },
+                  "width": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "exportSettings": {
+                "additionalProperties": false,
+                "properties": {
+                  "flatExport": {
+                    "type": "boolean"
+                  },
+                  "fontBinRootPath": {
+                    "type": "string"
+                  },
+                  "imageBinRootPath": {
+                    "type": "string"
+                  },
+                  "imageByteArrayAttributePrefix": {
+                    "type": "string"
+                  },
+                  "imageFlashAddress": {
+                    "type": "string"
+                  },
+                  "lvglHeaderInclude": {
+                    "type": "string"
+                  },
+                  "templateOutputPath": {
+                    "type": "string"
+                  },
+                  "uiOutputPath": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "fontConversion": {
+                "additionalProperties": false,
+                "properties": {
+                  "basicCharacters": {
+                    "type": "string"
+                  },
+                  "basicCharactersEnabled": {
+                    "type": "boolean"
+                  },
+                  "bpp": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "bitmap",
+                      "ttf"
+                    ]
+                  },
+                  "ttfFlashRoot": {
+                    "type": "string"
+                  },
+                  "ttfSdRoot": {
+                    "type": "string"
+                  },
+                  "ttfStorage": {
+                    "enum": [
+                      "embedded",
+                      "sd",
+                      "flash"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "imageSettings": {
+                "additionalProperties": false,
+                "properties": {
+                  "align": {
+                    "type": "integer"
+                  },
+                  "colorFormat": {
+                    "type": "integer"
+                  },
+                  "compression": {
+                    "enum": [
+                      "RLE",
+                      "NONE"
+                    ]
+                  },
+                  "dither": {
+                    "type": "string"
+                  },
+                  "keepOriginalSize": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "lvglVersion": {
+                "enum": [
+                  "8.4.0",
+                  "9.2.2",
+                  "9.3.0",
+                  "9.4.0",
+                  "9.5.0",
+                  "9.6.0"
+                ]
+              },
+              "type": {
+                "const": "update_project_settings"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "langCode": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_language"
+              }
+            },
+            "required": [
+              "type",
+              "langCode"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "newKey": {
+                "description": "传新键值执行重命名，省略则删除未引用的键",
+                "type": "string"
+              },
+              "type": {
+                "const": "edit_text_key"
+              }
+            },
+            "required": [
+              "type",
+              "key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "scheme": {
+                "additionalProperties": false,
+                "properties": {
+                  "fontMap": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "fontMap"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "upsert_font_scheme"
+              }
+            },
+            "required": [
+              "type",
+              "scheme"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_font_scheme"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_style_preset"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_component_definition"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "colorId": {
+                "description": "省略时删除整个主题，已有绑定保留最后色值",
+                "type": "string"
+              },
+              "themeId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_theme_color"
+              }
+            },
+            "required": [
+              "type",
+              "themeId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parameters": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "defaultValue": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "targets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "part": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "widgetId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "widgetId",
+                          "path"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "type": {
+                      "enum": [
+                        "integer",
+                        "float",
+                        "string",
+                        "boolean",
+                        "color",
+                        "image",
+                        "font"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "type",
+                    "defaultValue"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "edit_component_definition"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "duplicate_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentIds": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "sourceScreenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "paste_components"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "sourceScreenId",
+              "componentIds"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "alignment": {
+                "enum": [
+                  "left",
+                  "right",
+                  "top",
+                  "bottom",
+                  "horizontalCenter",
+                  "verticalCenter",
+                  "horizontalDistribute",
+                  "verticalDistribute"
+                ]
+              },
+              "componentIds": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "align_components"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentIds",
+              "alignment"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentIds": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "definitionId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "create_component_definition"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentIds",
+              "definitionId",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "presetId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "capture_style_preset"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "presetId",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "presetId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "apply_style_preset"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "presetId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "additionalProperties": false,
+                "properties": {
+                  "implementation": {
+                    "type": "string"
+                  },
+                  "includes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "includes",
+                  "implementation"
+                ],
+                "type": "object"
+              },
+              "componentId": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_screen_custom_code"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "part": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "reference": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colorId": {
+                        "type": "string"
+                      },
+                      "themeId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "themeId",
+                      "colorId"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "type": {
+                "const": "bind_component_color"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "property",
+              "reference"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "currentLanguage": {
+                "type": "string"
+              },
+              "defaultLanguage": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "set_i18n_options"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "alwaysBuild": {
+                "type": "boolean"
+              },
+              "bitmapId": {
+                "type": "string"
+              },
+              "conversion": {
+                "additionalProperties": false,
+                "properties": {
+                  "align": {
+                    "enum": [
+                      1,
+                      2,
+                      4,
+                      8,
+                      16,
+                      32,
+                      null
+                    ]
+                  },
+                  "attributePrefix": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "colorFormat": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "compression": {
+                    "enum": [
+                      "NONE",
+                      "RLE",
+                      null
+                    ]
+                  },
+                  "directory": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "dither": {
+                    "enum": [
+                      "NONE",
+                      "FLOYD_STEINBERG",
+                      "LVGL_ORDERED_8X8",
+                      "THRESH",
+                      null
+                    ]
+                  },
+                  "flashAddress": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "fileType": {
+                "enum": [
+                  "BIN",
+                  "PNG",
+                  null
+                ]
+              },
+              "keepOriginalSize": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "storage": {
+                "enum": [
+                  "C",
+                  "FILESYSTEM",
+                  "FLASH",
+                  null
+                ]
+              },
+              "type": {
+                "const": "set_bitmap_options"
+              }
+            },
+            "required": [
+              "type",
+              "bitmapId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rename_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "placement": {
+                "enum": [
+                  "before",
+                  "after"
+                ]
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "reorder_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "targetId",
+              "placement"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "langCode": {
+                "type": "string"
+              },
+              "langName": {
+                "type": "string"
+              },
+              "type": {
+                "const": "upsert_language"
+              }
+            },
+            "required": [
+              "type",
+              "langCode",
+              "langName"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "langCode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_translation"
+              }
+            },
+            "required": [
+              "type",
+              "langCode",
+              "key",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "colorId": {
+                "type": "string"
+              },
+              "colorName": {
+                "type": "string"
+              },
+              "themeId": {
+                "type": "string"
+              },
+              "themeName": {
+                "type": "string"
+              },
+              "type": {
+                "const": "upsert_theme_color"
+              },
+              "value": {
+                "pattern": "^#[0-9a-fA-F]{8}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "themeId",
+              "themeName",
+              "colorId",
+              "colorName",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "fontFormat": {
+                "enum": [
+                  "C",
+                  "BIN"
+                ]
+              },
+              "imageFormat": {
+                "enum": [
+                  "C",
+                  "BIN",
+                  "PNG",
+                  "FLASH"
+                ]
+              },
+              "type": {
+                "const": "set_resource_formats"
+              }
+            },
+            "required": [
+              "type",
+              "imageFormat",
+              "fontFormat"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "patch": {
+                "additionalProperties": false,
+                "properties": {
+                  "exportEnabled": {
+                    "description": "仅代码导出；默认 true，默认屏幕必须参与导出",
+                    "type": "boolean"
+                  },
+                  "layout": {
+                    "description": "屏幕根 Flex 布局；字段与 get_screen_contract 返回一致",
+                    "type": "object"
+                  },
+                  "style": {
+                    "description": "扁平根样式；先查询 get_screen_contract 获取字段及资源要求",
+                    "type": "object"
+                  },
+                  "temporary": {
+                    "description": "仅代码导出；默认 false，加载时创建、卸载后删除",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "update_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "patch"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "events": {
+                "description": "按稳定id替换屏幕根事件，保留未编辑导入元数据；支持FLOW",
+                "items": {
+                  "$ref": "#/$defs/WidgetEvent"
+                },
+                "type": "array"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_screen_events"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "events"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "screen": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": {
+                "const": "create_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screen"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_default_screen"
+              }
+            },
+            "required": [
+              "type",
+              "screenId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "patch": {
+                "type": "object"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "styles": {
+                "items": {
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "type": {
+                "const": "update_component"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "locked": {
+                "description": "全面锁定控件及后代；子控件不能绕过祖先锁。需编辑时按顺序显式解锁、修改、重锁，禁止通过 update_component.patch 修改 positionLocked。",
+                "type": "boolean"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_component_lock"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "locked"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_component"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "index": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parentId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "move_component"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "parentId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "index": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parentId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "duplicate_component"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "parentId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "tree": {
+                "type": "object"
+              },
+              "type": {
+                "const": "add_component_tree"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "tree"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "componentId": {
+                "type": "string"
+              },
+              "events": {
+                "items": {
+                  "$ref": "#/$defs/WidgetEvent"
+                },
+                "type": "array"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "set_component_events"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "componentId",
+              "events"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "animation": {
+                "additionalProperties": false,
+                "properties": {
+                  "autoPlay": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "properties": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "targetWidgetId": {
+                    "type": "string"
+                  },
+                  "testObjectId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "properties"
+                ],
+                "type": "object"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "upsert_animation"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "animation"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "animationId": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "delete_animation"
+              }
+            },
+            "required": [
+              "type",
+              "screenId",
+              "animationId"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "operations 直接传 JSON 数组；每种操作所需字段见对应分支。create_screen 单独传 screen: { id?, name? }，rename_screen 单独提交。工程配置操作不传 screenId，可在同一批按顺序登记语言、写译文、设置默认语言。其余屏幕操作只在一个已有屏幕内执行。",
+        "type": "object"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+    },
+    "validateOnly": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "aiWorkspacePath",
+    "expectedRevision",
+    "idempotencyKey",
+    "operations"
+  ],
+  "type": "object"
+}

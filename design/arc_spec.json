@@ -1,0 +1,2244 @@
+{
+  "raw_texts": [
+    "{\"ok\":true,\"data\":[{\"componentType\":\"lv_arc\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"],\"aliases\":[\"lv_arc\",\"arc\",\"LVGLArcWidget\",\"Arc\"],\"defaultSize\":{\"width\":100,\"height\":100},\"properties\":{\"common\":[{\"path\":\"name\",\"valueType\":\"string\",\"description\":\"控件名称\",\"defaultValue\":\"Arc1\"},{\"path\":\"x\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"控件 X 坐标\"},{\"path\":\"y\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"控件 Y 坐标\"},{\"path\":\"width\",\"valueType\":\"number\",\"description\":\"控件宽度\",\"defaultValue\":100},{\"path\":\"height\",\"valueType\":\"number\",\"description\":\"控件高度\",\"defaultValue\":100}],\"specific\":[{\"path\":\"arcKnobOffset\",\"valueType\":\"number\",\"defaultValue\":0,\"step\":1,\"description\":\"旋钮偏移角度，单位为度，需要 LVGL 9.x\",\"supportedVersions\":[\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"arcChangeRate\",\"valueType\":\"number\",\"defaultValue\":720,\"minimum\":0,\"description\":\"变化率\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"startAngle\",\"valueType\":\"number\",\"defaultValue\":135,\"minimum\":0,\"maximum\":360,\"description\":\"起始角度\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"endAngle\",\"valueType\":\"number\",\"defaultValue\":45,\"minimum\":0,\"maximum\":360,\"description\":\"结束角度\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"mode\",\"valueType\":\"enum\",\"defaultValue\":0,\"enumValues\":[0,1,2],\"description\":\"模式\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"min\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"Start Value\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"max\",\"valueType\":\"number\",\"defaultValue\":100,\"description\":\"End Value\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"value\",\"valueType\":\"number\",\"defaultValue\":25,\"description\":\"值\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"rotation\",\"valueType\":\"number\",\"defaultValue\":0,\"minimum\":0,\"maximum\":360,\"description\":\"旋转角度\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"bgStartAngle\",\"valueType\":\"number\",\"defaultValue\":135,\"minimum\":0,\"maximum\":360,\"description\":\"背景起始角度\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]},{\"path\":\"bgEndAngle\",\"valueType\":\"number\",\"defaultValue\":45,\"minimum\":0,\"maximum\":360,\"description\":\"背景结束角度\",\"supportedVersions\":[\"8.4.0\",\"9.2.2\",\"9.3.0\",\"9.4.0\",\"9.5.0\",\"9.6.0\"]}],\"flags\":[{\"path\":\"flags.hidden\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 hidden\"},{\"path\":\"flags.clickable\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 clickable\"},{\"path\":\"flags.checkable\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 checkable\"},{\"path\":\"flags.press_lock\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 press_lock\"},{\"path\":\"flags.click_focusable\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 click_focusable\"},{\"path\":\"flags.adv_hittest\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 adv_hittest\"},{\"path\":\"flags.ignore_layout\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 ignore_layout\"},{\"path\":\"flags.floating\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 floating\"},{\"path\":\"flags.overflow_visible\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 overflow_visible\"},{\"path\":\"flags.event_bubble\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 event_bubble\"},{\"path\":\"flags.gesture_bubble\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 gesture_bubble\"},{\"path\":\"flags.snappable\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 snappable\"},{\"path\":\"flags.scrollable\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 scrollable\"},{\"path\":\"flags.scroll_elastic\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 scroll_elastic\"},{\"path\":\"flags.scroll_momentum\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 scroll_momentum\"},{\"path\":\"flags.scroll_one\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 scroll_one\"},{\"path\":\"flags.scroll_chain_hor\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 scroll_chain_hor\"},{\"path\":\"flags.scroll_chain_ver\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 scroll_chain_ver\"},{\"path\":\"flags.scroll_on_focus\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 scroll_on_focus\"},{\"path\":\"flags.scroll_chain\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"LVGL 对象标志 scroll_chain\"},{\"path\":\"flags.scroll_with_arrow\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象标志 scroll_with_arrow\"}],\"states\":[{\"path\":\"state.checked\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 checked\"},{\"path\":\"state.disabled\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 disabled\"},{\"path\":\"state.focused\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 focused\"},{\"path\":\"state.pressed\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 pressed\"},{\"path\":\"state.edited\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 edited\"},{\"path\":\"state.user1\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 user1\"},{\"path\":\"state.user2\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 user2\"},{\"path\":\"state.user3\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 user3\"},{\"path\":\"state.user4\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"LVGL 对象状态 user4\"}],\"scrolling\":[{\"path\":\"scrolling.scrollbar_mode\",\"valueType\":\"enum\",\"defaultValue\":\"AUTO\",\"enumValues\":[\"OFF\",\"ON\",\"ACTIVE\",\"AUTO\"],\"description\":\"滚动条显示模式\"},{\"path\":\"scrolling.scroll_dir\",\"valueType\":\"enum\",\"defaultValue\":\"ALL\",\"enumValues\":[\"NONE\",\"LEFT\",\"RIGHT\",\"TOP\",\"BOTTOM\",\"HOR\",\"VER\",\"ALL\"],\"description\":\"允许滚动的方向\"},{\"path\":\"scrolling.scroll_snap_x\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"START\",\"END\",\"CENTER\"],\"description\":\"水平方向滚动吸附\"},{\"path\":\"scrolling.scroll_snap_y\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"START\",\"END\",\"CENTER\"],\"description\":\"垂直方向滚动吸附\"}],\"layout\":[{\"path\":\"exportGroup\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"组：同一屏幕内勾选控件的 C 指针字段紧接 root 连续排列，不改变创建和显示顺序\"},{\"path\":\"layout.type\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"FLEX\",\"GRID\"],\"description\":\"布局类型\"},{\"path\":\"layout.flexFlow\",\"valueType\":\"enum\",\"defaultValue\":\"ROW\",\"enumValues\":[\"ROW\",\"COLUMN\",\"ROW_WRAP\",\"COLUMN_WRAP\",\"ROW_REVERSE\",\"COLUMN_REVERSE\",\"ROW_WRAP_REVERSE\",\"COLUMN_WRAP_REVERSE\"],\"description\":\"Flex 排列方向与换行模式\"},{\"path\":\"layout.flexMainPlace\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"END\",\"CENTER\",\"SPACE_EVENLY\",\"SPACE_AROUND\",\"SPACE_BETWEEN\"],\"description\":\"Flex 主轴对齐方式\"},{\"path\":\"layout.flexCrossPlace\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"END\",\"CENTER\",\"SPACE_EVENLY\",\"SPACE_AROUND\",\"SPACE_BETWEEN\"],\"description\":\"Flex 交叉轴对齐方式\"},{\"path\":\"layout.flexTrackPlace\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"END\",\"CENTER\"],\"description\":\"Flex 多行轨道对齐方式\"},{\"path\":\"layout.gridColumns\",\"valueType\":\"object-array\",\"itemSchema\":{\"unit\":\"string\",\"value\":\"number\"},\"optionalItemKeys\":[\"value\"],\"description\":\"Grid 列轨道，unit 为 PX、CONTENT 或 FR，数值轨道需要 value\"},{\"path\":\"layout.gridRows\",\"valueType\":\"object-array\",\"itemSchema\":{\"unit\":\"string\",\"value\":\"number\"},\"optionalItemKeys\":[\"value\"],\"description\":\"Grid 行轨道，unit 为 PX、CONTENT 或 FR，数值轨道需要 value\"},{\"path\":\"layout.gridColumnAlign\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"CENTER\",\"END\",\"SPACE_EVENLY\",\"SPACE_AROUND\",\"SPACE_BETWEEN\"],\"description\":\"Grid 列轨道对齐\"},{\"path\":\"layout.gridRowAlign\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"CENTER\",\"END\",\"SPACE_EVENLY\",\"SPACE_AROUND\",\"SPACE_BETWEEN\"],\"description\":\"Grid 行轨道对齐\"},{\"path\":\"gridCell.column\",\"valueType\":\"number\",\"minimum\":0,\"maximum\":254,\"step\":1,\"description\":\"父 Grid 中从零开始的手动坐标，需同时指定行和列\"},{\"path\":\"gridCell.row\",\"valueType\":\"number\",\"minimum\":0,\"maximum\":254,\"step\":1,\"description\":\"父 Grid 中从零开始的手动坐标，需同时指定行和列\"},{\"path\":\"gridCell.columnSpan\",\"valueType\":\"number\",\"minimum\":1,\"maximum\":255,\"step\":1,\"description\":\"父 Grid 中跨越的轨道数\"},{\"path\":\"gridCell.rowSpan\",\"valueType\":\"number\",\"minimum\":1,\"maximum\":255,\"step\":1,\"description\":\"父 Grid 中跨越的轨道数\"},{\"path\":\"gridCell.xAlign\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"CENTER\",\"END\",\"STRETCH\"],\"description\":\"在父 Grid 单元格内的对齐方式\"},{\"path\":\"gridCell.yAlign\",\"valueType\":\"enum\",\"defaultValue\":\"START\",\"enumValues\":[\"START\",\"CENTER\",\"END\",\"STRETCH\"],\"description\":\"在父 Grid 单元格内的对齐方式\"}]},\"styles\":{\"parts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"],\"optionalParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"],\"optionalProperties\":[{\"canonicalName\":\"bgColor\",\"path\":\"bgColor\",\"valueType\":\"color\",\"defaultValue\":\"#ffffffff\",\"aliases\":[\"bg_color\"],\"description\":\"bgColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgOpa\",\"path\":\"bgOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgOpa 数值\",\"minimum\":0,\"maximum\":255,\"aliases\":[\"bg_opa\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgGradColor\",\"path\":\"bgGradColor\",\"valueType\":\"color\",\"defaultValue\":\"#ffffffff\",\"aliases\":[],\"description\":\"bgGradColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgGradDir\",\"path\":\"bgGradDir\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"VER\",\"HOR\"],\"aliases\":[],\"description\":\"bgGradDir 枚举值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgMainStop\",\"path\":\"bgMainStop\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"bgMainStop 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgGradStop\",\"path\":\"bgGradStop\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgGradStop 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"radius\",\"path\":\"radius\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"radius 数值\",\"minimum\":0,\"aliases\":[\"border_radius\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"clipCorner\",\"path\":\"clipCorner\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"clipCorner 开关\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgImgSrc\",\"path\":\"bgImgSrc\",\"valueType\":\"asset\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"bgImgSrc 资源引用\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgImgId\",\"path\":\"bgImgId\",\"valueType\":\"string\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"bgImgId 字符串\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgImgOpa\",\"path\":\"bgImgOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgImgOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgImgRecolor\",\"path\":\"bgImgRecolor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"bgImgRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"bgImgTiled\",\"path\":\"bgImgTiled\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"bgImgTiled 开关\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"borderColor\",\"path\":\"borderColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[\"border_color\"],\"description\":\"borderColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"borderWidth\",\"path\":\"borderWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"borderWidth 数值\",\"minimum\":0,\"aliases\":[\"border_width\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"borderOpa\",\"path\":\"borderOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"borderOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"borderSide\",\"path\":\"borderSide\",\"valueType\":\"enum\",\"defaultValue\":\"FULL\",\"enumValues\":[\"NONE\",\"BOTTOM\",\"TOP\",\"LEFT\",\"RIGHT\",\"FULL\",\"INTERNAL\"],\"aliases\":[],\"description\":\"borderSide 枚举值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"outlineColor\",\"path\":\"outlineColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"outlineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"outlineWidth\",\"path\":\"outlineWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"outlineWidth 数值\",\"minimum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"outlineOpa\",\"path\":\"outlineOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"outlineOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"outlinePad\",\"path\":\"outlinePad\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"outlinePad 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowColor\",\"path\":\"shadowColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"shadowColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowWidth\",\"path\":\"shadowWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowWidth 数值\",\"minimum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowSpread\",\"path\":\"shadowSpread\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowSpread 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowOpa\",\"path\":\"shadowOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"shadowOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowOfsX\",\"path\":\"shadowOfsX\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowOfsX 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"shadowOfsY\",\"path\":\"shadowOfsY\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowOfsY 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textColor\",\"path\":\"textColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[\"text_color\"],\"description\":\"textColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textOpa\",\"path\":\"textOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"textOpa 数值\",\"minimum\":0,\"maximum\":255,\"aliases\":[\"text_opa\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textFont\",\"path\":\"textFont\",\"valueType\":\"asset\",\"defaultValue\":\"\",\"aliases\":[\"font_family\"],\"description\":\"textFont 资源引用\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textFontSize\",\"path\":\"textFontSize\",\"valueType\":\"number\",\"defaultValue\":16,\"description\":\"textFontSize 数值\",\"minimum\":8,\"maximum\":1000,\"aliases\":[\"font_size\"],\"requires\":[\"textFont\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textFontStyle\",\"path\":\"textFontStyle\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"textFontStyle 数值\",\"minimum\":0,\"maximum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textLetterSpace\",\"path\":\"textLetterSpace\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"textLetterSpace 数值\",\"aliases\":[\"text_letter_space\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textLineSpace\",\"path\":\"textLineSpace\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"textLineSpace 数值\",\"aliases\":[\"text_line_space\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textAlign\",\"path\":\"textAlign\",\"valueType\":\"enum\",\"defaultValue\":\"AUTO\",\"enumValues\":[\"AUTO\",\"LEFT\",\"CENTER\",\"RIGHT\"],\"aliases\":[\"text_align\"],\"description\":\"textAlign 枚举值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"textDecor\",\"path\":\"textDecor\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"UNDERLINE\",\"STRIKETHROUGH\"],\"aliases\":[],\"description\":\"textDecor 枚举值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"blendMode\",\"path\":\"blendMode\",\"valueType\":\"enum\",\"defaultValue\":\"NORMAL\",\"enumValues\":[\"NORMAL\",\"ADDITIVE\",\"SUBTRACTIVE\",\"MULTIPLY\",\"DIFFERENCE\"],\"aliases\":[],\"description\":\"blendMode 枚举值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"blendOpa\",\"path\":\"blendOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"blendOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"imageRecolor\",\"path\":\"imageRecolor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"imageRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"imageOpa\",\"path\":\"imageOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"imageOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"arcColor\",\"path\":\"arcColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"arcColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"arcWidth\",\"path\":\"arcWidth\",\"valueType\":\"number\",\"defaultValue\":12,\"description\":\"arcWidth 数值\",\"minimum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"arcRounded\",\"path\":\"arcRounded\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"arcRounded 开关\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"arcImageSrc\",\"path\":\"arcImageSrc\",\"valueType\":\"asset\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"arcImageSrc 资源引用\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"lineColor\",\"path\":\"lineColor\",\"valueType\":\"color\",\"defaultValue\":\"#ffffffff\",\"aliases\":[],\"description\":\"lineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"lineWidth\",\"path\":\"lineWidth\",\"valueType\":\"number\",\"defaultValue\":2,\"description\":\"lineWidth 数值\",\"minimum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"lineRounded\",\"path\":\"lineRounded\",\"valueType\":\"boolean\",\"defaultValue\":false,\"description\":\"lineRounded 开关\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padLeft\",\"path\":\"padLeft\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padLeft 数值\",\"aliases\":[\"pad_left\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padRight\",\"path\":\"padRight\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padRight 数值\",\"aliases\":[\"pad_right\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padTop\",\"path\":\"padTop\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padTop 数值\",\"aliases\":[\"pad_top\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padBottom\",\"path\":\"padBottom\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padBottom 数值\",\"aliases\":[\"pad_bottom\"],\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padRow\",\"path\":\"padRow\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padRow 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"padColumn\",\"path\":\"padColumn\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padColumn 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"minWidth\",\"path\":\"minWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"minWidth 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"maxWidth\",\"path\":\"maxWidth\",\"valueType\":\"number\",\"defaultValue\":8192,\"description\":\"maxWidth 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"minHeight\",\"path\":\"minHeight\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"minHeight 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"maxHeight\",\"path\":\"maxHeight\",\"valueType\":\"number\",\"defaultValue\":8192,\"description\":\"maxHeight 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"transformRotation\",\"path\":\"transformRotation\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"transformRotation 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"transformScale\",\"path\":\"transformScale\",\"valueType\":\"number\",\"defaultValue\":256,\"description\":\"transformScale 数值\",\"minimum\":0,\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"transformPivotX\",\"path\":\"transformPivotX\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"transformPivotX 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]},{\"canonicalName\":\"transformPivotY\",\"path\":\"transformPivotY\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"transformPivotY 数值\",\"applicableParts\":[\"SCROLLBAR\",\"SELECTED\",\"ITEMS\",\"CURSOR\",\"CUSTOM_FIRST\"]}],\"states\":[\"DEFAULT\",\"CHECKED\",\"PRESSED\",\"CHECKED|PRESSED\",\"DISABLED\",\"FOCUSED\",\"FOCUS_KEY\",\"EDITED\",\"HOVERED\",\"SCROLLED\"],\"properties\":[{\"canonicalName\":\"bgColor\",\"path\":\"bgColor\",\"valueType\":\"color\",\"defaultValue\":\"#ffffffff\",\"aliases\":[\"bg_color\"],\"description\":\"bgColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgOpa\",\"path\":\"bgOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgOpa 数值\",\"minimum\":0,\"maximum\":255,\"aliases\":[\"bg_opa\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgGradColor\",\"path\":\"bgGradColor\",\"valueType\":\"color\",\"defaultValue\":\"#ffffffff\",\"aliases\":[],\"description\":\"bgGradColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgGradDir\",\"path\":\"bgGradDir\",\"valueType\":\"enum\",\"defaultValue\":\"NONE\",\"enumValues\":[\"NONE\",\"VER\",\"HOR\"],\"aliases\":[],\"description\":\"bgGradDir 枚举值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgMainStop\",\"path\":\"bgMainStop\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"bgMainStop 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgGradStop\",\"path\":\"bgGradStop\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgGradStop 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"radius\",\"path\":\"radius\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"radius 数值\",\"minimum\":0,\"aliases\":[\"border_radius\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"clipCorner\",\"path\":\"clipCorner\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"clipCorner 开关\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgImgSrc\",\"path\":\"bgImgSrc\",\"valueType\":\"asset\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"bgImgSrc 资源引用\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgImgId\",\"path\":\"bgImgId\",\"valueType\":\"string\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"bgImgId 字符串\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgImgOpa\",\"path\":\"bgImgOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"bgImgOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgImgRecolor\",\"path\":\"bgImgRecolor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"bgImgRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"bgImgTiled\",\"path\":\"bgImgTiled\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"bgImgTiled 开关\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"borderColor\",\"path\":\"borderColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[\"border_color\"],\"description\":\"borderColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"borderWidth\",\"path\":\"borderWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"borderWidth 数值\",\"minimum\":0,\"aliases\":[\"border_width\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"borderOpa\",\"path\":\"borderOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"borderOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"borderSide\",\"path\":\"borderSide\",\"valueType\":\"enum\",\"defaultValue\":\"FULL\",\"enumValues\":[\"NONE\",\"BOTTOM\",\"TOP\",\"LEFT\",\"RIGHT\",\"FULL\",\"INTERNAL\"],\"aliases\":[],\"description\":\"borderSide 枚举值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"outlineColor\",\"path\":\"outlineColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"outlineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"outlineWidth\",\"path\":\"outlineWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"outlineWidth 数值\",\"minimum\":0,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"outlineOpa\",\"path\":\"outlineOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"outlineOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"outlinePad\",\"path\":\"outlinePad\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"outlinePad 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowColor\",\"path\":\"shadowColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"shadowColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowWidth\",\"path\":\"shadowWidth\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowWidth 数值\",\"minimum\":0,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowSpread\",\"path\":\"shadowSpread\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowSpread 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowOpa\",\"path\":\"shadowOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"shadowOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowOfsX\",\"path\":\"shadowOfsX\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowOfsX 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"shadowOfsY\",\"path\":\"shadowOfsY\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"shadowOfsY 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"blendMode\",\"path\":\"blendMode\",\"valueType\":\"enum\",\"defaultValue\":\"NORMAL\",\"enumValues\":[\"NORMAL\",\"ADDITIVE\",\"SUBTRACTIVE\",\"MULTIPLY\",\"DIFFERENCE\"],\"aliases\":[],\"description\":\"blendMode 枚举值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"blendOpa\",\"path\":\"blendOpa\",\"valueType\":\"number\",\"defaultValue\":255,\"description\":\"blendOpa 数值\",\"minimum\":0,\"maximum\":255,\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"arcColor\",\"path\":\"arcColor\",\"valueType\":\"color\",\"defaultValue\":\"#000000ff\",\"aliases\":[],\"description\":\"arcColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA\",\"applicableParts\":[\"MAIN\",\"INDICATOR\"]},{\"canonicalName\":\"arcWidth\",\"path\":\"arcWidth\",\"valueType\":\"number\",\"defaultValue\":12,\"description\":\"arcWidth 数值\",\"minimum\":0,\"applicableParts\":[\"MAIN\",\"INDICATOR\"]},{\"canonicalName\":\"arcRounded\",\"path\":\"arcRounded\",\"valueType\":\"boolean\",\"defaultValue\":true,\"description\":\"arcRounded 开关\",\"applicableParts\":[\"MAIN\",\"INDICATOR\"]},{\"canonicalName\":\"arcImageSrc\",\"path\":\"arcImageSrc\",\"valueType\":\"asset\",\"defaultValue\":\"\",\"aliases\":[],\"description\":\"arcImageSrc 资源引用\",\"applicableParts\":[\"MAIN\",\"INDICATOR\"]},{\"canonicalName\":\"padLeft\",\"path\":\"padLeft\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padLeft 数值\",\"aliases\":[\"pad_left\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"padRight\",\"path\":\"padRight\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padRight 数值\",\"aliases\":[\"pad_right\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"padTop\",\"path\":\"padTop\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padTop 数值\",\"aliases\":[\"pad_top\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"padBottom\",\"path\":\"padBottom\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padBottom 数值\",\"aliases\":[\"pad_bottom\"],\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"padRow\",\"path\":\"padRow\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padRow 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]},{\"canonicalName\":\"padColumn\",\"path\":\"padColumn\",\"valueType\":\"number\",\"defaultValue\":0,\"description\":\"padColumn 数值\",\"applicableParts\":[\"MAIN\",\"INDICATOR\",\"KNOB\"]}]},\"methods\":{\"create\":\"add_component_tree\",\"update\":\"update_component\",\"updateStyle\":\"update_component_style\",\"delete\":\"delete_component\"},\"examples\":{\"create\":{\"componentType\":\"lv_arc\",\"name\":\"Arc1\",\"x\":0,\"y\":0,\"width\":100,\"height\":100},\"update\":{\"patch\":{\"arcKnobOffset\":0,\"arcChangeRate\":720}},\"updateStyle\":{\"state\":\"DEFAULT\",\"part\":\"MAIN\",\"property\":\"bgColor\",\"value\":\"#ffffffff\"}},\"contractHash\":\"e7afc7b1\"}],\"warnings\":[],\"revision\":15}"
+  ],
+  "json": {
+    "ok": true,
+    "data": [
+      {
+        "componentType": "lv_arc",
+        "supportedVersions": [
+          "8.4.0",
+          "9.2.2",
+          "9.3.0",
+          "9.4.0",
+          "9.5.0",
+          "9.6.0"
+        ],
+        "aliases": [
+          "lv_arc",
+          "arc",
+          "LVGLArcWidget",
+          "Arc"
+        ],
+        "defaultSize": {
+          "width": 100,
+          "height": 100
+        },
+        "properties": {
+          "common": [
+            {
+              "path": "name",
+              "valueType": "string",
+              "description": "控件名称",
+              "defaultValue": "Arc1"
+            },
+            {
+              "path": "x",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "控件 X 坐标"
+            },
+            {
+              "path": "y",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "控件 Y 坐标"
+            },
+            {
+              "path": "width",
+              "valueType": "number",
+              "description": "控件宽度",
+              "defaultValue": 100
+            },
+            {
+              "path": "height",
+              "valueType": "number",
+              "description": "控件高度",
+              "defaultValue": 100
+            }
+          ],
+          "specific": [
+            {
+              "path": "arcKnobOffset",
+              "valueType": "number",
+              "defaultValue": 0,
+              "step": 1,
+              "description": "旋钮偏移角度，单位为度，需要 LVGL 9.x",
+              "supportedVersions": [
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "arcChangeRate",
+              "valueType": "number",
+              "defaultValue": 720,
+              "minimum": 0,
+              "description": "变化率",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "startAngle",
+              "valueType": "number",
+              "defaultValue": 135,
+              "minimum": 0,
+              "maximum": 360,
+              "description": "起始角度",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "endAngle",
+              "valueType": "number",
+              "defaultValue": 45,
+              "minimum": 0,
+              "maximum": 360,
+              "description": "结束角度",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "mode",
+              "valueType": "enum",
+              "defaultValue": 0,
+              "enumValues": [
+                0,
+                1,
+                2
+              ],
+              "description": "模式",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "min",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "Start Value",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "max",
+              "valueType": "number",
+              "defaultValue": 100,
+              "description": "End Value",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "value",
+              "valueType": "number",
+              "defaultValue": 25,
+              "description": "值",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "rotation",
+              "valueType": "number",
+              "defaultValue": 0,
+              "minimum": 0,
+              "maximum": 360,
+              "description": "旋转角度",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "bgStartAngle",
+              "valueType": "number",
+              "defaultValue": 135,
+              "minimum": 0,
+              "maximum": 360,
+              "description": "背景起始角度",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            },
+            {
+              "path": "bgEndAngle",
+              "valueType": "number",
+              "defaultValue": 45,
+              "minimum": 0,
+              "maximum": 360,
+              "description": "背景结束角度",
+              "supportedVersions": [
+                "8.4.0",
+                "9.2.2",
+                "9.3.0",
+                "9.4.0",
+                "9.5.0",
+                "9.6.0"
+              ]
+            }
+          ],
+          "flags": [
+            {
+              "path": "flags.hidden",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 hidden"
+            },
+            {
+              "path": "flags.clickable",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 clickable"
+            },
+            {
+              "path": "flags.checkable",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 checkable"
+            },
+            {
+              "path": "flags.press_lock",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 press_lock"
+            },
+            {
+              "path": "flags.click_focusable",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 click_focusable"
+            },
+            {
+              "path": "flags.adv_hittest",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 adv_hittest"
+            },
+            {
+              "path": "flags.ignore_layout",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 ignore_layout"
+            },
+            {
+              "path": "flags.floating",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 floating"
+            },
+            {
+              "path": "flags.overflow_visible",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 overflow_visible"
+            },
+            {
+              "path": "flags.event_bubble",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 event_bubble"
+            },
+            {
+              "path": "flags.gesture_bubble",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 gesture_bubble"
+            },
+            {
+              "path": "flags.snappable",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 snappable"
+            },
+            {
+              "path": "flags.scrollable",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 scrollable"
+            },
+            {
+              "path": "flags.scroll_elastic",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 scroll_elastic"
+            },
+            {
+              "path": "flags.scroll_momentum",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 scroll_momentum"
+            },
+            {
+              "path": "flags.scroll_one",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 scroll_one"
+            },
+            {
+              "path": "flags.scroll_chain_hor",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 scroll_chain_hor"
+            },
+            {
+              "path": "flags.scroll_chain_ver",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 scroll_chain_ver"
+            },
+            {
+              "path": "flags.scroll_on_focus",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 scroll_on_focus"
+            },
+            {
+              "path": "flags.scroll_chain",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "LVGL 对象标志 scroll_chain"
+            },
+            {
+              "path": "flags.scroll_with_arrow",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象标志 scroll_with_arrow"
+            }
+          ],
+          "states": [
+            {
+              "path": "state.checked",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 checked"
+            },
+            {
+              "path": "state.disabled",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 disabled"
+            },
+            {
+              "path": "state.focused",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 focused"
+            },
+            {
+              "path": "state.pressed",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 pressed"
+            },
+            {
+              "path": "state.edited",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 edited"
+            },
+            {
+              "path": "state.user1",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 user1"
+            },
+            {
+              "path": "state.user2",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 user2"
+            },
+            {
+              "path": "state.user3",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 user3"
+            },
+            {
+              "path": "state.user4",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "LVGL 对象状态 user4"
+            }
+          ],
+          "scrolling": [
+            {
+              "path": "scrolling.scrollbar_mode",
+              "valueType": "enum",
+              "defaultValue": "AUTO",
+              "enumValues": [
+                "OFF",
+                "ON",
+                "ACTIVE",
+                "AUTO"
+              ],
+              "description": "滚动条显示模式"
+            },
+            {
+              "path": "scrolling.scroll_dir",
+              "valueType": "enum",
+              "defaultValue": "ALL",
+              "enumValues": [
+                "NONE",
+                "LEFT",
+                "RIGHT",
+                "TOP",
+                "BOTTOM",
+                "HOR",
+                "VER",
+                "ALL"
+              ],
+              "description": "允许滚动的方向"
+            },
+            {
+              "path": "scrolling.scroll_snap_x",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "START",
+                "END",
+                "CENTER"
+              ],
+              "description": "水平方向滚动吸附"
+            },
+            {
+              "path": "scrolling.scroll_snap_y",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "START",
+                "END",
+                "CENTER"
+              ],
+              "description": "垂直方向滚动吸附"
+            }
+          ],
+          "layout": [
+            {
+              "path": "exportGroup",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "组：同一屏幕内勾选控件的 C 指针字段紧接 root 连续排列，不改变创建和显示顺序"
+            },
+            {
+              "path": "layout.type",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "FLEX",
+                "GRID"
+              ],
+              "description": "布局类型"
+            },
+            {
+              "path": "layout.flexFlow",
+              "valueType": "enum",
+              "defaultValue": "ROW",
+              "enumValues": [
+                "ROW",
+                "COLUMN",
+                "ROW_WRAP",
+                "COLUMN_WRAP",
+                "ROW_REVERSE",
+                "COLUMN_REVERSE",
+                "ROW_WRAP_REVERSE",
+                "COLUMN_WRAP_REVERSE"
+              ],
+              "description": "Flex 排列方向与换行模式"
+            },
+            {
+              "path": "layout.flexMainPlace",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "END",
+                "CENTER",
+                "SPACE_EVENLY",
+                "SPACE_AROUND",
+                "SPACE_BETWEEN"
+              ],
+              "description": "Flex 主轴对齐方式"
+            },
+            {
+              "path": "layout.flexCrossPlace",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "END",
+                "CENTER",
+                "SPACE_EVENLY",
+                "SPACE_AROUND",
+                "SPACE_BETWEEN"
+              ],
+              "description": "Flex 交叉轴对齐方式"
+            },
+            {
+              "path": "layout.flexTrackPlace",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "END",
+                "CENTER"
+              ],
+              "description": "Flex 多行轨道对齐方式"
+            },
+            {
+              "path": "layout.gridColumns",
+              "valueType": "object-array",
+              "itemSchema": {
+                "unit": "string",
+                "value": "number"
+              },
+              "optionalItemKeys": [
+                "value"
+              ],
+              "description": "Grid 列轨道，unit 为 PX、CONTENT 或 FR，数值轨道需要 value"
+            },
+            {
+              "path": "layout.gridRows",
+              "valueType": "object-array",
+              "itemSchema": {
+                "unit": "string",
+                "value": "number"
+              },
+              "optionalItemKeys": [
+                "value"
+              ],
+              "description": "Grid 行轨道，unit 为 PX、CONTENT 或 FR，数值轨道需要 value"
+            },
+            {
+              "path": "layout.gridColumnAlign",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "CENTER",
+                "END",
+                "SPACE_EVENLY",
+                "SPACE_AROUND",
+                "SPACE_BETWEEN"
+              ],
+              "description": "Grid 列轨道对齐"
+            },
+            {
+              "path": "layout.gridRowAlign",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "CENTER",
+                "END",
+                "SPACE_EVENLY",
+                "SPACE_AROUND",
+                "SPACE_BETWEEN"
+              ],
+              "description": "Grid 行轨道对齐"
+            },
+            {
+              "path": "gridCell.column",
+              "valueType": "number",
+              "minimum": 0,
+              "maximum": 254,
+              "step": 1,
+              "description": "父 Grid 中从零开始的手动坐标，需同时指定行和列"
+            },
+            {
+              "path": "gridCell.row",
+              "valueType": "number",
+              "minimum": 0,
+              "maximum": 254,
+              "step": 1,
+              "description": "父 Grid 中从零开始的手动坐标，需同时指定行和列"
+            },
+            {
+              "path": "gridCell.columnSpan",
+              "valueType": "number",
+              "minimum": 1,
+              "maximum": 255,
+              "step": 1,
+              "description": "父 Grid 中跨越的轨道数"
+            },
+            {
+              "path": "gridCell.rowSpan",
+              "valueType": "number",
+              "minimum": 1,
+              "maximum": 255,
+              "step": 1,
+              "description": "父 Grid 中跨越的轨道数"
+            },
+            {
+              "path": "gridCell.xAlign",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "CENTER",
+                "END",
+                "STRETCH"
+              ],
+              "description": "在父 Grid 单元格内的对齐方式"
+            },
+            {
+              "path": "gridCell.yAlign",
+              "valueType": "enum",
+              "defaultValue": "START",
+              "enumValues": [
+                "START",
+                "CENTER",
+                "END",
+                "STRETCH"
+              ],
+              "description": "在父 Grid 单元格内的对齐方式"
+            }
+          ]
+        },
+        "styles": {
+          "parts": [
+            "MAIN",
+            "INDICATOR",
+            "KNOB"
+          ],
+          "optionalParts": [
+            "SCROLLBAR",
+            "SELECTED",
+            "ITEMS",
+            "CURSOR",
+            "CUSTOM_FIRST"
+          ],
+          "optionalProperties": [
+            {
+              "canonicalName": "bgColor",
+              "path": "bgColor",
+              "valueType": "color",
+              "defaultValue": "#ffffffff",
+              "aliases": [
+                "bg_color"
+              ],
+              "description": "bgColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgOpa",
+              "path": "bgOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "aliases": [
+                "bg_opa"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgGradColor",
+              "path": "bgGradColor",
+              "valueType": "color",
+              "defaultValue": "#ffffffff",
+              "aliases": [],
+              "description": "bgGradColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgGradDir",
+              "path": "bgGradDir",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "VER",
+                "HOR"
+              ],
+              "aliases": [],
+              "description": "bgGradDir 枚举值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgMainStop",
+              "path": "bgMainStop",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "bgMainStop 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgGradStop",
+              "path": "bgGradStop",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgGradStop 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "radius",
+              "path": "radius",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "radius 数值",
+              "minimum": 0,
+              "aliases": [
+                "border_radius"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "clipCorner",
+              "path": "clipCorner",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "clipCorner 开关",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgImgSrc",
+              "path": "bgImgSrc",
+              "valueType": "asset",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "bgImgSrc 资源引用",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgImgId",
+              "path": "bgImgId",
+              "valueType": "string",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "bgImgId 字符串",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgImgOpa",
+              "path": "bgImgOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgImgOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgImgRecolor",
+              "path": "bgImgRecolor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "bgImgRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "bgImgTiled",
+              "path": "bgImgTiled",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "bgImgTiled 开关",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "borderColor",
+              "path": "borderColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [
+                "border_color"
+              ],
+              "description": "borderColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "borderWidth",
+              "path": "borderWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "borderWidth 数值",
+              "minimum": 0,
+              "aliases": [
+                "border_width"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "borderOpa",
+              "path": "borderOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "borderOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "borderSide",
+              "path": "borderSide",
+              "valueType": "enum",
+              "defaultValue": "FULL",
+              "enumValues": [
+                "NONE",
+                "BOTTOM",
+                "TOP",
+                "LEFT",
+                "RIGHT",
+                "FULL",
+                "INTERNAL"
+              ],
+              "aliases": [],
+              "description": "borderSide 枚举值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "outlineColor",
+              "path": "outlineColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "outlineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "outlineWidth",
+              "path": "outlineWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "outlineWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "outlineOpa",
+              "path": "outlineOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "outlineOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "outlinePad",
+              "path": "outlinePad",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "outlinePad 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowColor",
+              "path": "shadowColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "shadowColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowWidth",
+              "path": "shadowWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowSpread",
+              "path": "shadowSpread",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowSpread 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowOpa",
+              "path": "shadowOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "shadowOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowOfsX",
+              "path": "shadowOfsX",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowOfsX 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "shadowOfsY",
+              "path": "shadowOfsY",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowOfsY 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textColor",
+              "path": "textColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [
+                "text_color"
+              ],
+              "description": "textColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textOpa",
+              "path": "textOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "textOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "aliases": [
+                "text_opa"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textFont",
+              "path": "textFont",
+              "valueType": "asset",
+              "defaultValue": "",
+              "aliases": [
+                "font_family"
+              ],
+              "description": "textFont 资源引用",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textFontSize",
+              "path": "textFontSize",
+              "valueType": "number",
+              "defaultValue": 16,
+              "description": "textFontSize 数值",
+              "minimum": 8,
+              "maximum": 1000,
+              "aliases": [
+                "font_size"
+              ],
+              "requires": [
+                "textFont"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textFontStyle",
+              "path": "textFontStyle",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "textFontStyle 数值",
+              "minimum": 0,
+              "maximum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textLetterSpace",
+              "path": "textLetterSpace",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "textLetterSpace 数值",
+              "aliases": [
+                "text_letter_space"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textLineSpace",
+              "path": "textLineSpace",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "textLineSpace 数值",
+              "aliases": [
+                "text_line_space"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textAlign",
+              "path": "textAlign",
+              "valueType": "enum",
+              "defaultValue": "AUTO",
+              "enumValues": [
+                "AUTO",
+                "LEFT",
+                "CENTER",
+                "RIGHT"
+              ],
+              "aliases": [
+                "text_align"
+              ],
+              "description": "textAlign 枚举值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "textDecor",
+              "path": "textDecor",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "UNDERLINE",
+                "STRIKETHROUGH"
+              ],
+              "aliases": [],
+              "description": "textDecor 枚举值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "blendMode",
+              "path": "blendMode",
+              "valueType": "enum",
+              "defaultValue": "NORMAL",
+              "enumValues": [
+                "NORMAL",
+                "ADDITIVE",
+                "SUBTRACTIVE",
+                "MULTIPLY",
+                "DIFFERENCE"
+              ],
+              "aliases": [],
+              "description": "blendMode 枚举值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "blendOpa",
+              "path": "blendOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "blendOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "imageRecolor",
+              "path": "imageRecolor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "imageRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "imageOpa",
+              "path": "imageOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "imageOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "arcColor",
+              "path": "arcColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "arcColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "arcWidth",
+              "path": "arcWidth",
+              "valueType": "number",
+              "defaultValue": 12,
+              "description": "arcWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "arcRounded",
+              "path": "arcRounded",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "arcRounded 开关",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "arcImageSrc",
+              "path": "arcImageSrc",
+              "valueType": "asset",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "arcImageSrc 资源引用",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "lineColor",
+              "path": "lineColor",
+              "valueType": "color",
+              "defaultValue": "#ffffffff",
+              "aliases": [],
+              "description": "lineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "lineWidth",
+              "path": "lineWidth",
+              "valueType": "number",
+              "defaultValue": 2,
+              "description": "lineWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "lineRounded",
+              "path": "lineRounded",
+              "valueType": "boolean",
+              "defaultValue": false,
+              "description": "lineRounded 开关",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padLeft",
+              "path": "padLeft",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padLeft 数值",
+              "aliases": [
+                "pad_left"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padRight",
+              "path": "padRight",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padRight 数值",
+              "aliases": [
+                "pad_right"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padTop",
+              "path": "padTop",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padTop 数值",
+              "aliases": [
+                "pad_top"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padBottom",
+              "path": "padBottom",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padBottom 数值",
+              "aliases": [
+                "pad_bottom"
+              ],
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padRow",
+              "path": "padRow",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padRow 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "padColumn",
+              "path": "padColumn",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padColumn 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "minWidth",
+              "path": "minWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "minWidth 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "maxWidth",
+              "path": "maxWidth",
+              "valueType": "number",
+              "defaultValue": 8192,
+              "description": "maxWidth 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "minHeight",
+              "path": "minHeight",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "minHeight 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "maxHeight",
+              "path": "maxHeight",
+              "valueType": "number",
+              "defaultValue": 8192,
+              "description": "maxHeight 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "transformRotation",
+              "path": "transformRotation",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "transformRotation 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "transformScale",
+              "path": "transformScale",
+              "valueType": "number",
+              "defaultValue": 256,
+              "description": "transformScale 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "transformPivotX",
+              "path": "transformPivotX",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "transformPivotX 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            },
+            {
+              "canonicalName": "transformPivotY",
+              "path": "transformPivotY",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "transformPivotY 数值",
+              "applicableParts": [
+                "SCROLLBAR",
+                "SELECTED",
+                "ITEMS",
+                "CURSOR",
+                "CUSTOM_FIRST"
+              ]
+            }
+          ],
+          "states": [
+            "DEFAULT",
+            "CHECKED",
+            "PRESSED",
+            "CHECKED|PRESSED",
+            "DISABLED",
+            "FOCUSED",
+            "FOCUS_KEY",
+            "EDITED",
+            "HOVERED",
+            "SCROLLED"
+          ],
+          "properties": [
+            {
+              "canonicalName": "bgColor",
+              "path": "bgColor",
+              "valueType": "color",
+              "defaultValue": "#ffffffff",
+              "aliases": [
+                "bg_color"
+              ],
+              "description": "bgColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgOpa",
+              "path": "bgOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "aliases": [
+                "bg_opa"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgGradColor",
+              "path": "bgGradColor",
+              "valueType": "color",
+              "defaultValue": "#ffffffff",
+              "aliases": [],
+              "description": "bgGradColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgGradDir",
+              "path": "bgGradDir",
+              "valueType": "enum",
+              "defaultValue": "NONE",
+              "enumValues": [
+                "NONE",
+                "VER",
+                "HOR"
+              ],
+              "aliases": [],
+              "description": "bgGradDir 枚举值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgMainStop",
+              "path": "bgMainStop",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "bgMainStop 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgGradStop",
+              "path": "bgGradStop",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgGradStop 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "radius",
+              "path": "radius",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "radius 数值",
+              "minimum": 0,
+              "aliases": [
+                "border_radius"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "clipCorner",
+              "path": "clipCorner",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "clipCorner 开关",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgImgSrc",
+              "path": "bgImgSrc",
+              "valueType": "asset",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "bgImgSrc 资源引用",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgImgId",
+              "path": "bgImgId",
+              "valueType": "string",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "bgImgId 字符串",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgImgOpa",
+              "path": "bgImgOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "bgImgOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgImgRecolor",
+              "path": "bgImgRecolor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "bgImgRecolor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "bgImgTiled",
+              "path": "bgImgTiled",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "bgImgTiled 开关",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "borderColor",
+              "path": "borderColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [
+                "border_color"
+              ],
+              "description": "borderColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "borderWidth",
+              "path": "borderWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "borderWidth 数值",
+              "minimum": 0,
+              "aliases": [
+                "border_width"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "borderOpa",
+              "path": "borderOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "borderOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "borderSide",
+              "path": "borderSide",
+              "valueType": "enum",
+              "defaultValue": "FULL",
+              "enumValues": [
+                "NONE",
+                "BOTTOM",
+                "TOP",
+                "LEFT",
+                "RIGHT",
+                "FULL",
+                "INTERNAL"
+              ],
+              "aliases": [],
+              "description": "borderSide 枚举值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "outlineColor",
+              "path": "outlineColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "outlineColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "outlineWidth",
+              "path": "outlineWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "outlineWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "outlineOpa",
+              "path": "outlineOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "outlineOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "outlinePad",
+              "path": "outlinePad",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "outlinePad 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowColor",
+              "path": "shadowColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "shadowColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowWidth",
+              "path": "shadowWidth",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowSpread",
+              "path": "shadowSpread",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowSpread 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowOpa",
+              "path": "shadowOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "shadowOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowOfsX",
+              "path": "shadowOfsX",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowOfsX 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "shadowOfsY",
+              "path": "shadowOfsY",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "shadowOfsY 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "blendMode",
+              "path": "blendMode",
+              "valueType": "enum",
+              "defaultValue": "NORMAL",
+              "enumValues": [
+                "NORMAL",
+                "ADDITIVE",
+                "SUBTRACTIVE",
+                "MULTIPLY",
+                "DIFFERENCE"
+              ],
+              "aliases": [],
+              "description": "blendMode 枚举值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "blendOpa",
+              "path": "blendOpa",
+              "valueType": "number",
+              "defaultValue": 255,
+              "description": "blendOpa 数值",
+              "minimum": 0,
+              "maximum": 255,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "arcColor",
+              "path": "arcColor",
+              "valueType": "color",
+              "defaultValue": "#000000ff",
+              "aliases": [],
+              "description": "arcColor 颜色，接受 #RGB、#RGBA、#RRGGBB 或 #RRGGBBAA",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR"
+              ]
+            },
+            {
+              "canonicalName": "arcWidth",
+              "path": "arcWidth",
+              "valueType": "number",
+              "defaultValue": 12,
+              "description": "arcWidth 数值",
+              "minimum": 0,
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR"
+              ]
+            },
+            {
+              "canonicalName": "arcRounded",
+              "path": "arcRounded",
+              "valueType": "boolean",
+              "defaultValue": true,
+              "description": "arcRounded 开关",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR"
+              ]
+            },
+            {
+              "canonicalName": "arcImageSrc",
+              "path": "arcImageSrc",
+              "valueType": "asset",
+              "defaultValue": "",
+              "aliases": [],
+              "description": "arcImageSrc 资源引用",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR"
+              ]
+            },
+            {
+              "canonicalName": "padLeft",
+              "path": "padLeft",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padLeft 数值",
+              "aliases": [
+                "pad_left"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "padRight",
+              "path": "padRight",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padRight 数值",
+              "aliases": [
+                "pad_right"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "padTop",
+              "path": "padTop",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padTop 数值",
+              "aliases": [
+                "pad_top"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "padBottom",
+              "path": "padBottom",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padBottom 数值",
+              "aliases": [
+                "pad_bottom"
+              ],
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "padRow",
+              "path": "padRow",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padRow 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            },
+            {
+              "canonicalName": "padColumn",
+              "path": "padColumn",
+              "valueType": "number",
+              "defaultValue": 0,
+              "description": "padColumn 数值",
+              "applicableParts": [
+                "MAIN",
+                "INDICATOR",
+                "KNOB"
+              ]
+            }
+          ]
+        },
+        "methods": {
+          "create": "add_component_tree",
+          "update": "update_component",
+          "updateStyle": "update_component_style",
+          "delete": "delete_component"
+        },
+        "examples": {
+          "create": {
+            "componentType": "lv_arc",
+            "name": "Arc1",
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 100
+          },
+          "update": {
+            "patch": {
+              "arcKnobOffset": 0,
+              "arcChangeRate": 720
+            }
+          },
+          "updateStyle": {
+            "state": "DEFAULT",
+            "part": "MAIN",
+            "property": "bgColor",
+            "value": "#ffffffff"
+          }
+        },
+        "contractHash": "e7afc7b1"
+      }
+    ],
+    "warnings": [],
+    "revision": 15
+  }
+}

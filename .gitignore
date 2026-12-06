@@ -82,3 +82,6 @@ sim/build/
 # temporary screenshot / verify dirs
 sim/shot.png
 sim/shot.bmp
+
+# AiDoGUI 导出的生成代码（可随时用 export 重新生成）
+# generated/ui_p4/

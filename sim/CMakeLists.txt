@@ -92,3 +92,21 @@ if(WIN32)
                 "$<TARGET_FILE_DIR:p4_sim>"
         COMMENT "copy SDL2.dll next to p4_sim.exe")
 endif()
+
+# ---------------- 生成 UI（AiDoGUI 导出）单独的可执行文件 ----------------
+# 目的：验证导出的代码本身能否用本工程同款 LVGL 9.6 编译并渲染。
+set(GEN_DIR "${CMAKE_CURRENT_LIST_DIR}/../generated/ui_p4")
+if(EXISTS "${GEN_DIR}/ui.c")
+    file(GLOB_RECURSE GEN_SRCS CONFIGURE_DEPENDS "${GEN_DIR}/*.c")
+    add_executable(p4_sim_gen main_gen.c ${GEN_SRCS})
+    target_include_directories(p4_sim_gen PRIVATE "${GEN_DIR}" "${CMAKE_CURRENT_LIST_DIR}")
+    target_link_libraries(p4_sim_gen PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+    if(WIN32)
+        add_custom_command(TARGET p4_sim_gen POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                    "$<TARGET_FILE_DIR:p4_sim_gen>")
+    endif()
+else()
+    message(STATUS "generated/ui_p4/ui.c 不存在，跳过 p4_sim_gen")
+endif()

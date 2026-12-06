@@ -449,3 +449,42 @@ components/board/
   - 高度：螺丝头 2.5 + 平垫 0.5 = **凸出 3.0**，脚垫 6mm ⇒ 净空 3mm。**8mm 直径的硅胶垫淘宝现货最厚只有 3mm**
     （已实测搜过脚垫/圆片两类目），5mm 厚的只有方形板材或大直径垫块，所以必须叠片。
   - ★ 教训：改柱型时必须**同时宣布旧螺丝长度作废**，否则用户手上会同时存在两个互相矛盾的结论。
+
+## UI 骨架（2026-12-06 落地，已提交 ab55057）
+
+- **结构**：`ui_main.c` 只管外壳（顶栏 48 + 内容容器 + 底部导航 72），页面各自一个文件在 `components/ui/pages/`。
+- **加页面的三步**：① `page_xxx.c` 里定义 `const ui_page_t` ② `ui_main.c` 的 `s_pages[]` 加一项
+  ③ `components/ui/CMakeLists.txt` + **`sim/CMakeLists.txt` 两处** 的 SRCS 各加一行（漏了模拟器会链接失败）。
+- `ui_page_t = {name, build, on_clock, on_status}`，后两个可选；只在页面存活期间被调。
+- **★ 踩坑1：`lv_obj_get_content_width/height()` 在首次 layout 之前返回 0**，
+  页面里拿它算卡片尺寸 ⇒ 卡片被算成 0×0 ⇒ **界面上一片空白但没有任何报错**。
+  ⇒ 改用 `ui_content_width()/ui_content_height()`（分辨率减固定值算，与 layout 时机无关）；
+  `ui_goto()` 里另加 `lv_obj_update_layout(s_content)` 兜底。
+- **★ 踩坑2：`×`(U+00D7) 不在 cn18 字符集里，渲染成方块（tofu）**；`℃`、`·` 是有的。
+  ⇒ 尺寸类的乘号一律写 ASCII `x`。（这条扩充了"中文只能用 cn18"的老铁律：**非 GB2312 符号同样会 tofu**）
+- **背光解耦**：页面 → `ui_backlight_set()` → `ui_set_backlight_handler()` 回调，
+  板子侧在 `main.c` 注册 `board_backlight_set`；模拟器不注册就只改数值。UI 层仍然零板级依赖。
+- **字体**：时钟页用 `lv_font_montserrat_48`，**两边都要开**（板子 `sdkconfig`/`sdkconfig.defaults` 的
+  `CONFIG_LV_FONT_MONTSERRAT_48=y` + 模拟器 `sim/lv_conf.h` 的 `LV_FONT_MONTSERRAT_48 1`），否则一边编译不过。
+- **模拟器新增参数**：`p4_sim.exe <页号>` 启动即停在该页（0 首页/1 媒体/2 时钟/3 设置），逐页截图用。
+- 现状：48px 时间在 1024×600 上**偏小**，正式屏保要 96px 以上 ⇒ 待用 lv_font_conv 生成纯数字大字号
+  （只含 0-9 与 `:`，体积很小），不要指望开 Montserrat 96（尺寸大且只有拉丁）。
+- 固件 1.79MB（0x1be880）/ 6MB 分区，余 71%。
+
+## AiDoGUI Designer 接入（2026-12-07 打通，重要）
+
+- **位置**：程序 `D:/Tools/AiDoGUIDesigner/`（871MB，注册表有项，没占 C 盘）；工程 `D:/Tools/AiDoGUIDesigner/Projects/p4/p4.aid`
+- **接入方式（关键）**：它带 MCP 桥，**直连 HTTP `127.0.0.1:20001` 会被拒**（`PROJECT_SESSION_MISMATCH`，缺 MCP 初始化握手）。
+  必须走 stdio 桥：`ELECTRON_RUN_AS_NODE=1` + `AiDoGUIDesigner.exe resources\mcp\aidogui-designer-mcp.cjs`
+  env: `AIDOGUI_WORKSPACE` / `AIDOGUI_DESIGNER_BRIDGE`。已封装成 **`tools/aidogui.py`**（list/schema/call/batch）。
+  22 个工具：`add_component_tree` `update_component` `batch_get` `screenshot` `prepare_font_assets` `project_export` `preview_ui` `complete_external_task` …
+- **★ 三个必踩的坑**：
+  1. **撤销（revert）会把字体资源一起回滚** ⇒ 所有 `textFont` 变"资源不存在"，要重新 `prepare_font_assets`
+  2. **`lv_obj` 默认 `padAll=18` 且 `bgOpa=0`**：容器要显式 `padTop/Bottom/Left/Right=0`，要显示底色必须 `bgOpa=255`（只设 bgColor 永远看不见）
+  3. **`textFontSize` 依赖 `textFont`**（`PROPERTY_DEPENDENCY_MISSING`）；`padAll` 不是有效属性（用 padTop/padRow 等）
+- **导出**：`project_export(format="c", outputDirectory=…)` 是异步 job（查 `get_delivery_job`）；
+  ★ **outputDirectory 只接受「工程目录下的子目录」**，传 `D:/p4_out` 会报 `EPERM mkdir 'D:/'`（它对 dirname 的处理有 bug）
+- **导出产物**（`Projects\p4\export`，35 文件）：`ui.c` 入口是 **`aidogui_init()`**；字库 4 个共 **108KB**；
+  有编译期断言 **`LV_COLOR_FORMAT_DEFAULT == RGB565`**（我们的 sim 正好是）；带 `custom/custom.c` 用户挂钩
+- **已验证**：导出代码放进 `generated/ui_p4/`，用 `sim` 新增的 **`p4_sim_gen` 目标**（main_gen.c + GLOB 源）编译通过并渲染成功，
+  与画布一致（中文无豆腐块）。★ 它自带的 `verify_pc` 不可用（`PC_TOOLCHAIN_UNAVAILABLE: gcc`，进程环境没有 gcc）
