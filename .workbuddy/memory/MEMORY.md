@@ -16,7 +16,12 @@
   - **H2 = P4 USB-Serial-JTAG**（COM7，VID `303A` PID `1001`，名字 `USB 串行设备`）
   - USB-A = Host，只出不进
 
-## 屏幕驱动方式（2026-12-06 定案，别自己写点屏代码）
+## ~~屏幕驱动方式（微雪 BSP）~~ —— **已废弃，见下方「自建 board 层」（2026-12-06 晚）**
+
+> ⚠️ 下面这一段是**历史记录**：当时用微雪 BSP 3.0.1 点屏成功。
+> 后来为了摆脱 `lvgl ~9.5.0` 的版本锁定，已改为 `components/board/` 自建层，
+> 并且 LVGL 升到 **9.6.0**。**新代码请按「自建 board 层」那一节写，别再用 `bsp_display_*`。**
+> 保留下方内容只为参考「方向参数是怎么试出来的」。
 
 **用微雪官方 BSP 组件，不要手写 EK79007 初始化序列。**
 
@@ -159,12 +164,23 @@ components/board/
 - 编译 745KB，**app 分区占 18%，余 82%**
 - 运行验证：`alive, free heap = 28800 KB`（**进入 while 说明 display init 成功**——失败会 return）
 - **flash size 已从 2MB 改为 32MB**
-- **自定义分区表已生效**（`partitions.csv`，回读 0x8000 对比 = SAME）：
-  - nvs 24K @0x9000 / phy_init 4K @0xf000
-  - **factory app 4MB** @0x10000
-  - coredump 64K @0x410000
-  - spiffs 6MB @0x420000
-  - fatfs 21.9MB @0xa20000（正好铺满 32MB）
+- **自定义分区表 = 方案 C（双 OTA 6MB）**，2026-12-06 20:05 改定，回读 0x8000 = SAME：
+
+  | 分区 | 偏移 | 大小 | 用途 |
+  |---|---|---|---|
+  | nvs | 0x9000 | 24K | 配置（位置不变，不丢数据） |
+  | **otadata** | 0xf000 | 8K | 记录从哪个 ota 启动 |
+  | phy_init | 0x11000 | 4K | RF 校准（P4 无射频，永久闲置） |
+  | **ota_0** | 0x20000 | **6MB** | 当前运行 |
+  | **ota_1** | 0x620000 | **6MB** | 升级目标 |
+  | spiffs | 0xc20000 | 8MB | 壁纸/图标/提示音 |
+  | fatfs | 0x1420000 | 11.8MB | 备用（音乐请放 TF 卡，别写片内 flash） |
+  | coredump | 0x1FF0000 | 64K | 崩溃现场 |
+
+  **为什么是 6MB 而不是 4MB**：多档中文全量字库很占空间——18px 全量 670KB，
+  再加 28px 全量约 +1.6MB、24px 全量约 +1.1MB，4MB 会顶到天花板。
+  OTA 要求**固件 ≤ 单分区容量**，所以留余量。
+  **代价**：fatfs 从 21.9MB 缩到 11.8MB——无所谓，音乐该放 SD 卡。
 - **日志在 COM7 就能看**：IDF 6.1 默认 `CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y`，
   主 console 仍挂 UART0，但**次级 console 让 USB-JTAG 也输出** —— 不用改配置，H1 也不必插
 - 出厂 **ESP-Brookesia 固件已被覆盖**，可从微雪 GitHub `firmware/` 或例程 `11_esp_brookesia_phone` 恢复
@@ -175,6 +191,18 @@ components/board/
 - Python venv：`C:\Espressif\tools\python\v6.1\venv`
 - **Git Bash 不能跑 `export.sh`**（IDF 不支持 MSYS）→ 要 build 用 **PowerShell** 或 VS Code 扩展
 - 直接烧录可绕过 IDF：`esptool`（v5.7.0）在 venv 里，能烧 `build/` 里的 bin
+
+### ★ 增量烧录的两个"假警报"（2026-12-06 改分区表时遇到）
+
+1. **`NOTE: Verification failed after fast reflash ... Reflashing the whole image`**
+   esptool 会先做差分烧录（只写变化的 4KB 块），校验不过就自动全量重烧。
+   **看到这句不必惊慌**，只要后面出现 `Hash of data verified` 就是成功的。
+2. **改小固件后，回读尾部对比会 DIFF**
+   旧固件更长，缩短后 `旧尾部之后` 残留旧数据，导致"多读出来的部分"对不上。
+   **正确比法：只比固件有效长度内的字节**（`flash尾部[:固件剩余长度]`）。
+   我第一次直接拿 0x1000 全长比，误判成"没烧进去"。
+3. 改分区表后 `idf.py flash` 会自动烧 `ota_data_initial.bin` 到 otadata（把 active 指向 ota_0），
+   **不用手动擦 otadata**。
 
 ## 工具
 
