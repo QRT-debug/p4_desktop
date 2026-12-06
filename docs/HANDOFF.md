@@ -1,0 +1,97 @@
+# Handoff
+
+## Current Status
+
+P4 桌面屏（1024×600）。**AiDoGUI 可视化设计器 → 导出 C → 本工程 LVGL 9.6 编译 → 烧板** 这条链路已经打通，
+画布与板上渲染基本 1:1，帧数 65fps（静止）/ 60fps（8 方块压力）。
+
+但**界面内容尚未定稿**：首页是拼盘（表格里是开发调试数据、圆弧里的 26℃ 是硬编码假数据）；
+**导航 4 键是死的**（工程里只有 Screen1 一屏，`aido_event_screen1.c` 是空函数）；**时钟不走秒**（写死 22:53）。
+
+当前还有一个 **pending 事务挂在 AiDoGUI 里未被用户接受**，导致画布改动无法再导出。
+
+## Update Rule
+
+Refresh this file after substantial work. Treat work as substantial when at least one of these happened:
+
+1. code edits were made
+2. a suspected bug was confirmed or ruled out
+3. multiple files were traced to complete one runtime chain
+4. the next recommended investigation changed
+5. the architecture understanding became meaningfully clearer
+
+## Confirmed Findings
+
+### 链路（2026-12-07 实测）
+
+1. **AiDoGUI 的正确接入方式是 stdio MCP 桥**，不是直连 HTTP：
+   `ELECTRON_RUN_AS_NODE=1` + `D:\Tools\AiDoGUIDesigner\AiDoGUIDesigner.exe resources\mcp\aidogui-designer-mcp.cjs`。
+   直连 `127.0.0.1:20001` 会报 `PROJECT_SESSION_MISMATCH`（缺 MCP 初始化握手）。已封装 `tools/aidogui.py`（22 个工具）。
+2. **导出只能落到工程目录下的子目录**：传 `D:\p4_out` 报 `EPERM: mkdir 'D:\'`。用 `...\Projects\p4\export`。
+3. **导出被事务挡住**：`AI_TRANSACTION_PENDING`。必须 `complete_external_task` **且用户点「接受」** 才真正结束。
+4. **生成代码的入口是 `aidogui_init()`**（不是 `ui_init`）；控件句柄在 `generated/ui_p4/aidogui_objects.h`，通过 `aidogui_ui.screen1.xxx` 访问。
+5. **两套 `ui.h` 会撞名**：生成的 `ui.h` 必须改名 `aidogui_ui.h` 并同步改所有 `#include`（含子目录里的 `"../ui.h"`）。
+
+### 工具侧的坑（全部已解决）
+
+6. `lv_obj` 默认 **`bgOpa=0`**（只设 bgColor 看不见）且 **`padAll=18`**（子组件被挤扁）；`padAll` 还不是合法属性名。
+7. **`textFontSize` 依赖同一 selector 的 `textFont`**（`PROPERTY_DEPENDENCY_MISSING`）。
+8. `arc` 的轨道色要用 `MAIN` 的 **`arcColor`**；设 `bgColor` 会填出一个方块。
+9. 滚动不是样式：是 `properties.scrolling.scroll_dir`（走 patch，值 `NONE`）。
+10. **`lv_led` 在 RGB565 局部重绘 + 高频重绘下会"化"掉**（径向渐变累积误差）⇒ 换无渐变 obj 或隐藏。
+11. `lv_buttonmatrix` 的 `selected` 没暴露给外部 AI ⇒ 想要默认高亮只能用 4 个 `lv_btn`；且 `lv_btn` 自带 "Button" 文字要 `patch {"text": ""}`。
+12. **撤销（revert）会把 `prepare_font_assets` 生成的字体一起回滚** ⇒ 之后所有 `textFont` 报"资源不存在"。
+
+### ★★★ 字库只含「画布里出现过的字」
+
+13. `prepare_font_assets` 的 `characters` 只是上限，**导出按画布实际字符生成位图**。
+    ⇒ 运行时写画布上没出现过的中文（如「在线」「已连接」）**必成方块**。所有文案必须先在画布写一遍再导出。
+    ⇒ 动态内容（WiFi 名 / 歌名 / 城市）必须换**全字库**（≈1.2MB，app 分区余 82%，放得下）。
+
+### 硬件（★ 修正旧记忆）
+
+14. 本板是 **MIPI DSI 2 lane × 1000 Mbps**（`DSI_LANE_NUM=2`/`DSI_LANE_BITRATE_MBPS=1000`），**3 个 framebuffer**，
+    1024×600 EK79007，RGB565。**不是** S31 那块的 RGB 800×480 / PCLK 40MHz。
+15. 背光 PWM **5kHz**（`BL_LEDC_FREQ_HZ`）⇒ 排除背光频闪。屏旁 6 脚 SOT23-6 是**背光升压 IC**，自身发热属正常。
+16. **频闪是屏的批次共性**（S31 屏、鱼鹰 MIPI 屏、屏幕卖家评论区均反馈），"烧录后闪、几分钟~几十分钟自愈" = 屏的物理收敛，
+    **不是代码、不是接口类型、不宜归因 VCOM**。本板 7b 今晚烧录约 10 次，**一次没闪**。
+
+### 性能
+
+17. 静止 **65fps**（面板上限 66）；8 个方块全屏移动 **60fps** ⇒ 渲染 ≈14~16ms，**性能不是瓶颈**。
+18. **PPA 开不了（三个坑）**：① `LV_DRAW_BUF_ALIGN` 必须 = **128**（P4 的 L2 cache line，不是 64）；
+    ② `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` 触发 LVGL 9.6 属性冲突；③ `esp_lv_decoder` 也 include `driver/ppa.h`，
+    只给 lvgl 补 `esp_driver_ppa` 不够。回退见 `sdkconfig.bak.ppa` + 项目根 CMakeLists 已注释的补丁。
+19. RGB888 在 DSI 上链路够（250MB/s vs 107.6），真正代价是 LVGL 写内存 +50% ⇒ 压力场景 60 → 约 42fps。
+
+## Open Questions
+
+1. **★ 这屏显示什么还没定**：A 桌面时钟屏（时间/日期/天气/日程/音乐）还是 B 设备监控面板（网络/内存/存储/帧率）。
+   不定这个，后面做啥都可能返工。
+2. **交互逻辑已对齐但未实现**：4 页 + 屏保（5 分钟无操作进屏保、触摸退出）+ 首页只读不可点、操作全在媒体/设置页。
+3. **画布 pending 事务未接受** ⇒ 画布改动导不出去，只能在固件里打补丁，而补丁加不了中文。
+4. 字库策略：是否现在就换全字库（为 WiFi 名/歌名这类动态内容做准备）。
+5. PPA 值不值得做（当前界面矢量为主，收益 20~30%；做壁纸轮播才 50%+）。
+
+## Recommended Next Steps
+
+1. **定界面内容**（A / B），并把首页那块"开发调试数据"换掉。
+2. 在 AiDoGUI 里点「接受」，解开画布锁。
+3. **在画布里改文案**（不要改 `main.c`——那样加不了中文），导出 → 同步 → 编译 → 烧。
+4. 建其余三屏（媒体/时钟/设置）+ 给导航绑 `LV_EVENT_CLICKED` → `lv_screen_load_anim(..., MOVE_LEFT, 200)`。
+5. 接数据：`aidogui_ui.screen1.lblTime` ← `net_time_get_hhmm()`；`lblClockTop` 同理；表格内存行 ← `esp_get_free_heap_size()`。
+6. （可选，最后做）PPA。
+
+## How To Resume In A New Chat
+
+Use:
+
+`使用 project-handoff-resume，然后继续这个工程。`
+
+If the skill is unavailable, use:
+
+`先读 CODEX_PROJECT_PROMPT.md、docs/PROJECT_MAP.md、docs/HANDOFF.md，再继续这个工程，不要从头重新阅读。`
+
+补充（本项目特有）：
+- 详细版当日记录见 `docs/HANDOFF_2026-12-07.md`（294 行，含完整命令与逐坑细节）
+- 项目记忆在 `.workbuddy/memory/MEMORY.md`（注意：`sample_project/.workbuddy/memory/` 是 **S31 老项目**，别混）
