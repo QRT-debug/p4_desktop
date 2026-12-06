@@ -1,10 +1,12 @@
 /*
- * p4_desktop — 板子入口
+ * p4_desktop — 板子入口（只做装配，不画控件）
  *
- * 流程：board 初始化 → 三色快检 → ui_start()（与 PC 模拟器同一份 UI）
- *       → WiFi 启动（非阻塞，后台任务）→ 状态任务同步到顶栏
+ * 流程：board 初始化（显示 / 触摸 / LVGL / 背光）
+ *       → aidogui_init()（AiDoGUI 生成的界面，generated/ui_p4）
+ *       → WiFi 启动（非阻塞）→ 后台任务：状态同步 / 时钟
  *
- * ★ UI 全部在 components/ui，本文件不画控件。
+ * ★ UI 是**生成的**（generated/ui_p4，重新导出会覆盖，勿手改）。
+ *   手写的 components/ui 已于 2026-12-07 退役，不再参与固件构建。
  * ★ 所有 LVGL 调用必须在 esp_lv_adapter_lock() 临界区内。
  */
 #include "board.h"
@@ -70,7 +72,9 @@ static void net_status_task(void *arg)
             }
 
             if (ui_lock()) {
-                /* TODO: 接生成的 UI —— 顶栏状态控件句柄见 aidogui_objects.h */
+                /* ★ 接数据的位置就在这（现在故意留空，不是漏写）：
+                 *   目标控件见 aidogui_objects.h —— 顶栏还没有 WiFi 文案控件，
+                 *   要加必须先回画布加（字库只含画布出现过的字），见 docs/HANDOFF.md §21。 */
                 ui_unlock();
             }
             ESP_LOGI(TAG, "topbar status: %s", buf);
@@ -90,7 +94,11 @@ static void clock_task(void *arg)
         if (net_time_get_hhmm(buf, sizeof(buf)) && strcmp(buf, last) != 0) {
             snprintf(last, sizeof(last), "%s", buf);
             if (ui_lock()) {
-                /* TODO: 接生成的 UI —— 大时间的控件句柄见 aidogui_objects.h */
+                /* ★ 接时钟的位置（现在故意留空）：
+                 *   目标：aidogui_ui.screen1.lblClockTop / lblTime
+                 *   但**现在接必出方块** —— 导出的字体只含画布上那几个数字
+                 *   （64px 只有 2/3/5/:，18px 缺 7 和 9）。
+                 *   顺序必须是：画布补 0123456789: → 导出 → 再在这里 set_text。 */
                 ui_unlock();
             }
             ESP_LOGI(TAG, "clock: %s", buf);

@@ -54,10 +54,12 @@ foreach(f ${FONT_SRCS})
     endif()
 endforeach()
 
-# ---------------- 界面层（与板子同一份） ----------------
-set(UI_DIR "${CMAKE_CURRENT_LIST_DIR}/../components/ui")
+# ---------------- 界面层（★ 2026-12-07 已退役，仅 p4_sim 历史对照用） ----------------
+# 手写 4 页 UI 搬到了 legacy/ui，固件不再构建它。
+# 当前开发请用生成界面的目标：p4_sim_gen（见文件末尾）。
+set(UI_DIR "${CMAKE_CURRENT_LIST_DIR}/../legacy/ui")
 if(NOT EXISTS "${UI_DIR}/ui_main.c")
-    message(FATAL_ERROR "找不到共享 UI：${UI_DIR}/ui_main.c")
+    message(FATAL_ERROR "找不到退役 UI：${UI_DIR}/ui_main.c（若已删除，请一并删掉 p4_sim 目标）")
 endif()
 
 # ---------------- 可执行文件 ----------------
