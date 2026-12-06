@@ -15,7 +15,7 @@
 - **架构**（`docs/ARCHITECTURE.md`）：核心判断 = **不是"多 app 抢硬件"，而是"多路流汇入单 I2S 单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
   原理图已核对：音频 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53；TF 卡 43/44/39–42 与 C6 SDIO 14–19/54 **两套独立**；
   **麦克风：ES7210 是 4 路 ADC 且支持 TDM，但微雪 BSP 默认只跑 MONO 单麦**（要 4 路得自己配 TDM slot）；I2C 单总线 8/7 挂 5 类设备。
-  ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；官方仓库已稀疏克隆在 **`ref/`**（gitignore）；
+  ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；官方仓库已稀疏克隆在 **`ref/`**；
   引脚命名陷阱（GPIO9 是 P4 的 .dout 不是 .din）见 ARCHITECTURE §9.4。
   `main.c` 膨胀的解法 = 设备注册表 `board_devices.c`（加外设只加一行）。
   **音频栈已定 A = ESP-GMF**：`esp_audio_simple_player` + `esp_audio_render` 已装（**IDF 6.1 编过**）；
