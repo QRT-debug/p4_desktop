@@ -23,7 +23,7 @@
   **音频栈 A = ESP-GMF**：`esp_audio_simple_player`+`esp_audio_render` 已装（IDF 6.1 编过）；
   **`board_audio.c`【已出声】**：ES8311 认到（地址宏 **0x30** 可用）、MCLK、PA=53、hw_gain 3.3V；
   ★ **必须 `open()`+`set_out_mute(false)`**，漏了＝日志全对、喇叭静音；只占 **+120KB**；字段名按 v2.0-beta 写。
-  `esp_capture`（mic/AEC）等麦克风那步再装；微雪 18 示例不全搬；`ref/` = 官方仓库稀疏克隆。
+  `esp_capture`（mic/AEC）等麦克风那步再装；微雪 18 示例不全搬；`ref/` = 官方仓库克隆。
 
 ## 2. 工程身份（别再搞错目录）
 
