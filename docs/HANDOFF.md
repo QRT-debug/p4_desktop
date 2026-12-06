@@ -95,3 +95,39 @@ If the skill is unavailable, use:
 补充（本项目特有）：
 - 详细版当日记录见 `docs/HANDOFF_2026-12-07.md`（294 行，含完整命令与逐坑细节）
 - 项目记忆在 `.workbuddy/memory/MEMORY.md`（注意：`sample_project/.workbuddy/memory/` 是 **S31 老项目**，别混）
+
+### 开工先跑这三条（确认环境还活着）
+
+```bash
+cd C:/Users/Admin/Desktop/p4_desktop
+
+# 1) 画布/工程状态（能通说明 AiDoGUI 开着、MCP 桥可用）
+python tools/aidogui.py call get_editor_state \
+  '{"aiWorkspacePath":"D:\\Tools\\AiDoGUIDesigner\\Projects\\p4\\.ai-workspace"}'
+
+# 2) 固件是否可编译（不改代码，只验证工具链）
+idf.py build
+
+# 3) 板子在不在（COM7）
+#    powershell: [System.IO.Ports.SerialPort]::GetPortNames()
+```
+
+**如果第 1 条报 `PROJECT_SESSION_MISMATCH`** ⇒ AiDoGUI 没开，或它重启过（session.json 会重新生成，`tools/aidogui.py` 会自动重读）。
+**报 `AI_TRANSACTION_PENDING`** ⇒ 上一轮有未接受的事务，需要用户在 AiDoGUI 里点「接受」或「撤销」。
+
+### 改画布的最短路径
+
+| 要做 | 工具 | 备注 |
+|---|---|---|
+| 看当前状态 | `get_editor_state` | 拿 `revision` + `transaction.id` |
+| 建组件树 | `add_component_tree` | 一次一个 root，可带 `children` |
+| 改属性/样式 | `update_component` | `styles` 走样式数组，`patch` 走 properties |
+| 查控件规格 | `batch_get` + `get_component_type_spec` | **不要猜属性名**（`scrollDir` vs `scrolling.scroll_dir` 就踩过） |
+| 看真实渲染 | `screenshot` + `includeImage: true` | 返回 PNG，`tools/aidogui.py` 会自动存到 `design/` |
+| 导出 | `project_export` | 目录必须是工程内子目录；然后按 §1.4 同步改名 |
+| 收尾 | `complete_external_task` | 会弹"接受/撤销"，**用户必须点接受**才算完 |
+
+### 每次导出后的固定动作（漏一步就编译失败）
+
+见 `docs/HANDOFF_2026-12-07.md` §1.4 的 6 条命令：
+`cp -r` 同步 → **`ui.h` 改名为 `aidogui_ui.h`** → `sed` 改所有 include（含 `"../ui.h"`）→ `idf.py reconfigure`（若文件增减）→ `build` → `flash`。
