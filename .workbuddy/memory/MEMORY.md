@@ -211,7 +211,11 @@ components/ui/
   python sim/shot.py --window p4_desktop -o sim/shot.png   # 截指定窗口
   python sim/shot.py                              # 全屏
   ```
-- **截窗口前会自动置顶 + 前台化**（否则 BitBlt 抓到的是遮挡它的窗口——我第一次就抓到 WorkBuddy 自己）
+- **截图默认用 `PrintWindow`（PW_RENDERFULLCONTENT=2）：不置顶、不抢焦点、零打扰**（2026-12-06 改）
+  - 本机对 SDL 窗口实测有效（`via PrintWindow`），抓到的是完整界面
+  - 只有 PrintWindow 返回全黑（抽样非零字节 < 2%）才回退到"临时置顶 + BitBlt"，
+    并且**截完把前台还给截图前那个窗口**（失败再 `HWND_BOTTOM` 压底，或 `--minimize` 最小化）
+  - ★ 教训：之前写的版本截完只取消 TOPMOST、不还前台，窗口就一直挡在用户屏幕上（用户反馈）
 - 必须设 `SetProcessDpiAwareness(2)`，否则 2560x1440（150% 缩放）下窗口矩形错位
 - 64 位下要给 `SetWindowPos` 等设 `argtypes`，否则 `HWND_TOPMOST = -1` 会被截断
 - 全屏 BMP 14.7MB 会超出 ViewImage 限制；**只截窗口 + PNG** 后约 40KB
