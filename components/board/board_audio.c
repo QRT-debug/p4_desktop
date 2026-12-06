@@ -93,7 +93,11 @@ esp_err_t board_audio_init(void)
         .gpio_if = gpio_if,
         .sys_cfg = {
             .is_master = false,      /* P4 是 I2S master */
-            .no_mclk   = true,       /* ★ 照出厂固件：use_mclk = false ⇒ no_mclk = true */
+            /* ★ 用外部 MCLK（GPIO13 已接、原理图确认）。
+             *   2026-12-07 第一轮听不到声：曾按出厂固件设 no_mclk=1，让 codec 用 BCLK 当时钟源，
+             *   但 mono 16bit 时 BCLK 只有 768 kHz（= 48k × 16），ES8311 的 PLL 大概率锁不住。
+             *   BSP 的 06_i2s_codec（确定给 7B 的示例）用的是 use_mclk = true ⇒ 改回 false。 */
+            .no_mclk   = false,
         },
         .adc_cfg = {
             .digital_mic = false,
@@ -122,8 +126,19 @@ esp_err_t board_audio_init(void)
     s_spk = esp_codec_dev_new(&dev_cfg);
     ESP_RETURN_ON_FALSE(s_spk != NULL, ESP_FAIL, TAG, "esp_codec_dev_new");
 
+    /* ★★ 必须 open + unmute，否则 DAC 不工作、且默认可能是静音（2026-12-07 空听一轮才查到）。
+     *   官方 06_i2s_codec 示例和出厂固件都是"new → open → unmute → set_vol → write"这个顺序，
+     *   我最初漏了 open/unmute ⇒ 日志全对、I2S 也在写，但喇叭没声。 */
+    esp_codec_dev_sample_info_t fs = {
+        .sample_rate     = BOARD_AUDIO_SAMPLE_RATE,
+        .channel         = 1,               /* 单声道 */
+        .bits_per_sample = 16,
+    };
+    ESP_RETURN_ON_ERROR(esp_codec_dev_open(s_spk, &fs), TAG, "codec open");
+    esp_codec_dev_set_out_mute(s_spk, false);
     esp_codec_dev_set_out_vol(s_spk, 60);
-    ESP_LOGI(TAG, "ES8311 ready (%dHz/16bit/mono, PA=GPIO%d, pa_voltage=3.3V, no_mclk=1)",
+
+    ESP_LOGI(TAG, "ES8311 ready (%dHz/16bit/mono, PA=GPIO%d, pa_voltage=3.3V, clk=MCLK)",
              BOARD_AUDIO_SAMPLE_RATE, BOARD_PA_CTRL_GPIO);
     return ESP_OK;
 }

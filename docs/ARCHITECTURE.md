@@ -415,37 +415,67 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
   更稳的做法：把 board.h 的两个宏改名成 `BOARD_I2S_P4_TX_GPIO`(9) / `BOARD_I2S_P4_RX_GPIO`(11)，
   彻底消除"器件视角 vs SoC 视角"的歧义。
 
-### 9.5 音频接入现状：**依赖已装、代码未写、卡在 API 版本**（2026-12-07 04:50）
+### 9.5 音频硬件层：**已落地并出声**（2026-12-07 05:05）
 
-**试过了，编不过，已回滚**（工作树干净）。原因不是我们写错，而是**组件版本比 BSP 新一代**：
+`components/board/board_audio.c` 已实现并通过硬件验证（1kHz 测试音，用户确认可闻）。
+固件 1,143,760 → **1,263,264 B（+约 120 KB）**，远小于担心的"几 MB"
+（GMF 解码器尚未被引用，`--gc-sections` 不会拉进来）。
 
-我们拉到的是 `esp_codec_dev` **2.0.0-beta5**（编译宏实测 `-DESP_CODEC_DEV_VERSION="2.0.0-beta5"`，
-manifest 写 `^1.5.0`）——**是个 beta**。微雪 BSP 3.0.1 那套代码按旧 API 写，照抄必失败。
+#### ★★★ 第一个坑：`open` + `unmute` 不能漏（这是"日志全对却没声"的唯一原因）
 
-已从头文件确认的三处破坏性变更：
+```c
+s_spk = esp_codec_dev_new(&dev_cfg);          /* 建句柄：只做了 I2C 配置 */
+esp_codec_dev_sample_info_t fs = { .sample_rate = 48000, .channel = 1, .bits_per_sample = 16 };
+esp_codec_dev_open(s_spk, &fs);               /* ★ 打开 DAC，不调这个等于没开 */
+esp_codec_dev_set_out_mute(s_spk, false);     /* ★ 显式解除静音 */
+esp_codec_dev_set_out_vol(s_spk, 60);
+esp_codec_dev_write(s_spk, pcm, len);
+```
 
-| # | 旧 | 新（v2.0） |
+漏掉 `open`/`unmute` 的表现极其误导人：ES8311 的 I2C 配置成功、I2S 通道 enabled、
+`board.init` 报 `5 ok, 0 failed`、`esp_codec_dev_write` 也返回成功——**但喇叭全静音，日志一条异常都没有**。
+（官方 `06_i2s_codec` 示例与出厂固件都是 new → open → unmute → set_vol → write 这个顺序。）
+
+#### 时钟选择：**用 MCLK**（`sys_cfg.no_mclk = false`）
+
+两种都实测有声音（`no_mclk = true` 走 BCLK、`false` 走 MCLK）。**选 MCLK**，理由是抗变化：
+
+| | MCLK（选它） | BCLK（不选） |
 |---|---|---|
-| 1 | `es8311_codec_cfg_t{codec_mode, pa_pin, pa_reverted, master_mode, use_mclk, digital_mic, invert_mclk, invert_sclk, hw_gain}` | `{ctrl_if, gpio_if, **sys_cfg**, **adc_cfg**, **dac_cfg**, **pa_cfg**}`；`codec_mode` / `invert_*` **无等价字段** |
-| 2 | `audio_codec_i2c_cfg_t{port, addr, bus_handle}` | `audio_codec_ctrl_if_cfg_t{type, union{ i2c{addr, bus_handle}, spi{...} }}` —— **没有 `.port`** |
-| 3 | `i2s_port_t` 可直接用 | IDF 6.1 下报 `'i2s_port_t' undeclared` ⇒ 类型名/头文件要重新确认 |
+| 参考频率 | 固定 **12.288 MHz**（256×48k，日志确认） | 随格式变：mono16 = 768 kHz / stereo = 1.536 MHz / 4ch TDM = 3.072 MHz |
+| 换采样率 / 声道数 | 只改内部分频，PLL 参考不变 | 每次都要重新适应新的 BCLK，切换瞬间可能咔哒/短暂失真 |
+| 引脚 | GPIO13 已接，本来空着 | — |
+| 代价 | 占一个引脚 + 极小功耗 | — |
 
-官方给了逐字段映射表：组件目录内 `docs/api_migration_guide.md` §3.2
-（`master_mode→sys_cfg.is_master`、`use_mclk→no_mclk`（**取反**）、
-`pa_pin/pa_reverted/hw_gain→pa_cfg.*`、`no_dac_ref→dac_cfg.ref_enable`（**取反**））。
+成本几乎为零、收益是"以后改格式不用重新赌时钟"，所以选 MCLK。
+（"切流瞬间咔哒"是数据手册层面的推断，未实测；但既然两种都能响，选稳的那个不需要等实测。）
 
-**另一个要当心的数值**：这版头文件里 `ES8311_CODEC_DEFAULT_ADDR` = **0x30**（不是常见的 0x18）。
-BSP 也用这个宏，大概率可用；但**第一次跑必须打印实际探测结果**，别默认 0x18 对。
+#### 其余踩到并已确认的点
 
-#### 下一步（按这个顺序，约 1 小时）
+| 项 | 结论 |
+|---|---|
+| `ES8311_CODEC_DEFAULT_ADDR` | 本版头文件里是 **0x30**（不是 0x18），实测 I2C 可通 |
+| `audio_codec_i2c_cfg_t` | v2.0 只有 `addr / bus_handle / clock_speed_hz`，**没有 `.port`** |
+| `audio_codec_i2s_cfg_t.port` | 类型是 **`uint8_t`**，别强转 `i2s_port_t`（IDF 6.1 无此类型） |
+| `es8311_codec_cfg_t` | v2.0 分组：`sys_cfg / adc_cfg / dac_cfg / pa_cfg`；`codec_mode`、`invert_*` 已移除 |
+| PA | `pa_cfg.pa_pin = GPIO53`、`pa_active_low = false`，由 codec 驱动管理 |
+| `hw_gain` | `pa_voltage = 3.3`（用户确认；BSP 的 5.0 不适用于本板） |
+| 引脚方向 | `.dout = GPIO9`（P4 输出）、`.din = GPIO11`（P4 输入）——**按 P4 视角填** |
+| MCLK 引脚 | 即使 `no_mclk = true` 也照样赋值（出厂固件同样如此） |
 
-1. 确认 IDF 6.1 里 I2S 端口类型（`i2s_chan_config_t.id` 的真实类型名）。
-2. 按 v2.0 结构重写 `board_audio.c` 的 codec 段（照上面映射表）。
-3. 用 `BOARD_DIAG_AUDIO_TONE` 播 1kHz 试音（Kconfig 开关已留好，`board_diag.c` 补 ~30 行）。
-4. 出声之后再谈 `esp_audio_render` 的 `out_writer` 接到 `esp_codec_dev_write`。
+#### 复现测音（任何改动后想再听一遍）
 
-**要不要把 `esp_codec_dev` 降级到 1.x 躲开 beta？** 不建议：GMF 的 `gmf_io` 依赖它，
-降级会和 GMF 的版本约束打架；而 v2.0 的分组模型（sys/adc/dac/pa）本身更清晰，值得适应一次。
+```
+idf.py menuconfig → Component config → p4_desktop board → 开发期诊断 → 开机播放 1kHz 测试音
+```
+或在 `board_diag.c` 里调 `board_diag_audio_tone()` 的参数（频率/时长/音量）。
+**默认关闭**，否则每次开机都会响一声。
+
+#### 下一步（音频继续往上走）
+
+1. `svc_audio_out`：把 `board_audio_write` 包装成"多路流 + 混音"（§6.1 的接口）。
+2. 用 `esp_audio_simple_player` 放 SD 卡 mp3（先挂 SD，见 §9.3 的 `04_sdmmc`）。
+3. `esp_audio_render` 的 `out_writer` 直接指向 `board_audio_speaker()` 的 codec 句柄。
 
 ---
 
