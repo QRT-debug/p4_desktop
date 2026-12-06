@@ -9,5 +9,5 @@ dependencies:
   espressif/esp_lvgl_adapter:
     version: "~0.6"
   lvgl/lvgl:
-    version: "9.5.0"     # 阶段1保持 9.5 验证接线；跑通后再单独试 9.6
+    version: "9.6.0"     # 9.6 是 v9 收官稳定性版本；官方称 P4 旋转渲染 27→60fps
     public: true

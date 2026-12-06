@@ -116,10 +116,32 @@ components/board/
 
 固件 742KB（比用 BSP 时小 3KB），app 分区占 18%。
 
+### LVGL 已升到 9.6.0（2026-12-06，编译+运行均通过）
+
+- `main/idf_component.yml`: `lvgl/lvgl: 9.6.0`（v9 收官稳定性版本）
+- **唯一需要改的代码**：`main/CMakeLists.txt` 里**只对 `esp_lvgl_adapter`** 加 `-Wno-error=cpp`
+  - 原因：9.6 把公共头从 `src/` 迁到 `include/lvgl/`，adapter 0.6 仍 include 旧路径 → `#warning`
+  - IDF 默认 `-Werror` 把它当错误；只放行该组件，不关全局
+- 固件 1.32MB（比 9.5 大 20KB），app 分区占 33%
+- 已验证：中文、触摸、显示、`TRIPLE_PARTIAL` tearing 控制全部正常
+
+### ★★ perf monitor 的 CPU% 不可信（2026-12-06 自相矛盾被用户抓住）
+
+`LV_USE_PERF_MONITOR` 显示的是"**LVGL 渲染时间占帧周期比例**"，而且它每帧改自己的数字文本
+→ 产生脏区 → 持续重绘 → **静态界面也会显示 100% CPU**，是自举假象。
+**不能拿它判断性能好坏，也不能用它对比两个版本。**（我曾说它是假象，下一轮又拿它当判据，矛盾）
+
+**正确测法**：
+- 关掉 `CONFIG_LV_USE_PERF_MONITOR`，用 `vTaskGetRunTimeStats()` 看 idle 占比
+- 或在**真实动画场景**（频谱/粒子）测每帧间隔
+- 或跑 `lv_demo_benchmark` 官方标准场景
+
+**9.6 的 66% 提升只在"旋转 + ARGB 混合"场景体现**（官方原文），静态标签页看不出来，属正常。
+
 ### 待做
 
-- **升 LVGL 9.6 验证**（官方称 P4 旋转 ARGB 27→60fps）——先用副本工程试，别动主工程
 - 触摸日志会重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），不影响功能，可优化
+- 做频谱/动画时再测真实性能（见上"perf monitor 不可信"）
 
 ## sdkconfig 的正确改法（重要）
 
