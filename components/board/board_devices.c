@@ -43,6 +43,7 @@ static board_dev_t s_devs[] = {
     { "ek79007",   board_display_init, DEV_CRITICAL, false },
     { "gt911",     board_touch_init,   DEV_OPTIONAL, false },
     { "es8311",    board_audio_init,   DEV_OPTIONAL, false },   /* 放音 codec */
+    { "sdcard",    board_sd_mount,     DEV_OPTIONAL, false },   /* 没插卡不该阻塞启动 */
     { "lvgl",      board_lvgl_start,   DEV_CRITICAL, false },
     { "backlight", board_backlight_on, DEV_OPTIONAL, false },
 };

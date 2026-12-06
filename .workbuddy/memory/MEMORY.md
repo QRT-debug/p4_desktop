@@ -13,7 +13,9 @@
   3. **首页是拼盘**：`tblParam` 是开发调试数据、`arcTemp` 的 26℃ 是假数据（板子没有温度传感器）。
 - **界面内容未定稿**（A 桌面时钟屏 / B 设备监控面板）。**不定就动代码 = 返工。**
 - **架构**（`docs/ARCHITECTURE.md`）：核心判断 = **不是"多 app 抢硬件"，而是"多路流汇入单 I2S 单通道"** ⇒ 服务层做硬件唯一所有者 + 混音/仲裁。
-  原理图已核对：音频 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53；TF 卡 43/44/39–42 与 C6 SDIO 14–19/54 **两套独立**；
+  原理图已核对：音频 MCLK13/SCLK12/LRCK10/DIN9/DOUT11/PA53；TF 卡 43/44/39–42；
+  ★ **TF 与 C6 引脚独立但 slot 撞**：`SDMMC_HOST_DEFAULT()` 默认 `slot=SLOT_1`，esp_hosted 也用 SLOT_1
+  ⇒ TF 必须显式 `host.slot = SDMMC_HOST_SLOT_0`，否则 `add_slot(): slot is not available`；
   **麦克风：ES7210 是 4 路 ADC 且支持 TDM，但微雪 BSP 默认只跑 MONO 单麦**（要 4 路得自己配 TDM slot）；I2C 单总线 8/7 挂 5 类设备。
   ★ 微雪 BSP **装不进来**（`~lvgl 9.5.0`）；官方仓库已稀疏克隆在 **`ref/`**；
   引脚命名陷阱（GPIO9 是 P4 的 .dout 不是 .din）见 ARCHITECTURE §9.4。

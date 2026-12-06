@@ -184,6 +184,138 @@ static void audio_tone_task(void *arg)
 }
 #endif /* CONFIG_BOARD_DIAG_AUDIO_TONE */
 
+/* ---------------- WAV 试播（验证 SD + 文件 IO + 音频 全链路） ----------------
+ * 卡上的 WAV 是 PCM / mono / 44100 / 16bit（2026-12-07 实读三首文件头）。
+ * 不做解码、不做重采样：按文件的采样率重开 codec（board_audio_set_fs）。 */
+#if CONFIG_BOARD_DIAG_WAV_TEST
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    uint32_t rate;
+    uint16_t ch;
+    uint16_t bits;
+    long     data_off;
+    uint32_t data_len;
+} wav_info_t;
+
+static bool wav_read_info(FILE *f, wav_info_t *w)
+{
+    uint8_t hdr[12];
+    if (fread(hdr, 1, sizeof(hdr), f) != sizeof(hdr) ||
+        memcmp(hdr, "RIFF", 4) != 0 || memcmp(hdr + 8, "WAVE", 4) != 0) {
+        return false;
+    }
+    bool have_fmt = false;
+    for (;;) {
+        uint8_t ck[8];
+        if (fread(ck, 1, sizeof(ck), f) != sizeof(ck)) {
+            return false;
+        }
+        const uint32_t sz = (uint32_t)ck[4] | ((uint32_t)ck[5] << 8) |
+                            ((uint32_t)ck[6] << 16) | ((uint32_t)ck[7] << 24);
+        if (memcmp(ck, "fmt ", 4) == 0) {
+            uint8_t b[16];
+            if (sz < 16 || fread(b, 1, sizeof(b), f) != sizeof(b)) {
+                return false;
+            }
+            w->ch   = (uint16_t)(b[2] | (b[3] << 8));
+            w->rate = (uint32_t)b[4] | ((uint32_t)b[5] << 8) |
+                      ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
+            w->bits = (uint16_t)(b[14] | (b[15] << 8));
+            have_fmt = true;
+            if (sz > 16) {
+                fseek(f, (long)(sz - 16), SEEK_CUR);
+            }
+        } else if (memcmp(ck, "data", 4) == 0) {
+            w->data_off = ftell(f);
+            w->data_len = sz;
+            return have_fmt;
+        } else {
+            fseek(f, (long)(sz + (sz & 1)), SEEK_CUR);   /* chunk 2 字节对齐 */
+        }
+    }
+}
+
+static void wav_test_task(void *arg)
+{
+    (void)arg;
+
+    if (board_sd_mount() != ESP_OK) {
+        ESP_LOGE(TAG, "SD 未挂载，跳过 WAV 试播");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    const char *path = CONFIG_BOARD_DIAG_WAV_PATH;
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        ESP_LOGE(TAG, "打不开 %s", path);
+        vTaskDelete(NULL);
+        return;
+    }
+
+    wav_info_t w = {0};
+    if (!wav_read_info(f, &w)) {
+        ESP_LOGE(TAG, "%s 不是可识别的 WAV", path);
+        fclose(f);
+        vTaskDelete(NULL);
+        return;
+    }
+    ESP_LOGI(TAG, "wav: %u Hz / %u ch / %u bit / %u bytes (~%.1f s)",
+             (unsigned)w.rate, w.ch, w.bits, (unsigned)w.data_len,
+             (double)w.data_len / (double)(w.rate * 2u * (w.ch ? w.ch : 1)));
+
+    if (w.ch != 1 || w.bits != 16) {
+        ESP_LOGE(TAG, "只支持 mono/16bit（现在是 %u ch / %u bit）—— 不做静默降级",
+                 w.ch, w.bits);
+        fclose(f);
+        vTaskDelete(NULL);
+        return;
+    }
+
+    if (board_audio_set_fs(w.rate) != ESP_OK) {
+        ESP_LOGE(TAG, "按源采样率重开 codec 失败");
+        fclose(f);
+        vTaskDelete(NULL);
+        return;
+    }
+
+    fseek(f, w.data_off, SEEK_SET);
+    const uint32_t bytes_per_sec = w.rate * 2u;
+    const uint32_t limit = bytes_per_sec * (uint32_t)CONFIG_BOARD_DIAG_WAV_SECONDS;
+    const uint32_t total = (w.data_len < limit) ? w.data_len : limit;
+
+    const size_t chunk = bytes_per_sec / 50u;            /* 20 ms */
+    int16_t *buf = malloc(chunk);
+    if (buf == NULL) {
+        ESP_LOGE(TAG, "内存不够");
+        fclose(f);
+        vTaskDelete(NULL);
+        return;
+    }
+
+    uint32_t done = 0;
+    while (done < total) {
+        const size_t n = fread(buf, 1, chunk, f);
+        if (n == 0) {
+            break;
+        }
+        if (board_audio_write(buf, n) != n) {
+            ESP_LOGE(TAG, "write 失败 @ %u ms", (unsigned)(done * 1000u / bytes_per_sec));
+            break;
+        }
+        done += n;
+    }
+
+    free(buf);
+    fclose(f);
+    ESP_LOGI(TAG, "wav test done: 播了 %.1f s", (double)done / bytes_per_sec);
+    vTaskDelete(NULL);
+}
+#endif /* CONFIG_BOARD_DIAG_WAV_TEST */
+
 void board_diag_start(void)
 {
     xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
@@ -198,6 +330,11 @@ void board_diag_start(void)
 #if CONFIG_BOARD_DIAG_AUDIO_TONE
     /* 放独立任务：写 I2S 会阻塞，不能挡住启动 */
     xTaskCreate(audio_tone_task, "tone", 4096, NULL, 2, NULL);
+#endif
+
+#if CONFIG_BOARD_DIAG_WAV_TEST
+    /* 同样独立任务：挂载 SD + 读文件都会阻塞 */
+    xTaskCreate(wav_test_task, "wavtest", 6144, NULL, 2, NULL);
 #endif
 }
 

@@ -30,4 +30,25 @@ menu "p4_desktop board"
 
             听完就关掉，否则每次开机都会响一声。
 
+    config BOARD_DIAG_WAV_TEST
+        bool "开机播放 SD 卡里的 WAV（验证 SD 挂载 + 文件 IO + 音频全链路）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            挂载 /sdcard，按文件头里的采样率重开 codec，然后直通播放一段 WAV。
+            不做解码、不做重采样，只认 mono / 16bit / 任意采样率的 PCM WAV。
+
+            这是"能出声"之后的下一级验证：卡能不能挂、文件能不能读、格式对不对。
+
+    config BOARD_DIAG_WAV_PATH
+        string "WAV 文件路径"
+        depends on BOARD_DIAG_WAV_TEST
+        default "/sdcard/music/Inferno.wav"
+
+    config BOARD_DIAG_WAV_SECONDS
+        int "最多播放秒数"
+        depends on BOARD_DIAG_WAV_TEST
+        default 10
+        range 1 600
+
 endmenu

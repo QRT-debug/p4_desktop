@@ -163,3 +163,31 @@ void board_audio_set_volume(uint8_t vol_0_100)
         esp_codec_dev_set_out_vol(s_spk, vol_0_100);
     }
 }
+
+esp_err_t board_audio_set_fs(uint32_t rate)
+{
+    if (s_spk == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (rate == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    /* 顺序：先关 codec → 改 I2S 时钟 → 按新 fs 重开 codec（出厂固件也是这个顺序）。 */
+    esp_codec_dev_close(s_spk);
+
+    const i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+    ESP_RETURN_ON_ERROR(i2s_channel_reconfig_std_clock(s_tx, &clk), TAG, "reclock tx");
+    ESP_RETURN_ON_ERROR(i2s_channel_reconfig_std_clock(s_rx, &clk), TAG, "reclock rx");
+
+    esp_codec_dev_sample_info_t fs = {
+        .sample_rate     = rate,
+        .channel         = 1,
+        .bits_per_sample = 16,
+    };
+    ESP_RETURN_ON_ERROR(esp_codec_dev_open(s_spk, &fs), TAG, "codec reopen");
+    esp_codec_dev_set_out_mute(s_spk, false);
+
+    ESP_LOGI(TAG, "fs -> %u Hz / 16bit / mono", (unsigned)rate);
+    return ESP_OK;
+}

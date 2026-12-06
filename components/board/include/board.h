@@ -75,6 +75,7 @@ extern "C" {
 #define BOARD_SD_D1_GPIO        40
 #define BOARD_SD_D2_GPIO        41
 #define BOARD_SD_D3_GPIO        42
+#define BOARD_SD_MOUNT_POINT    "/sdcard"
 
 /**
  * @brief 屏幕旋转 + 触摸镜像（本板实测值，别照抄例程）
@@ -105,6 +106,21 @@ size_t board_audio_write(const void *pcm, size_t bytes);
 
 /** @brief 音量 0–100 */
 void board_audio_set_volume(uint8_t vol_0_100);
+
+/**
+ * @brief 按新的采样率重开 codec 与 I2S 时钟
+ * @note  WAV 内容是 44.1kHz，而系统默认 48kHz。**不自己写重采样**，
+ *        改用"切流时按源采样率重开"（出厂固件同样做法）。声道固定 mono / 16bit。
+ */
+esp_err_t board_audio_set_fs(uint32_t rate);
+
+/* ---------------- TF 卡 ---------------- */
+
+/** @brief 挂载 TF 卡到 /sdcard（幂等；不支持热插拔） */
+esp_err_t board_sd_mount(void);
+
+/** @brief 卡是否已挂载 */
+bool board_sd_mounted(void);
 
 /* ---------------- 初始化（设备注册表） ---------------- */
 

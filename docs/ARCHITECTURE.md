@@ -320,9 +320,17 @@ esp_err_t fw_event_publish(const char *topic, const void *data, size_t len);
 ### 9.1 五条核对结论（其中两条修正了我之前的说法）
 
 1. **音频引脚与 wiki 完全一致** —— 我上一轮标"待复核"的 6 根线（13/12/10/9/11/53）在原理图上逐一验证通过。
-2. **TF 卡与 C6 的 SDIO 完全独立**（39–44 对 14–19/54，两组无交集）
-   ⇒ 上一轮担心的"存储与网络初始化顺序耦合"**不存在**。
-   我原先写成"推断：P4 有两个 SDMMC 控制器"，现在可以确认**板上就是两套独立引脚**。
+2. **TF 卡与 C6 的 SDIO 引脚完全独立**（39–44 对 14–19/54，两组无交集）。
+   ⚠️ **但"引脚独立"不等于"外设实例独立"**（2026-12-07 踩到，实测报错）：
+   `SDMMC_HOST_DEFAULT()` 宏里写死 `.slot = SDMMC_HOST_SLOT_1`，
+   而 esp_hosted 接 C6 用的正是 `H_SDMMC_HOST_SLOT = SDMMC_HOST_SLOT_1` ⇒ **撞在同一个 slot**：
+   ```
+   sdmmc_periph: SDMMC host controller already created, returning existing handle
+   sd_host_sdmmc_controller_add_slot(): slot is not available
+   vfs_fat_sdmmc: slot init failed (0x103)
+   ```
+   ⇒ TF 卡必须**显式 `host.slot = SDMMC_HOST_SLOT_0`**（P4 的 slot 0 引脚恰好就是 43/44/39–42）。
+   这一条以后每加一个 SDMMC 设备都要检查：**不是引脚冲突，是 slot 号冲突**。
 3. ★ **麦克风的"4 声道"是硬件能力，不是默认配置**（2026-12-07 读 BSP 源码后修正）。
    ES7210 是 4 路 ADC、`SDOUT1/TDMOUT` 支持 TDM，但**微雪 BSP 默认只跑 MONO 单麦**
    （`BSP_I2S_DUPLEX_MONO_CFG` = `I2S_SLOT_MODE_MONO`）。
@@ -473,9 +481,12 @@ idf.py menuconfig → Component config → p4_desktop board → 开发期诊断 
 
 #### 下一步（音频继续往上走）
 
-1. `svc_audio_out`：把 `board_audio_write` 包装成"多路流 + 混音"（§6.1 的接口）。
-2. 用 `esp_audio_simple_player` 放 SD 卡 mp3（先挂 SD，见 §9.3 的 `04_sdmmc`）。
-3. `esp_audio_render` 的 `out_writer` 直接指向 `board_audio_speaker()` 的 codec 句柄。
+1. **SD 挂载已实现**（`board_sd.c`，slot 0 + 4-bit + `/sdcard`），WAV 直通试播已接好：
+   `board_audio_set_fs(rate)` 按源采样率重开 codec（**不自己写重采样**，与出厂固件同思路）。
+   卡上那三首是 **PCM / mono / 44100 / 16bit / data 从第 44 字节起**（实读文件头确认）。
+2. `svc_audio_out`：把 `board_audio_write` 包装成"多路流 + 混音"（§6.1 的接口）。
+3. 需要 mp3 / 非 44.1k 源时再引 `esp_audio_simple_player`（它的 transformer 负责转格式）。
+4. `esp_audio_render` 的 `out_writer` 直接指向 `board_audio_speaker()` 的 codec 句柄。
 
 ---
 
