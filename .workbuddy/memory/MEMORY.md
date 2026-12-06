@@ -65,6 +65,48 @@ bsp_display_backlight_on();
   `espressif__esp_lvgl_adapter`、`lvgl__lvgl` 9.5.0
 - `main/CMakeLists.txt` **不用改 REQUIRES**，组件管理器会自动挂依赖
 
+## ★ UI 层已共享（2026-12-06，`components/ui/`）
+
+```
+components/ui/
+├── include/ui.h     # void ui_start(void); void ui_set_status(const char*);
+└── ui_main.c        # 全部界面代码（顶栏 / 两栏卡片 / 底栏），自适应分辨率
+```
+
+- **板子**：`main/main.c` 里 `if (ui_lock()) { ui_start(); ui_unlock(); }`
+- **PC**：`sim/main.c` 里直接 `ui_start()`（无线程锁概念）
+- **组件只用 LVGL**，不 include board / ESP-IDF / SDL ⇒ 才能两边编译
+- **锁的约定：ui_* 内部不加锁，调用方负责**（板子必须包在 `esp_lv_adapter_lock()` 里）
+- 布局用 `lv_display_get_horizontal_resolution()` 动态算，不写死坐标（为将来更大屏留余地）
+- 依赖：`ui` 组件 `REQUIRES lvgl ui_fonts`；`main` 的 REQUIRES 要加 `ui`
+
+**工作流（这是引入模拟器的全部意义）**：
+```
+改 components/ui/ui_main.c
+  → sim\build.cmd + sim\run.cmd（看效果，秒级迭代）
+  → idf.py -p COM7 flash（确认硬件一致）
+```
+
+### ★ 字库里没有 `°`（U+00B0）——2026-12-06 截图发现
+字库 `--range` 只含：`0x20-0x7E`（ASCII）、GB2312 一级汉字、`0xB7`(·)、`0x300C/0x300D`(「」)、`0xFF5C`(｜)。
+所以 **`°` 渲染成方块**，用 `℃`（GB2312 内有）或写"26 度"。
+**以后加任何特殊符号（★ ± @ 等）都要先确认在字库里**，最好在模拟器里先看一眼。
+
+## ★ 截屏：`sim/shot.py`（2026-12-06 解决）
+
+本机 **PowerShell `Add-Type` 被安全策略拦截**、**python 没有 Pillow**，所以自己写：
+- Python 标准库 **ctypes 调 Win32 GDI**（BitBlt + GetDIBits）+ **自己编码 PNG**（zlib）
+- 用法：
+  ```
+  python sim/shot.py --list                       # 列可见窗口
+  python sim/shot.py --window p4_desktop -o sim/shot.png   # 截指定窗口
+  python sim/shot.py                              # 全屏
+  ```
+- **截窗口前会自动置顶 + 前台化**（否则 BitBlt 抓到的是遮挡它的窗口——我第一次就抓到 WorkBuddy 自己）
+- 必须设 `SetProcessDpiAwareness(2)`，否则 2560x1440（150% 缩放）下窗口矩形错位
+- 64 位下要给 `SetWindowPos` 等设 `argtypes`，否则 `HWND_TOPMOST = -1` 会被截断
+- 全屏 BMP 14.7MB 会超出 ViewImage 限制；**只截窗口 + PNG** 后约 40KB
+
 ## ★ PC 模拟器（2026-12-06 完成，`sim/`）
 
 **目的**：在电脑上调界面，再烧板子。**与板子共用同一份 LVGL 源码 + 同一份中文字库**，
@@ -120,8 +162,9 @@ sim\build\p4_sim.exe
 ⇒ **模拟器效果只能人工看窗口**，我不能自动截图验证。别反复试这两种截图方式。
 
 ### 待做
-- **把 UI 抽成 `components/ui/`**（`ui.h` + `ui_xxx.c`），让 `main/main.c`（板子）和
-  `sim/main.c`（PC）都调同一个 `ui_start()` —— 现在是两边各自画，还没真正共用代码
+- 板子屏上的实际观感待确认（与模拟器截图对照色差）
+- 触摸日志会重复 5–6 次同一坐标（PRESSED + PRESSING 都注册），不影响功能，可优化
+- 做频谱/动画时再测真实性能（见上"perf monitor 不可信"）
 
 ## ★ flash mode：header 写 DIO 是正常的，别去改（2026-12-06 误判过）
 
