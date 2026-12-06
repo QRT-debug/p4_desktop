@@ -71,11 +71,11 @@ python sim/shot.py --window "p4 generated ui" -o design/gen_running.png
 
 ## 6. 已确认的坑（速查，细节见 HANDOFF_2026-12-07.md）
 
-- **画布侧**：`lv_obj` 默认 `bgOpa=0` + `padAll=18`（容器须显式 4 边 pad=0，要底色必须 255）；`arc` 轨道色用 `arcColor`；`scrollDir` 走 `properties.scrolling.scroll_dir`；`lv_led` 高频重绘会"化"；**撤销会连字体资源一起回滚** ⇒ 重跑 `prepare_font_assets`。
-- **screen 默认可滚动** ⇒ 手指拖动整屏偏移；工具改不到 screen，在 `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`。
-- **PPA 开不了（三坑）**：`LV_DRAW_BUF_ALIGN` 必须 **128**；`FAST_MEM_USE_IRAM` 属性冲突；`esp_lv_decoder` 也要 `driver/ppa.h`。收益仅 20~30%，**不是功能**。
-- **频闪不是代码**：烧录后闪、几十分钟自愈 = 面板物理收敛；本板烧约 10 次一次没闪。
-- **perf monitor 的 CPU% 是自举假象**；`°` 在画布字库里有，`×` 没有（写 ASCII `x`）。
+- **画布**：`lv_obj` 默认 `bgOpa=0`/`padAll=18`（要底色必须 255）；`arc` 用 `arcColor`；`scrollDir` 走 `properties.scrolling`；**撤销会回滚字体资源** ⇒ 重跑 `prepare_font_assets`。
+- **screen 默认可滚动** ⇒ `main.c` 里 `lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE)`（工具改不到 screen）。
+- **PPA 开不了（三坑）**：`LV_DRAW_BUF_ALIGN`=**128** / `FAST_MEM_USE_IRAM` 冲突 / `esp_lv_decoder` 也要 `driver/ppa.h`；收益仅 20~30%。
+- **频闪 = 面板物理收敛**，不是代码（本板烧约 10 次一次没闪）。**perf monitor 的 CPU% 是自举假象**。
+- `°` 在画布字库里有，`×` 没有（写 ASCII `x`）。
 
 ## 7. UI 与组件现状（含 2026-12-07 已完成的重构）
 
