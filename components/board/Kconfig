@@ -70,6 +70,13 @@ menu "p4_desktop board"
         default 10
         range 1 600
 
+    config BOARD_DIAG_WAV_PLAYER_UI
+        bool "把 WAV 播放器面板画到屏幕上（3 首 + STOP）"
+        depends on BOARD_DIAG_WAV_PLAYER
+        default n
+        help
+            默认 **关**：我们自己有播放页；这套按钮会压在新页面之上（实测整屏叠两层）。
+
     config BOARD_DIAG_WAV_PLAYER
         bool "临时播放界面：3 首 + STOP（点选完整播放）"
         depends on BOARD_DIAG_ENABLE

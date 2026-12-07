@@ -472,8 +472,10 @@ void board_diag_start(void)
 #endif
 #endif
 
-#if CONFIG_BOARD_DIAG_WAV_PLAYER
-    /* 临时播放界面（3 首 + STOP）。必须在 aidogui_init() 之后，本函数正是那时被调用。 */
+#if CONFIG_BOARD_DIAG_WAV_PLAYER && CONFIG_BOARD_DIAG_WAV_PLAYER_UI
+    /* 临时播放界面（3 首 + STOP）。
+     * ★ 2026-12-07 起默认不建：我们自己有播放页，这套按钮会压在新页面之上（实测整屏叠两层）。
+     *   需要它时（没有自己的界面）打开 BOARD_DIAG_WAV_PLAYER_UI。 */
     board_diag_player_init();
 #endif
 

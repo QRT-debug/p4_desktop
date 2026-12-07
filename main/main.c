@@ -16,6 +16,9 @@
 #include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
 #include "spectrum_gen.h"     /* 真频谱：PCM → FFT → 4 频带 */
 #include "ui_theme.h"
+#include "esp_lcd_panel_vendor.h"
+#include "esp_lcd_ek79007.h"
+#include "driver/usb_serial_jtag.h"
 
 #include <string.h>
 
@@ -80,6 +83,71 @@ static void player_spec_tick(lv_timer_t *t)
     static int tick;
     if ((tick++ % 30) == 0) {
         ESP_LOGI(TAG, "bands: %u %u %u %u", bands[0], bands[1], bands[2], bands[3]);
+    }
+}
+
+/* ---------------- 帧缓冲转储（临时诊断：把面板上的真画面发到串口）----------------
+ * 为什么这么做：我一直在模拟器里改，看不到真机渲染结果 —— 必须让板子自己"截图"。
+ * 直接读 DSI 的 framebuffer，就是面板正在显示的内容（不需要开 LV_USE_SNAPSHOT）。
+ * 协议：FBBEGIN <w> <h> <idx>\n + 原始 RGB565(小端) + \nFBEND\n */
+static bool s_usbjtag_ready;
+
+static void fb_dump_once(int idx)
+{
+    esp_lcd_panel_handle_t panel = board_display_panel();
+    if (panel == NULL) {
+        return;
+    }
+    void *fb[3] = {0};
+    if (esp_lcd_dpi_panel_get_frame_buffer(panel, 3, &fb[0], &fb[1], &fb[2]) != ESP_OK || fb[0] == NULL) {
+        return;
+    }
+    const int w = 1024, h = 600;
+    /* 关键：先把日志全关，否则日志会插进二进制流里 */
+    esp_log_level_set("*", ESP_LOG_NONE);
+    if (!s_usbjtag_ready) {
+        usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+        usb_serial_jtag_driver_install(&cfg);
+        s_usbjtag_ready = true;
+    }
+    const int rx0 = 0, ry0 = 0, rw = 1024, rh = 600;
+    char hdr[48];
+    const int hlen = snprintf(hdr, sizeof(hdr), "FBBEGIN %d %d %d %d %d %d %d\n",
+                              1024, 600, idx, rx0, ry0, rw, rh);
+    usb_serial_jtag_write_bytes(hdr, (size_t)hlen, pdMS_TO_TICKS(1000));
+    /* ★ 不能一次 fwrite 1.2MB：VFS 单次写有上限，实测只吐了个头、数据全丢。
+     *   改 4KB 一块，边写边 flush。 */
+    {
+        /* ★ 只发环形区域（x 304..720 / y 96..512），1/4 的数据量；
+         *   小块 64B 写 —— 大块写会直接返回 0（实测只吐出表头）。 */
+        const uint8_t *base = (const uint8_t *)fb[0];
+        const size_t stride = (size_t)1024 * 2;
+        for (int yy = 0; yy < rh; yy++) {
+            const uint8_t *row = base + (size_t)(ry0 + yy) * stride + (size_t)rx0 * 2;
+            size_t left = (size_t)rw * 2;
+            while (left > 0) {
+                const size_t n = (left > 64) ? 64 : left;
+                const int wrote = usb_serial_jtag_write_bytes(row, n, pdMS_TO_TICKS(200));
+                if (wrote <= 0) {
+                    yy = rh;    /* 失败就退出 */
+                    break;
+                }
+                row += wrote;
+                left -= (size_t)wrote;
+            }
+        }
+    }
+    usb_serial_jtag_write_bytes("\nFBEND\n", 7, pdMS_TO_TICKS(1000));
+    esp_log_level_set("*", ESP_LOG_INFO);
+}
+
+static void fb_dump_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(6000));
+    for (;;) {
+        fb_dump_once(0);
+        vTaskDelay(pdMS_TO_TICKS(60000));   /* 60 秒一帧：够我抓，又不会淹掉串口日志 */
     }
 }
 
@@ -235,14 +303,14 @@ void app_main(void)
     /* ---------------- 播放页（照出厂 demo 移植）+ 真频谱 ---------------- */
     /* 顺序很重要：先在 aidogui 屏上把 WAV 播放器 UI 建好（它用 lv_screen_active()），
      * 再新建一屏放播放页并切过去，这样两者互不干扰。 */
-    board_diag_player_init();
+    board_diag_player_start_audio(0);   /* 只放音，不建它那套按钮 */
 
     if (ui_lock()) {
         ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 出厂是白卡片配色 */
-        lv_obj_t *pscr = lv_obj_create(NULL);
-        s_player = player_page_create(pscr);
+        /* ★ 不另建屏幕：直接画在当前屏的最上层。
+         *   实测另建屏幕 + lv_screen_load 之后，aidogui 那屏的内容仍然透出来（界面叠在一起）。 */
+        s_player = player_page_create(NULL);
         if (s_player != NULL) {
-            lv_screen_load(pscr);
             s_player_ready = true;
         }
         ui_unlock();
@@ -252,7 +320,7 @@ void app_main(void)
         spectrum_gen_init(BOARD_AUDIO_SAMPLE_RATE);
         board_audio_set_tap(on_pcm_tap);
         lv_timer_create(player_spec_tick, 33, NULL);   /* 30fps */
-        board_diag_player_play(0);                     /* 开机自动放第 1 首 */
+
         ESP_LOGI(TAG, "player page up, spectrum tap armed");
     } else {
         ESP_LOGE(TAG, "player page create failed");
@@ -266,6 +334,8 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
+
+    xTaskCreate(fb_dump_task, "fbdump", 8192, NULL, 1, NULL);
 
     /* 诊断任务（fps / 触摸探针）——默认关闭，Kconfig 打开后才会真的起任务 */
     board_diag_start();

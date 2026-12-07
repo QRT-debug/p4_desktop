@@ -226,7 +226,10 @@ lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
         /* ★ 出厂会按低音把封面放大：lv_image_set_scale(album, LV_SCALE_NONE + spectrum[i][0])
          *   ★ 实测：band0（低音）最大只有 17，不是 76 ⇒ 出厂封面实际只在 **1.00~1.07×** 之间。
          *   默认就用 256（1.00×，不重采样，边缘光滑）；接真数据后再由喂数据的一方驱动。 */
-        lv_image_set_scale(cover, 256);
+        /* ★ 封面 PNG 的可见照片只占画布约 85%（176 画布里照片约 150），
+         *   而柱脚从半径 88 开始 ⇒ 75..88 会露出一圈白缝（板上 dump 实测可见）。
+         *   放大到 300（≈1.17×）让照片圆周正好顶到柱脚。 */
+        lv_image_set_scale(cover, 300);
         lv_obj_center(cover);
         lv_obj_remove_flag(cover, LV_OBJ_FLAG_CLICKABLE);
     }

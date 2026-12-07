@@ -197,6 +197,9 @@ i2c_master_bus_handle_t board_i2c_bus(void);
 /** @brief 取 LVGL display 指针 */
 lv_display_t *board_display(void);
 
+/** DSI panel 句柄（诊断用：可直接读 3 个 framebuffer） */
+esp_lcd_panel_handle_t board_display_panel(void);
+
 /* ---------------- 开发期诊断（默认关闭，见 CONFIG_BOARD_DIAG_ENABLE） ----------------
  * 搬到 board_diag.c（原在 main.c 里约 103 行）。关闭时以下三个都是空函数，
  * 调用处不需要 #ifdef。打开方式：
@@ -216,6 +219,9 @@ esp_err_t board_diag_player_init(void);
 
 /** 点播第 idx 首（0 起）。用于开机自动播放，省去手点按钮。 */
 void board_diag_player_play(int idx);
+
+/** 只起音频任务、不建播放器按钮 UI（自绘界面时用） */
+esp_err_t board_diag_player_start_audio(int idx);
 
 #ifdef __cplusplus
 }

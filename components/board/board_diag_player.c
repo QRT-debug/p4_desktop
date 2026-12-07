@@ -216,6 +216,14 @@ void board_diag_player_play(int idx)
     s_req = idx;
 }
 
+/* 只起播放任务，**不建那套按钮 UI** —— 给"用自己界面"的场合 */
+esp_err_t board_diag_player_start_audio(int idx)
+{
+    xTaskCreate(player_task, "wavplay", 6144, NULL, 2, NULL);
+    s_req = idx;
+    return ESP_OK;
+}
+
 esp_err_t board_diag_player_init(void)
 {
     build_ui();
@@ -227,5 +235,6 @@ esp_err_t board_diag_player_init(void)
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
 void board_diag_player_play(int idx) { (void)idx; }
+esp_err_t board_diag_player_start_audio(int idx) { (void)idx; return ESP_OK; }
 
 #endif

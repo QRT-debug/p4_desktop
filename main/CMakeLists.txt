@@ -1,7 +1,7 @@
 idf_component_register(SRCS "main.c"
                     INCLUDE_DIRS "."
                     REQUIRES board ui_gen net player spectrum ui_theme
-                    PRIV_REQUIRES esp_wifi esp_driver_sdmmc nvs_flash espcoredump)
+                    PRIV_REQUIRES esp_wifi esp_driver_sdmmc nvs_flash espcoredump esp_driver_usb_serial_jtag)
 
 # ---- IDF 6 + esp_hosted 1.4 兼容补丁（照抄微雪 05_wifistation）----
 # esp_hosted 1.4.x 依赖 IDF 5 里 "driver" 伞形组件的传递 include（sdmmc_types.h 等）；

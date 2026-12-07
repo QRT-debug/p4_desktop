@@ -170,3 +170,6 @@ esp_err_t board_lvgl_start(void)
 }
 
 lv_display_t *board_display(void) { return s_disp; }
+
+/* 暴露 DSI panel 句柄：用于读取真实帧缓冲（诊断/截图用） */
+esp_lcd_panel_handle_t board_display_panel(void) { return s_panel; }
