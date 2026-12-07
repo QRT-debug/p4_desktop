@@ -183,8 +183,10 @@ static void ring_render(lv_event_t *e)
             }
 
             if (v > c2) {
+                /* ★ 分母必须是 (BAR_COLOR3_STOP - BAR_COLOR2_STOP) = 341-100 = 241。
+                 *   写成 120 会让高柱过快变白（实测比出厂"淡一档"）。 */
                 dsc.color = lv_color_mix(th->spec_peak, th->spec_mid,
-                                         (uint8_t)(((v - c2) * 255) / 120));
+                                         (uint8_t)(((v - c2) * 255) / 241));
             } else {
                 dsc.color = lv_color_mix(th->spec_mid, th->spec_base,
                                          (uint8_t)(((v - c1) * 255) / 20));
