@@ -19,7 +19,7 @@
 
 static const char *TAG = "spectrum_page";
 
-#define N_BARS   96
+#define N_BARS   128
 #define CHART_X  8
 #define CHART_Y  300
 #define CHART_W  1008
@@ -154,7 +154,7 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
     lv_obj_set_size(s_root, lv_pct(100), lv_pct(100));
     lv_obj_set_pos(s_root, 0, 0);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(s_root, lv_color_make(0x07, 0x14, 0x12), 0);
+    lv_obj_set_style_bg_color(s_root, lv_color_make(0x09, 0x0B, 0x12), 0);
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(s_root, 0, 0);
 
@@ -171,7 +171,18 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
     lv_obj_set_style_pad_all(s_chart, 0, 0);
     lv_obj_set_style_line_width(s_chart, 0, LV_PART_ITEMS);   /* 柱子不要描边 */
 
-    s_ser = lv_chart_add_series(s_chart, lv_color_make(0x30, 0xD0, 0xC8),
+    /* ★ 柱子的观感全靠 item 样式，**不增加绘制次数**（还是 1 个 draw task）：
+     *   每根柱自身纵向渐变：底青蓝 → 顶橙红，于是"越高越暖"，和参照图一致。
+     *   加 1px 圆角去掉生硬的直角。 */
+    lv_obj_set_style_bg_color(s_chart, lv_color_make(0x28, 0xC8, 0xE8), LV_PART_ITEMS);
+    lv_obj_set_style_bg_grad_color(s_chart, lv_color_make(0xF2, 0x6A, 0x30), LV_PART_ITEMS);
+    lv_obj_set_style_bg_grad_dir(s_chart, LV_GRAD_DIR_VER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(s_chart, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_radius(s_chart, 2, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(s_chart, 0, LV_PART_ITEMS);
+    lv_obj_set_style_pad_column(s_chart, 1, LV_PART_ITEMS);   /* 柱子间 1px：密但不糊 */
+
+    s_ser = lv_chart_add_series(s_chart, lv_color_make(0x35, 0xC8, 0xF0),
                                 LV_CHART_AXIS_PRIMARY_Y);
     lv_chart_set_all_value(s_chart, s_ser, 2);
 
@@ -192,7 +203,7 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
     lv_obj_set_size(back, 64, 64);
     lv_obj_set_pos(back, 16, 16);
     lv_obj_set_style_radius(back, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(back, lv_color_make(0x12, 0x2A, 0x24), 0);
+    lv_obj_set_style_bg_color(back, lv_color_make(0x1A, 0x1E, 0x2A), 0);
     lv_obj_set_style_bg_opa(back, LV_OPA_70, 0);
     lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(back, back_event_cb, LV_EVENT_CLICKED, NULL);
