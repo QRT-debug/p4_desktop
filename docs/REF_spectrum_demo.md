@@ -84,10 +84,29 @@ for(s=0..3) { band_w = 20/8/4/2;
 
 - 帧推进：`lv_anim` 把 `spectrum_i` 从当前推到 `spectrum_len-1`，时长 `len*1000/30` ⇒ **30 fps**
 - 帧间插值：`animv = spectrum_i - spectrum_lane_ofs_start`，上限 20 帧；用 `r[k]/r[j]` 线性混合（`rnd_array` 做随机错位）
-- `spectrum_lane_ofs_start` 在**检测到低声鼓点**时更新 ⇒ 插值窗口从鼓点起算
+- `spectrum_lane_ofs_start` 在**连续命中两次低音**（`spectrum[i][0] > 12` 且间隔 > 5 帧）时更新 ⇒ 插值窗口从鼓点起算
 - **旋转**：`if (spectrum[spectrum_i][0] < 4) bar_rot += dir;`
   ⇒ **只有低音很静时才缓慢旋转**，有鼓点时环是"钉住"的
-- `dir` 会翻转（低音计数达阈值时），所以转一会儿会反向
+- `dir` 是 `static int32_t dir = 1;`，全文**没有任何地方翻转它** ⇒ **永远朝一个方向转**（第 1025、1037 行）
+
+### 6.1 ★ 封面随低音缩放（第 1039 行，之前漏掉的关键一条）
+
+```c
+lv_image_set_scale(album_image_obj, LV_SCALE_NONE + spectrum[spectrum_i][0]);
+```
+
+- `LV_SCALE_NONE = 256`（1.00×），低音值 0..76 ⇒ **封面在 1.00×..1.30× 之间随低音鼓动**
+- 176px 封面最大涨到约 **228px（半径 114）**
+- 而环的基座半径只有 82 ⇒ **封面会"涨进"环里**，把花瓣内侧吃掉，只剩尖端露出
+- **这是这个频谱最有辨识度的动效：封面跟着低音"呼吸"，同时把环往外顶**
+
+### 6.2 开场动画（`start_anim`，第 264-280 行）
+
+- 每根柱子的 `start_anim_values[i]` 从 `max(HOR,VER)/2`（≈512）动画到 0，
+  `lv_anim_path_bounce` 曲线，时长 2500+rand(500) ms，延时 `INTRO_TIME-200+rand(200)`
+- 期间 `v = BAR_REST_RADIUS + start_anim_values[i]` ⇒ 半径从 **≈594 落下并回弹**到 82
+- ⇒ 观感是**放射状爆发后回弹定型**，不是淡入
+- `INTRO_TIME + 3000` 后由定时器清掉 `start_anim`
 
 ## 7. 对象与遮挡
 
@@ -106,3 +125,30 @@ for(s=0..3) { band_w = 20/8/4/2;
 | 无上限 | 加 `v_limit` 夹紧 | 防脏数据画出满屏 |
 
 **结论：算法就是 LVGL 官方 demo，没有私有改动。照上游实现即可。**
+
+## 9. 阅读范围与自我修正记录（诚实交代）
+
+**第一版本文档写完后漏了 3 条，现已补上：**
+
+| 漏掉的 | 影响 | 现在的位置 |
+|---|---|---|
+| **封面随低音缩放 `LV_SCALE_NONE + spectrum[i][0]`**（第 1039 行） | 观感差别极大：封面会"呼吸"并涨进环里；不写这条就做不出那个感觉 | §6.1 |
+| **开场 `start_anim` 的 bounce 弹入**（半径 594 → 82 回弹） | 第一次显示时的观感完全不同（不是淡入） | §6.2 |
+| `dir` **不翻转**（我先前说"转一会儿反向"，是错的） | 旋转方向恒定 | §6 |
+
+**已经完整读过的范围**（不是全文 1100 行，是下面这些关键路径 + 全量 diff）：
+- 第 20-45 行：颜色/半径/柱数/频带常量
+- 第 185-260 行：横屏/竖屏网格布局，频谱对象占哪一格
+- 第 264-280 行：开场动画初始化
+- 第 426-435 行：30fps 帧推进动画
+- 第 625-640 行：`create_spectrum_obj()`（高度 250、去掉全部样式、封面作子对象）
+- 第 845-880 行：`get_cos()/get_sin()`
+- 第 877-1008 行：**整个 `spectrum_draw_event_cb()`**（含镜像、颜色分档、`v_limit`）
+- 第 1010-1040 行：`spectrum_anim_cb()` 全文（鼓点计数、旋转、封面缩放）
+- 第 1049-1090 行：`album_image_create()` 与封面资源绑定
+- `assets/spectrum_1.h`：446 帧 × 4 值的统计（max 76 / mean 17.8）
+- `assets/img_lv_demo_music_cover_1.c`：176×175
+- 与上游 `managed_components/lvgl__lvgl/demos/music/` 的同函数 diff
+
+**没读、但确认与本样式无关的部分**：`timer_cb()`、`audio_state_timer_cb()`、`sec_counter`、
+列表页 `lv_demo_music_list.c`、`audio_player.c` 实现。
