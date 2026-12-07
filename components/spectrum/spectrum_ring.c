@@ -283,13 +283,19 @@ static void ring_render(lv_event_t *e)
                     /* 上升限速：不再"一帧到位"，避免逐帧抽搐 */
                     const int32_t step = v - (int32_t)(*pk);
                     *pk = (uint16_t)((int32_t)(*pk) + ((step > RING_PEAK_RISE) ? RING_PEAK_RISE : step));
-                } else if ((int32_t)(*pk) > RING_PEAK_FALL) {
-                    *pk = (uint16_t)((int32_t)(*pk) - RING_PEAK_FALL);
-                    if ((int32_t)(*pk) < v) {
-                        *pk = (uint16_t)v;      /* 不能低于实时值 */
-                    }
                 } else {
-                    *pk = (uint16_t)v;
+                    /* ★ 自适应下落：领先越多落越快。
+                     *   固定 4px/帧 时满幅要 0.6 秒才落完 ⇒ 长柱在高位"挂"着（用户：
+                     *   "长柱肉眼明显保持一小段时间"）。改成 4 + 领先量/5：
+                     *   领先 70px ⇒ 每帧落 18px（0.13s 就离开高位），
+                     *   领先 10px ⇒ 每帧落 6px（尾巴柔和，不会"啪"一下消失）。 */
+                    const int32_t lead = (int32_t)(*pk) - v;
+                    int32_t fall = RING_PEAK_FALL + lead / 5;
+                    int32_t np = (int32_t)(*pk) - fall;
+                    if (np < v) {
+                        np = v;                 /* 不能低于实时值 */
+                    }
+                    *pk = (uint16_t)np;
                 }
                 v = (int32_t)(*pk);
             }
