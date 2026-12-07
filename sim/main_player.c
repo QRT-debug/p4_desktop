@@ -201,6 +201,7 @@ static void demo_bands(uint8_t out[4], uint32_t frame)
 }
 
 static lv_obj_t *s_page;
+static int s_zero_bands;   /* argv[3]=zero ⇒ 喂全零频带（观察静音时是否旋转） */
 
 static void spectrum_tick_cb(lv_timer_t *t)
 {
@@ -211,7 +212,11 @@ static void spectrum_tick_cb(lv_timer_t *t)
         synth_push();
     }
     uint8_t bands4[4];
-    if (s_use_demo_data) {
+    if (s_zero_bands == 2) {          /* 低电平：柱子刚探出封面，用来观察慢转 */
+        bands4[0] = 86; bands4[1] = 70; bands4[2] = 52; bands4[3] = 38;  /* 矮柱刚露出封面 */
+    } else if (s_zero_bands) {
+        memset(bands4, 0, sizeof(bands4));
+    } else if (s_use_demo_data) {
         demo_bands(bands4, s_tick++);
     } else {
         spectrum_gen_step_bands4(bands4);
@@ -243,6 +248,9 @@ int main(int argc, char **argv)
 
     float scale = (argc > 1) ? (float)atof(argv[1]) : 1.0f;
     s_use_demo_data = (argc > 2) ? atoi(argv[2]) : 0;   /* 0=真FFT 1=例程数据 */
+    s_zero_bands = 0;
+    if (argc > 3 && strcmp(argv[3], "zero") == 0) s_zero_bands = 1;
+    if (argc > 3 && strcmp(argv[3], "low") == 0)  s_zero_bands = 2;
     if (s_use_demo_data) {
         load_demo_frames();
     }

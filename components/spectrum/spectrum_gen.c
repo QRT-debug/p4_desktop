@@ -388,7 +388,7 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         target = powf(target, 1.2f) * weight[b];
 
         /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
-        const float k = (target > s_env[b]) ? 0.92f : 0.41f;   /* 用户定稿：这一档的打出效果可以 */
+        const float k = (target > s_env[b]) ? 0.92f : 0.41f;   /* 快落：打点的对比靠它 */
         s_env[b] += (target - s_env[b]) * k;
         if (s_env[b] < 0.0f) {
             s_env[b] = 0.0f;
@@ -403,7 +403,9 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
                 v = 255;
             }
         }
-        if (v < 12) {
+        /* ★ "落低"用这个实现，不是放慢回落（回落放慢会让柱停在高位、打点对比变小）。
+         *   门槛 30 实测"空得太干净"（用户反馈）⇒ 收到 20：安静时留一点点微光。 */
+        if (v < 20) {
             v = 0;
         }
         bands[b] = (uint8_t)v;

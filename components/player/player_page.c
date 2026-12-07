@@ -68,7 +68,9 @@ LV_IMAGE_DECLARE(img_lv_demo_music_wave_bottom);
 #define D_HANDLE        20      /* APP_DEMO_MUSIC_HANDLE_SIZE */
 #define D_DISC          176     /* img_lv_demo_music_cover_1: 176×175 */
 #define D_BASE_RADIUS   82      /* BAR_REST_RADIUS */
-#define D_MAX_AMP       53      /* 数据 max 76 × 余弦窗上限 ⇒ 最大增量 */
+/* ★ 2026-12-08 调：53 是"手机离线数据"的等效上限，我们实时 FFT 到不了那么满 ⇒ 柱子显矮。
+ *   改 72（82+72=154，仍在 176 的盘内），让峰值能真正伸到接近外圈。 */
+#define D_MAX_AMP       72
 #define D_WEDGE_PM      778     /* deg_space=1 / DEG_STEP=9 ⇒ 7°/9° */
 #define D_SPECTRUM_H    250     /* 频谱那一行的高度 */
 #define D_SLIDER_H      3
