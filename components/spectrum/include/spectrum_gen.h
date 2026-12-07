@@ -41,6 +41,12 @@ void spectrum_gen_push(const int16_t *pcm, int n);
  */
 bool spectrum_gen_step(uint8_t *out);
 
+/**
+ * @brief 只算出厂 demo 用的 4 个频带（0..255），供"照 demo 排布"的环使用
+ *        分界：50-250Hz / 250-1000Hz / 1k-4kHz / 4k-16kHz
+ */
+bool spectrum_gen_step_bands4(uint8_t bands[4]);
+
 /** 当前缓冲里够不够算一帧（供调用方判断要不要 step） */
 bool spectrum_gen_ready(void);
 

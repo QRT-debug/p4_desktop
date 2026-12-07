@@ -50,6 +50,9 @@ void player_page_set_progress(lv_obj_t *page, uint32_t permille);
 /** 喂频谱数据（0..255 × n），转发给内部环 */
 void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n);
 
+/** 照出厂 demo 排布喂 4 个频带（20 根镜像 40 段） */
+void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4]);
+
 /** 拿内部的环对象（调试用，可 NULL） */
 lv_obj_t *player_page_get_ring(lv_obj_t *page);
 

@@ -44,6 +44,12 @@ lv_obj_t *spectrum_ring_create_default(lv_obj_t *parent);
  */
 void spectrum_ring_set_values(lv_obj_t *ring, const uint8_t *vals, int n);
 
+/**
+ * @brief 照出厂 demo 的排布喂数据：4 个频带 → 20 根 → 镜像成 40 段
+ * @note  与 set_values(48 段独立) 是两种排布，切换后立即生效
+ */
+void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4]);
+
 /** 全静止（暂停/停止时用） */
 void spectrum_ring_still(lv_obj_t *ring);
 

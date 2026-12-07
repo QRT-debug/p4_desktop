@@ -355,3 +355,11 @@ void player_page_set_cover_scale(lv_obj_t *page, uint16_t scale256)
     }
     lv_image_set_scale(s_refs.cover, (scale256 < 256U) ? 256U : scale256);
 }
+
+void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4])
+{
+    (void)page;
+    if (s_refs.ring != NULL) {
+        spectrum_ring_set_bands4(s_refs.ring, bands);
+    }
+}

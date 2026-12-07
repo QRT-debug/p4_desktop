@@ -23,6 +23,8 @@ typedef struct {
 
     uint8_t vals[SPECTRUM_RING_BINS];
     int     n;
+    uint8_t bands4[4];          /* 照 demo 排布模式时用 */
+    bool    demo_layout;        /* true: 完全照 demo（20 根镜像 40 段） */
 } ring_ctx_t;
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
@@ -45,6 +47,32 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
         return th->spec_mid;
     }
     return th->spec_base;
+}
+
+
+/* ------------------------------------------------------------------
+ * 照出厂 demo 的排布：4 个频带 → 20 根 → 镜像成 40 段
+ *   band_w = {20, 8, 4, 2}，中心在 bar 0/5/10/15，
+ *   每根再加余弦侧瓣（ampl_mod = cos(f*360/band_w + 180) + 180），>>9
+ *   ★ 这就是"均匀分布"的来源：4 组分别落在 0°/90°/180°/270°，再镜像一次。
+ *   我们之前把 48 个频带沿圆周顺序铺开 ⇒ 低频全挤在一侧，成了扇子。
+ * ------------------------------------------------------------------ */
+static void demo_build_radii(const uint8_t bands4[4], uint16_t r[20], int32_t base)
+{
+    for (int i = 0; i < 20; i++) {
+        r[i] = (uint16_t)base;
+    }
+    for (int s = 0; s < 4; s++) {
+        const int band_w = (s == 0) ? 20 : (s == 1) ? 8 : (s == 2) ? 4 : 2;
+        for (int f = 0; f < band_w; f++) {
+            const int32_t ampl_main = bands4[s];
+            const int32_t mod = trig_scale(lv_trigo_cos((int16_t)(f * 360 / band_w + 180)), 180) + 180;
+            int t = 5 * s - band_w / 2 + f;
+            if (t < 0) t += 20;
+            if (t >= 20) t -= 20;
+            r[t] += (uint16_t)((ampl_main * mod) >> 9);
+        }
+    }
 }
 
 static void ring_render(lv_event_t *e)
@@ -85,6 +113,50 @@ static void ring_render(lv_event_t *e)
     lv_draw_triangle_dsc_t dsc;
     lv_draw_triangle_dsc_init(&dsc);
     dsc.opa = LV_OPA_COVER;
+
+    if (ctx->demo_layout) {
+        /* 20 根 → 左右镜像成 40 段，每段 9°，楔形 7°（demo: deg_space=1） */
+        uint16_t rad[20];
+        demo_build_radii(ctx->bands4, rad, base);
+
+        /* 先算一遍半径，拿到本帧的 min/max —— 配色按**相对强度**分档。
+         * 为什么不能按绝对半径上色：AGC 保证本帧最强带恒为 255，
+         * 绝对阈值会让每一根都超过蓝色档 ⇒ 整圈全蓝（照抄不了出厂的"淡紫为主"）。 */
+        int32_t rmin = 0x7FFFFFFF, rmax = 0;
+        for (int i = 0; i < 40; i++) {
+            const int mirror = (i < 20) ? i : (39 - i);
+            int32_t rr = (int32_t)rad[mirror] * amp / 255 + base;
+            if (rr < rmin) rmin = rr;
+            if (rr > rmax) rmax = rr;
+        }
+        const int32_t span = (rmax > rmin) ? (rmax - rmin) : 1;
+
+        for (int i = 0; i < 40; i++) {
+            const int mirror = (i < 20) ? i : (39 - i);     /* 右半升序、左半降序 */
+            int32_t rr = (int32_t)rad[mirror] * amp / 255 + base;
+            if (rr < base) rr = base;
+
+            /* 相对强度 → 两档色：前 55% 从淡紫渐变到蓝，后 45% 从蓝渐变到白 */
+            int32_t q = ((rr - rmin) * 255) / span;
+            if (q > 255) q = 255;
+            if (q < 140) {
+                dsc.color = lv_color_mix(th->spec_mid, th->spec_base, (uint8_t)((q * 255) / 140));
+            } else {
+                dsc.color = lv_color_mix(th->spec_peak, th->spec_mid, (uint8_t)(((q - 140) * 255) / 115));
+            }
+
+            const int32_t deg0 = i * 9 - 90;                /* 从正上方顺时针 */
+            const int32_t deg1 = deg0 + 7;                  /* 7° 柱 + 2° 缝 */
+            dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), rr);
+            dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), rr);
+            dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), rr);
+            dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)deg1), rr);
+            dsc.p[2].x = cx;
+            dsc.p[2].y = cy;
+            lv_draw_triangle(layer, &dsc);
+        }
+        return;
+    }
 
     for (int i = 0; i < ctx->n; i++) {
         const int32_t r = base + (int32_t)ctx->vals[i] * amp / 255;
@@ -207,5 +279,20 @@ void spectrum_ring_apply_theme(lv_obj_t *ring)
         return;
     }
     lv_obj_set_style_bg_color(ring, ui_theme_get()->card, 0);
+    lv_obj_invalidate(ring);
+}
+
+void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
+{
+    if (ring == NULL || bands == NULL) {
+        return;
+    }
+    lv_event_dsc_t *dsc = lv_obj_get_event_dsc(ring, 0);
+    ring_ctx_t *ctx = (dsc != NULL) ? lv_event_dsc_get_user_data(dsc) : NULL;
+    if (ctx == NULL) {
+        return;
+    }
+    ctx->demo_layout = true;
+    memcpy(ctx->bands4, bands, 4);
     lv_obj_invalidate(ring);
 }

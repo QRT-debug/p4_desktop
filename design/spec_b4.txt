@@ -1,0 +1,37 @@
+I spectrum: ring created: 48 bins, diameter 176, base 82, max_len 53
+I player: player page (demo layout) scale=1.00
+[wav] loaded 193522 frames, ch=2 rate=48000 bits=16
+[player] page ready 1024x600
+[spec] bands=255,233,175,130
+[spec] bands=255,175,46,0
+[spec] bands=255,141,36,0
+[spec] bands=255,181,64,0
+[spec] bands=255,204,56,0
+[spec] bands=254,245,86,0
+[spec] bands=255,143,63,0
+[spec] bands=255,149,35,0
+[spec] bands=255,241,83,0
+[spec] bands=254,124,41,0
+[spec] bands=254,129,26,0
+[spec] bands=223,255,94,0
+[spec] bands=254,157,49,0
+[spec] bands=255,146,44,0
+[spec] bands=255,198,62,0
+[spec] bands=254,163,49,0
+[spec] bands=255,230,95,33
+[spec] bands=254,185,57,0
+[spec] bands=255,150,42,0
+[spec] bands=255,183,124,93
+[spec] bands=255,226,53,0
+[spec] bands=255,167,37,0
+[spec] bands=254,205,66,0
+[spec] bands=255,182,46,0
+[spec] bands=255,161,61,0
+[spec] bands=255,118,28,0
+[spec] bands=255,145,31,0
+[spec] bands=235,255,100,0
+[spec] bands=255,149,36,0
+[spec] bands=255,173,47,0
+[spec] bands=254,253,68,0
+[spec] bands=255,135,48,0
+[spec] bands=255,168,53,0

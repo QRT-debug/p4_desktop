@@ -138,23 +138,14 @@ static void spectrum_tick_cb(lv_timer_t *t)
     } else {
         synth_push();
     }
-    uint8_t bins[SPEC_BINS];
-    spectrum_gen_step(bins);
-    player_page_set_spectrum(s_page, bins, SPEC_BINS);
+    uint8_t bands4[4];
+    spectrum_gen_step_bands4(bands4);
+    player_page_set_bands4(s_page, bands4);
 
-    /* 临时诊断：看 bins 是否饱和（全部 255 会让形状永远是同一个） */
+        /* 临时诊断：4 个频带 */
     static int dbg;
     if ((dbg++ % 30) == 0) {
-        uint8_t mn = 255, mx = 0;
-        int sum = 0;
-        for (int i = 0; i < SPEC_BINS; i++) {
-            if (bins[i] < mn) mn = bins[i];
-            if (bins[i] > mx) mx = bins[i];
-            sum += bins[i];
-        }
-        printf("[spec] min=%u max=%u mean=%.1f |", mn, mx, sum / (double)SPEC_BINS);
-        for (int i = 0; i < SPEC_BINS; i++) printf(" %u", bins[i]);
-        printf("\n");
+        printf("[spec] bands=%u,%u,%u,%u\n", bands4[0], bands4[1], bands4[2], bands4[3]);
         fflush(stdout);
     }
 }

@@ -239,3 +239,69 @@ void spectrum_gen_reset(void)
     memset(s_out, 0, sizeof(s_out));
     s_rb_count = 0;
 }
+
+/* 4 个频带的分界（Hz） */
+static const double s_band4_edges[5] = {50.0, 250.0, 1000.0, 4000.0, 16000.0};
+
+bool spectrum_gen_step_bands4(uint8_t bands[4])
+{
+    if (bands == NULL || s_rb_count < SPEC_FFT_N) {
+        for (int i = 0; i < 4; i++) {
+            bands[i] = 0;
+        }
+        return false;
+    }
+
+    int start = s_rb_w - SPEC_FFT_N;
+    if (start < 0) {
+        start += RB_LEN;
+    }
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        const int idx = (start + i) % RB_LEN;
+        const float x = (float)s_rb[idx] / 32768.0f;
+        s_re[i] = x * s_hann[i];
+        s_im[i] = 0.0f;
+    }
+    s_rb_count = 0;
+    fft_radix2();
+
+    const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
+    float db[4];
+    float db_max = -140.0f;
+    for (int b = 0; b < 4; b++) {
+        int lo = (int)(s_band4_edges[b] / bin_hz);
+        int hi = (int)(s_band4_edges[b + 1] / bin_hz);
+        if (lo < 1) {
+            lo = 1;
+        }
+        if (hi <= lo) {
+            hi = lo + 1;
+        }
+        if (hi > SPEC_FFT_N / 2 - 1) {
+            hi = SPEC_FFT_N / 2 - 1;
+        }
+        float sum = 0.0f;
+        for (int k = lo; k < hi; k++) {
+            sum += sqrtf(s_re[k] * s_re[k] + s_im[k] * s_im[k]);
+        }
+        const float amp = (sum / (float)(hi - lo)) * 4.0f / (float)SPEC_FFT_N;
+        db[b] = 20.0f * log10f(amp + 1e-9f);
+        if (db[b] > db_max) {
+            db_max = db[b];
+        }
+    }
+
+    /* 与 48 段用同一套标定：AGC 50dB + gamma 2.0 + 低值门限 */
+    const float floor_db = db_max - 50.0f;
+    for (int b = 0; b < 4; b++) {
+        float t = (db[b] - floor_db) / 50.0f;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        int v = (int)(255.0f * powf(t, 2.0f));
+        if (v < 22) {
+            v = 0;
+        }
+        bands[b] = (uint8_t)v;
+    }
+    return true;
+}
