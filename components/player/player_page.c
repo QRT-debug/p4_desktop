@@ -70,7 +70,9 @@ LV_IMAGE_DECLARE(img_lv_demo_music_wave_bottom);
 #define D_BASE_RADIUS   82      /* BAR_REST_RADIUS */
 /* ★ 2026-12-08 调：53 是"手机离线数据"的等效上限，我们实时 FFT 到不了那么满 ⇒ 柱子显矮。
  *   改 72（82+72=154，仍在 176 的盘内），让峰值能真正伸到接近外圈。 */
-#define D_MAX_AMP       72
+/* ★ 2026-12-08：72 → 55（最长 82+55=137，比封面 103 只多 34px）。
+ *   72 时最长 153、伸出封面 50px，长柱过于抢眼（用户："矮点"）。 */
+#define D_MAX_AMP       55
 #define D_WEDGE_PM      778     /* deg_space=1 / DEG_STEP=9 ⇒ 7°/9° */
 #define D_SPECTRUM_H    250     /* 频谱那一行的高度 */
 #define D_SLIDER_H      3

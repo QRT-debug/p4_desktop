@@ -416,8 +416,11 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         const float ba = db[0];
         s_avg_db0 += (ba - s_avg_db0) * 0.15f;
         const float onset = ba - s_avg_db0;
-        if (onset > 4.0f) {
-            float p = (onset - 4.0f) / 12.0f;
+        /* ★ 2026-12-08：阈值 4dB 太高 ⇒ 弱鼓点（2~3dB 突起）完全不触发，
+         *   表现就是"弹跳感有时候有有时候没有"。2.5dB 触发、9dB 到满，
+         *   让中等强度的鼓点也能弹出可见的一下。 */
+        if (onset > 2.5f) {
+            float p = (onset - 2.5f) / 9.0f;
             if (p > 1.0f) {
                 p = 1.0f;
             }
