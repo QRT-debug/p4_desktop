@@ -1,8 +1,21 @@
 /**
  * @file player_page.c
- * @brief 播放页布局（代码绘制）
+ * @brief 播放页 —— **按出厂 demo 的源码一比一搬**（不是自己发明版面）
  *
- * 所有颜色都从 ui_theme_get() 取；字体只用板子上已启用的字号（14/16/20/24/48）。
+ * 来源：ref/waveshare-7b/firmware/brookesia/components/MusicPlayer/gui_music/lv_demo_music_main.c
+ * 该文件是 LVGL 官方 lv_demo_music 的移植，`APP_DEMO_MUSIC_LANDSCAPE` 未定义 ⇒
+ * 走**竖排单列**分支（第 201-235 行），所以这里也照竖排单列做：
+ *
+ *   屏底色 0x343247，上面盖一张白卡片 0xFFFFFF；
+ *   卡片内（竖排，FR 间隔按 1:3:3:3:3:1）：
+ *     标题 / 艺术家 / 流派（居中）
+ *     4 个图标（横向均分）
+ *     频谱区 250 高：圆盘 176 + 环绕环（基座 82、最大 +53）
+ *     控制行：rnd ◁ ▷(play) ▷ loop + 滑块（3px）+ 时间
+ *     "ALL TRACKS" + 20×2 拖拽条
+ *   上下各 20px 留白
+ *
+ * 2026-12-07 21:xx：本文件取代之前"左圆右字"的自创版式。
  */
 #include "player_page.h"
 #include "spectrum_ring.h"
@@ -10,230 +23,327 @@
 
 #include <stdio.h>
 #include <string.h>
-
 #include "esp_log.h"
 
 static const char *TAG = "player";
 
-/* 版面常量（单位 px，1024×600） */
-#define SCR_W           1024
-#define SCR_H           600
-#define TOPBAR_H        56
-#define NAV_H           100
-#define DISC_D          300       /* 圆盘直径 = 环的直径 */
-#define DISC_CX         300
-#define DISC_CY         320
-#define COL_X           520       /* 右侧文字列起点 */
-#define COL_W           470
+/* ---- demo 的图像资源（从 gui_music/assets 搬来，见 components/player/assets/）---- */
+LV_IMAGE_DECLARE(img_lv_demo_music_cover_1);
+LV_IMAGE_DECLARE(img_lv_demo_music_btn_play);
+LV_IMAGE_DECLARE(img_lv_demo_music_btn_prev);
+LV_IMAGE_DECLARE(img_lv_demo_music_btn_next);
+LV_IMAGE_DECLARE(img_lv_demo_music_btn_rnd);
+LV_IMAGE_DECLARE(img_lv_demo_music_btn_loop);
+LV_IMAGE_DECLARE(img_lv_demo_music_slider_knob);
+LV_IMAGE_DECLARE(img_lv_demo_music_icon_1);
+LV_IMAGE_DECLARE(img_lv_demo_music_icon_2);
+LV_IMAGE_DECLARE(img_lv_demo_music_icon_3);
+LV_IMAGE_DECLARE(img_lv_demo_music_icon_4);
+LV_IMAGE_DECLARE(img_lv_demo_music_wave_top);
+LV_IMAGE_DECLARE(img_lv_demo_music_wave_bottom);
+
+
+/* ---- demo 原始数字（LARGE=0 分支，照抄）---- */
+#define D_HANDLE        20      /* APP_DEMO_MUSIC_HANDLE_SIZE */
+#define D_DISC          176     /* img_lv_demo_music_cover_1: 176×175 */
+#define D_BASE_RADIUS   82      /* BAR_REST_RADIUS */
+#define D_MAX_AMP       53      /* 数据 max 76 × 余弦窗上限 ⇒ 最大增量 */
+#define D_WEDGE_PM      778     /* deg_space=1 / DEG_STEP=9 ⇒ 7°/9° */
+#define D_SPECTRUM_H    250     /* 频谱那一行的高度 */
+#define D_SLIDER_H      3
+#define D_KNOB_PAD      20
 
 typedef struct {
     lv_obj_t *root;
     lv_obj_t *ring;
-    lv_obj_t *lbl_title;
-    lv_obj_t *lbl_artist;
-    lv_obj_t *lbl_pos;
-    lv_obj_t *lbl_total;
+    lv_obj_t *title;
+    lv_obj_t *artist;
+    lv_obj_t *genre;
+    lv_obj_t *time;
     lv_obj_t *bar;
-    lv_obj_t *lbl_clock;
 } page_refs_t;
 
-/* 把 page_refs_t 挂到 root 的 user_data 上 */
-static page_refs_t *refs_get(lv_obj_t *page)
+static page_refs_t s_refs;      /* 只有一个播放页，单实例够用 */
+
+static float s_scale = 1.0f;
+
+static int S(int v)
 {
-    return (page_refs_t *)lv_obj_get_user_data(page);
+    return (int)((float)v * s_scale + 0.5f);
 }
 
-static lv_obj_t *mk_label(lv_obj_t *parent, const char *txt, const lv_font_t *font,
-                          lv_color_t color, int x, int y)
+/* 点阵字体不能随比例缩放，按比例换档位 */
+static const lv_font_t *font_small(void)
 {
-    lv_obj_t *l = lv_label_create(parent);
-    lv_label_set_text(l, txt);
-    lv_obj_set_style_text_font(l, font, 0);
-    lv_obj_set_style_text_color(l, color, 0);
-    lv_obj_set_pos(l, x, y);
-    return l;
+    if (s_scale <= 1.15f) {
+        return &lv_font_montserrat_12;
+    }
+    if (s_scale <= 1.65f) {
+        return &lv_font_montserrat_18;
+    }
+    return &lv_font_montserrat_24;
 }
 
-/* 一个圆形按钮（用 lv_obj + 圆角，自带文字） */
-static lv_obj_t *mk_round_btn(lv_obj_t *parent, int cx, int cy, int r,
-                              lv_color_t bg, lv_color_t fg, const char *glyph)
+static const lv_font_t *font_large(void)
 {
-    lv_obj_t *b = lv_obj_create(parent);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(b, r * 2, r * 2);
-    lv_obj_set_pos(b, cx - r, cy - r);
-    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(b, bg, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(b, 0, 0);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, glyph);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
-    lv_obj_set_style_text_color(l, fg, 0);
-    lv_obj_center(l);
-    return b;
+    if (s_scale <= 1.15f) {
+        return &lv_font_montserrat_16;
+    }
+    if (s_scale <= 1.65f) {
+        return &lv_font_montserrat_24;
+    }
+    return &lv_font_montserrat_48;
 }
 
-lv_obj_t *player_page_create(lv_obj_t *parent)
+static lv_obj_t *spacer(lv_obj_t *parent, int grow)
 {
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_width(o, 0);
+    lv_obj_set_height(o, 0);
+    lv_obj_set_flex_grow(o, (uint8_t)grow);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
+{
+    s_scale = (scale < 0.5f) ? 1.0f : scale;
+
     if (parent == NULL) {
         parent = lv_screen_active();
     }
     const ui_theme_t *th = ui_theme_get();
 
-    page_refs_t *refs = lv_malloc_zeroed(sizeof(page_refs_t));
-    if (refs == NULL) {
-        ESP_LOGE(TAG, "no mem");
-        return NULL;
+    /* 母版底：屏幕色（demo 是 0x343247），卡片盖在上面 */
+    lv_obj_set_style_bg_color(parent, th->bg, 0);
+    lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
+
+    lv_obj_t *card = lv_obj_create(parent);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(card, lv_pct(100), lv_pct(100));
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, th->card, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_set_style_radius(card, 0, 0);
+    lv_obj_set_style_pad_all(card, 0, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    memset(&s_refs, 0, sizeof(s_refs));
+    s_refs.root = card;
+
+    /* ---- 上下波浪装饰（demo: create_wave_images，272×42 平铺）---- */
+    lv_obj_t *wave_top = lv_image_create(card);
+    lv_image_set_src(wave_top, &img_lv_demo_music_wave_top);
+    lv_image_set_inner_align(wave_top, LV_IMAGE_ALIGN_TILE);
+    lv_obj_set_width(wave_top, lv_pct(100));
+    lv_obj_align(wave_top, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_add_flag(wave_top, LV_OBJ_FLAG_IGNORE_LAYOUT);
+
+    lv_obj_t *wave_bottom = lv_image_create(card);
+    lv_image_set_src(wave_bottom, &img_lv_demo_music_wave_bottom);
+    lv_image_set_inner_align(wave_bottom, LV_IMAGE_ALIGN_TILE);
+    lv_obj_set_width(wave_bottom, lv_pct(100));
+    lv_obj_align(wave_bottom, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_flag(wave_bottom, LV_OBJ_FLAG_IGNORE_LAYOUT);
+
+    /* 上留白 = 20 */
+    lv_obj_t *pad_top = lv_obj_create(card);
+    lv_obj_remove_style_all(pad_top);
+    lv_obj_set_size(pad_top, 0, S(D_HANDLE));
+
+    spacer(card, 1);
+
+    /* ---- 标题盒：三行居中（demo 的 create_title_box）---- */
+    lv_obj_t *title_box = lv_obj_create(card);
+    lv_obj_remove_style_all(title_box);
+    lv_obj_set_size(title_box, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(title_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(title_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    s_refs.title = lv_label_create(title_box);
+    lv_label_set_text(s_refs.title, "Waiting for true love");
+    lv_obj_set_style_text_font(s_refs.title, font_large(), 0);
+    lv_obj_set_style_text_color(s_refs.title, th->text, 0);
+
+    s_refs.artist = lv_label_create(title_box);
+    lv_label_set_text(s_refs.artist, "The John Smith Band");
+    lv_obj_set_style_text_font(s_refs.artist, font_small(), 0);
+    lv_obj_set_style_text_color(s_refs.artist, th->text, 0);
+
+    s_refs.genre = lv_label_create(title_box);
+    lv_label_set_text(s_refs.genre, "Post Rock");
+    lv_obj_set_style_text_font(s_refs.genre, font_small(), 0);
+    lv_obj_set_style_text_color(s_refs.genre, th->text_muted, 0);
+
+    spacer(card, 3);
+
+    /* ---- 图标行：4 个均分（demo 用 4 张图标 PNG，这里先用灰点占位）---- */
+    lv_obj_t *icon_box = lv_obj_create(card);
+    lv_obj_remove_style_all(icon_box);
+    lv_obj_set_size(icon_box, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(icon_box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(icon_box, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    const void *icons[4] = {&img_lv_demo_music_icon_1, &img_lv_demo_music_icon_2,
+                            &img_lv_demo_music_icon_3, &img_lv_demo_music_icon_4};
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *im = lv_image_create(icon_box);
+        lv_image_set_src(im, icons[i]);
+        lv_image_set_scale(im, (uint32_t)(256 * s_scale));
     }
 
-    lv_obj_t *root = lv_obj_create(parent);
-    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(root, SCR_W, SCR_H);
-    lv_obj_set_pos(root, 0, 0);
-    lv_obj_set_style_bg_color(root, th->bg, 0);
-    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(root, 0, 0);
-    lv_obj_set_style_radius(root, 0, 0);
-    lv_obj_set_style_pad_all(root, 0, 0);
-    refs->root = root;
-    lv_obj_set_user_data(root, refs);
+    spacer(card, 3);
 
-    /* ---------------- 顶栏 ---------------- */
-    mk_label(root, "Music", &lv_font_montserrat_16, th->text, 36, 18);
-    refs->lbl_clock = mk_label(root, "23:47", &lv_font_montserrat_20, th->text, 900, 14);
+    /* ---- 频谱区：高 250，圆盘 176 + 环绕环 ---- */
+    lv_obj_t *spec_holder = lv_obj_create(card);
+    lv_obj_remove_style_all(spec_holder);
+    lv_obj_set_size(spec_holder, lv_pct(100), S(D_SPECTRUM_H));
+    lv_obj_remove_flag(spec_holder, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *line = lv_obj_create(root);
-    lv_obj_remove_style_all(line);
-    lv_obj_set_size(line, SCR_W - 56, 1);
-    lv_obj_set_pos(line, 28, TOPBAR_H);
-    lv_obj_set_style_bg_color(line, th->text_muted, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_30, 0);
-
-    /* ---------------- 圆盘 + 环绕频谱 ---------------- */
-    /* 环对象本身就是那块圆盘（自带不透明底）：柱子通过 ext_draw_size 画到外面 */
-    refs->ring = spectrum_ring_create_default(root);
-    if (refs->ring != NULL) {
-        /* 封面占位：card 与背景太接近，掺一点 accent 才看得出是圆盘。
-         * ★ lv_color_mix(c1, c2, mix)：mix 是 **c1 的权重**（255 = 全 c1）
-         *   ⇒ 想要"以 card 为主、掺 20% accent"，必须把它放在第一个参数。 */
-        lv_obj_set_style_bg_color(refs->ring, lv_color_mix(th->card, th->accent, 200), 0);
-        lv_obj_set_pos(refs->ring, DISC_CX - DISC_D / 2, DISC_CY - DISC_D / 2);
-        /* 圆盘上加一道内圈，看起来像唱片 */
-        lv_obj_t *inner = lv_obj_create(refs->ring);
-        lv_obj_remove_flag(inner, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_size(inner, DISC_D - 56, DISC_D - 56);
+    spectrum_ring_cfg_t cfg = {
+        .diameter       = S(D_DISC),
+        .base_radius    = S(D_BASE_RADIUS),
+        .max_len        = S(D_MAX_AMP),
+        .wedge_permille = D_WEDGE_PM,
+    };
+    s_refs.ring = spectrum_ring_create(spec_holder, &cfg);
+    if (s_refs.ring != NULL) {
+        lv_obj_center(s_refs.ring);
+        /* 圆盘底色 = 封面底色；再贴 demo 的 176×175 封面（ARGB，自带圆形 alpha） */
+        lv_obj_set_style_bg_color(s_refs.ring, lv_color_mix(th->card, th->text_muted, 235), 0);
+        lv_obj_t *cover = lv_image_create(s_refs.ring);
+        lv_image_set_src(cover, &img_lv_demo_music_cover_1);
+        lv_image_set_antialias(cover, false);
+        lv_obj_center(cover);
+        lv_obj_remove_flag(cover, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t *inner = lv_obj_create(s_refs.ring);
+        lv_obj_remove_flag(inner, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(inner, S(D_DISC) - S(44), S(D_DISC) - S(44));
         lv_obj_center(inner);
         lv_obj_set_style_radius(inner, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(inner, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(inner, 1, 0);
         lv_obj_set_style_border_color(inner, th->text_muted, 0);
-        lv_obj_set_style_border_opa(inner, LV_OPA_40, 0);
+        lv_obj_set_style_border_opa(inner, LV_OPA_30, 0);
     }
 
-    /* ---------------- 右侧信息列 ---------------- */
-    mk_label(root, "NOW PLAYING", &lv_font_montserrat_14, th->text_muted, COL_X, 120);
-    refs->lbl_title  = mk_label(root, "REMEMBER", &lv_font_montserrat_48, th->text, COL_X - 2, 150);
-    refs->lbl_artist = mk_label(root, "SawanoHiroyuki[nZk]", &lv_font_montserrat_20,
-                                th->text_muted, COL_X, 214);
+    spacer(card, 3);
 
-    refs->bar = lv_bar_create(root);
-    lv_obj_set_size(refs->bar, COL_W, 6);
-    lv_obj_set_pos(refs->bar, COL_X, 262);
-    lv_bar_set_range(refs->bar, 0, 1000);
-    lv_bar_set_value(refs->bar, 380, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(refs->bar, th->text_muted, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(refs->bar, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(refs->bar, th->accent, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(refs->bar, 3, LV_PART_MAIN);
-    lv_obj_set_style_radius(refs->bar, 3, LV_PART_INDICATOR);
+    /* ---- 控制行（demo: rnd/prev/play/next/loop + 滑块 + 时间）---- */
+    lv_obj_t *ctrl = lv_obj_create(card);
+    lv_obj_remove_style_all(ctrl);
+    lv_obj_set_size(ctrl, lv_pct(100), LV_SIZE_CONTENT);
+    static const int32_t cols[] = {LV_GRID_FR(2), LV_GRID_FR(3), LV_GRID_FR(5),
+                                   LV_GRID_FR(5), LV_GRID_FR(5), LV_GRID_FR(3),
+                                   LV_GRID_FR(2), LV_GRID_TEMPLATE_LAST};
+    static const int32_t rows[] = {LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
+    lv_obj_set_grid_dsc_array(ctrl, cols, rows);
 
-    refs->lbl_pos   = mk_label(root, "01:58", &lv_font_montserrat_14, th->text_muted, COL_X, 276);
-    refs->lbl_total = mk_label(root, "05:09", &lv_font_montserrat_14, th->text_muted,
-                               COL_X + COL_W - 40, 276);
-
-    /* 控制键：一条水平线，中间大两边小 */
-    mk_round_btn(root, COL_X + 40,  360, 26, th->card, th->text, "<");
-    mk_round_btn(root, COL_X + 130, 360, 36, th->accent, th->bg, ">");
-    mk_round_btn(root, COL_X + 220, 360, 26, th->card, th->text, ">|");
-
-    /* 音量 */
-    mk_label(root, "VOLUME", &lv_font_montserrat_14, th->text_muted, COL_X, 412);
-    lv_obj_t *vol = lv_slider_create(root);
-    lv_obj_set_size(vol, 260, 4);
-    lv_obj_set_pos(vol, COL_X + 96, 418);
-    lv_slider_set_range(vol, 0, 100);
-    lv_slider_set_value(vol, 30, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(vol, th->text_muted, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(vol, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(vol, th->accent, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(vol, th->accent, LV_PART_KNOB);
-    mk_label(root, "30", &lv_font_montserrat_16, th->text, COL_X + 372, 410);
-
-    /* ---------------- 底部导航 ---------------- */
-    lv_obj_t *navline = lv_obj_create(root);
-    lv_obj_remove_style_all(navline);
-    lv_obj_set_size(navline, SCR_W - 56, 1);
-    lv_obj_set_pos(navline, 28, SCR_H - NAV_H);
-    lv_obj_set_style_bg_color(navline, th->text_muted, 0);
-    lv_obj_set_style_bg_opa(navline, LV_OPA_30, 0);
-
-    const char *nav_txt[4] = {"Music", "Clock", "Weather", "Settings"};
-    const int nav_cx[4] = {128, 384, 640, 896};
-    for (int i = 0; i < 4; i++) {
-        lv_obj_t *t = lv_label_create(root);
-        lv_label_set_text(t, nav_txt[i]);
-        lv_obj_set_style_text_font(t, &lv_font_montserrat_14, 0);
-        lv_obj_set_style_text_color(t, (i == 0) ? th->accent : th->text_muted, 0);
-        lv_obj_set_pos(t, nav_cx[i] - 26, SCR_H - 48);
+    const void *ctrl_img[5] = {&img_lv_demo_music_btn_rnd, &img_lv_demo_music_btn_prev,
+                               &img_lv_demo_music_btn_play, &img_lv_demo_music_btn_next,
+                               &img_lv_demo_music_btn_loop};
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *o = lv_image_create(ctrl);
+        lv_image_set_src(o, ctrl_img[i]);
+        lv_obj_set_grid_cell(o, LV_GRID_ALIGN_CENTER, i + 1, 1, LV_GRID_ALIGN_CENTER, 0, 1);
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     }
 
-    ESP_LOGI(TAG, "player page created (%dx%d)", SCR_W, SCR_H);
-    return root;
+    s_refs.bar = lv_slider_create(ctrl);
+    lv_obj_set_height(s_refs.bar, S(D_SLIDER_H));
+    lv_obj_set_grid_cell(s_refs.bar, LV_GRID_ALIGN_STRETCH, 1, 4, LV_GRID_ALIGN_CENTER, 1, 1);
+    lv_slider_set_range(s_refs.bar, 0, 1000);
+    lv_slider_set_value(s_refs.bar, 380, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(s_refs.bar, th->text_muted, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_refs.bar, LV_OPA_30, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_refs.bar, th->accent, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_image_src(s_refs.bar, &img_lv_demo_music_slider_knob, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(s_refs.bar, LV_OPA_TRANSP, LV_PART_KNOB);
+    /* demo 的 knob 是圆形 PNG（bg_opa=transparent + pad 20 让图形居中）；
+     * 我们用纯色 knob，pad 20 会得到一个 41px 的大球 ⇒ 改 7（≈17px），观感才接近 */
+    lv_obj_set_style_pad_all(s_refs.bar, S(7), LV_PART_KNOB);
+    lv_obj_set_style_radius(s_refs.bar, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+
+    s_refs.time = lv_label_create(ctrl);
+    lv_label_set_text(s_refs.time, "0:00");
+    lv_obj_set_style_text_font(s_refs.time, font_small(), 0);
+    lv_obj_set_style_text_color(s_refs.time, th->text_muted, 0);
+    lv_obj_set_grid_cell(s_refs.time, LV_GRID_ALIGN_END, 5, 1, LV_GRID_ALIGN_CENTER, 1, 1);
+
+    spacer(card, 3);
+
+    /* ---- 底部手柄 ---- */
+    lv_obj_t *handle = lv_obj_create(card);
+    lv_obj_remove_style_all(handle);
+    lv_obj_set_size(handle, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(handle, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(handle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *hl = lv_label_create(handle);
+    lv_label_set_text(hl, "ALL TRACKS");
+    lv_obj_set_style_text_font(hl, font_small(), 0);
+    lv_obj_set_style_text_color(hl, th->text_muted, 0);
+
+    lv_obj_t *hr = lv_obj_create(handle);
+    lv_obj_remove_flag(hr, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(hr, S(20), S(2));
+    lv_obj_set_style_radius(hr, 1, 0);
+    lv_obj_set_style_bg_color(hr, th->text_muted, 0);
+    lv_obj_set_style_bg_opa(hr, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(hr, 0, 0);
+
+    spacer(card, 1);
+
+    lv_obj_t *pad_bottom = lv_obj_create(card);
+    lv_obj_remove_style_all(pad_bottom);
+    lv_obj_set_size(pad_bottom, 0, S(D_HANDLE));
+
+    ESP_LOGI(TAG, "player page (demo layout) scale=%.2f", (double)s_scale);
+    return card;
+}
+
+lv_obj_t *player_page_create(lv_obj_t *parent)
+{
+    return player_page_create_ex(parent, 1.0f);
 }
 
 void player_page_set_track(lv_obj_t *page, const char *title, const char *artist,
                            uint32_t pos_sec, uint32_t total_sec)
 {
-    page_refs_t *r = refs_get(page);
-    if (r == NULL) {
-        return;
-    }
+    (void)page;
+    (void)total_sec;
     if (title != NULL) {
-        lv_label_set_text(r->lbl_title, title);
+        lv_label_set_text(s_refs.title, title);
     }
     if (artist != NULL) {
-        lv_label_set_text(r->lbl_artist, artist);
+        lv_label_set_text(s_refs.artist, artist);
     }
     char buf[16];
-    snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(pos_sec / 60), (unsigned)(pos_sec % 60));
-    lv_label_set_text(r->lbl_pos, buf);
-    snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(total_sec / 60), (unsigned)(total_sec % 60));
-    lv_label_set_text(r->lbl_total, buf);
+    snprintf(buf, sizeof(buf), "%u:%02u", (unsigned)(pos_sec / 60), (unsigned)(pos_sec % 60));
+    lv_label_set_text(s_refs.time, buf);
 }
 
 void player_page_set_progress(lv_obj_t *page, uint32_t permille)
 {
-    page_refs_t *r = refs_get(page);
-    if (r == NULL) {
-        return;
+    (void)page;
+    if (s_refs.bar != NULL) {
+        lv_slider_set_value(s_refs.bar, (int32_t)permille, LV_ANIM_OFF);
     }
-    lv_bar_set_value(r->bar, (int32_t)permille, LV_ANIM_OFF);
 }
 
 void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n)
 {
-    page_refs_t *r = refs_get(page);
-    if (r == NULL || r->ring == NULL) {
-        return;
+    (void)page;
+    if (s_refs.ring != NULL) {
+        spectrum_ring_set_values(s_refs.ring, vals, n);
     }
-    spectrum_ring_set_values(r->ring, vals, n);
 }
 
 lv_obj_t *player_page_get_ring(lv_obj_t *page)
 {
-    page_refs_t *r = refs_get(page);
-    return (r != NULL) ? r->ring : NULL;
+    (void)page;
+    return s_refs.ring;
 }

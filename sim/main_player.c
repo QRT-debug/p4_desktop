@@ -6,6 +6,8 @@
  */
 #include "lvgl.h"
 #include "player_page.h"
+#include "ui_theme.h"
+#include <stdlib.h>
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -37,7 +39,11 @@ int main(int argc, char **argv)
     lv_sdl_mouse_create();
     lv_sdl_keyboard_create();
 
-    lv_obj_t *page = player_page_create(NULL);
+    float scale = (argc > 1) ? (float)atof(argv[1]) : 1.0f;
+    /* demo 是白卡片配色 ⇒ 用 LIGHT 主题才复刻得到位 */
+    ui_theme_set(&UI_THEME_LIGHT, NULL);
+
+    lv_obj_t *page = player_page_create_ex(NULL, scale);
     if (page == NULL) {
         fprintf(stderr, "[player] page create failed\n");
         return 1;

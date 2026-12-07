@@ -33,6 +33,13 @@ extern "C" {
  */
 lv_obj_t *player_page_create(lv_obj_t *parent);
 
+/**
+ * @brief 带缩放系数的创建（按出厂 demo 的数字整体放大）
+ * @param scale 1.0 = demo 原始尺寸；1.6 / 2.0 用于 1024×600 这种大屏
+ * @note  字号是点阵字体，不能随比例连续缩放，按档位切换（12/16、18/24、24/48）
+ */
+lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale);
+
 /** 更新曲目信息（ASCII 安全：字库缺字会变方块，所以只传库里有的字符） */
 void player_page_set_track(lv_obj_t *page, const char *title, const char *artist,
                            uint32_t pos_sec, uint32_t total_sec);

@@ -120,11 +120,13 @@ set(PLAYER_DIR "${CMAKE_CURRENT_LIST_DIR}/../components/player")
 set(THEME_DIR  "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme")
 set(SPEC_DIR   "${CMAKE_CURRENT_LIST_DIR}/../components/spectrum")
 if(EXISTS "${PLAYER_DIR}/player_page.c")
+    file(GLOB PLAYER_ASSET_SRCS "${PLAYER_DIR}/assets/*.c")
     add_executable(p4_sim_player
         main_player.c
         "${PLAYER_DIR}/player_page.c"
         "${THEME_DIR}/ui_theme.c"
         "${SPEC_DIR}/spectrum_ring.c"
+        ${PLAYER_ASSET_SRCS}
     )
     target_include_directories(p4_sim_player PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/shim"
@@ -133,7 +135,6 @@ if(EXISTS "${PLAYER_DIR}/player_page.c")
         "${THEME_DIR}/include"
         "${SPEC_DIR}/include"
     )
-    # 板子上的 esp_log 在 PC 侧退化成一个空实现
     target_compile_definitions(p4_sim_player PRIVATE P4_SIM=1)
     target_link_libraries(p4_sim_player PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
     if(WIN32)
