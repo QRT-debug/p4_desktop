@@ -103,7 +103,7 @@ void spectrum_gen_init(int sample_rate)
 
     /* 对数分带：40 Hz .. 16 kHz（或到奈奎斯特），48 段 */
     const double nyq = (double)s_sample_rate / 2.0;
-    double f_lo = 40.0;
+    double f_lo = 50.0;
     double f_hi = (nyq < 16000.0) ? nyq : 16000.0;
     const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
     for (int i = 0; i < SPEC_BINS; i++) {
@@ -152,7 +152,10 @@ bool spectrum_gen_ready(void)
 
 bool spectrum_gen_step(uint8_t *out)
 {
-    if (out == NULL || s_rb_count < SPEC_FFT_N) {
+    if (out == NULL) {
+        return false;
+    }
+    if (s_rb_count < SPEC_FFT_N) {
         /* 数据不够：让值缓慢回落，而不是突然归零 */
         for (int i = 0; i < SPEC_BINS; i++) {
             s_out[i] = (uint8_t)((s_out[i] * 7) / 8);
@@ -161,7 +164,7 @@ bool spectrum_gen_step(uint8_t *out)
         return false;
     }
 
-    /* 取最近 1024 个样本（不消费环形缓冲的写指针，只读快照） */
+    /* 取最近 1024 个样本（只读快照，不动写指针） */
     int start = s_rb_w - SPEC_FFT_N;
     if (start < 0) {
         start += RB_LEN;
@@ -172,33 +175,45 @@ bool spectrum_gen_step(uint8_t *out)
         s_re[i] = x * s_hann[i];
         s_im[i] = 0.0f;
     }
-    s_rb_count = 0;      /* 这一帧已消费，等下一批 */
+    s_rb_count = 0;
 
     fft_radix2();
 
-    /* 每个频带取区间内最大幅度（峰值比均值更贴合"频谱柱"的观感） */
+    /* 每带取**区间平均幅度**（峰值会把"低频长高频短"抹平成均匀一圈），
+     * 并按 FFT 长度归一化：Hann 窗下 A 幅正弦的峰值 bin ≈ A·N/4。 */
+    float db[SPEC_BINS];
+    float db_max = -140.0f;
     for (int i = 0; i < SPEC_BINS; i++) {
-        float peak = 0.0f;
+        float sum = 0.0f;
+        int n = 0;
         for (int b = s_band_lo[i]; b < s_band_hi[i]; b++) {
-            const float mag = sqrtf(s_re[b] * s_re[b] + s_im[b] * s_im[b]);
-            if (mag > peak) {
-                peak = mag;
-            }
+            sum += sqrtf(s_re[b] * s_re[b] + s_im[b] * s_im[b]);
+            n++;
         }
-        /* 转 dB 并映射到 0..255：-60 dB → 0，0 dB(满幅正弦 ≈ 0.5) → 255 */
-        float db = 20.0f * log10f(peak + 1e-9f);
-        if (db < -60.0f) {
-            db = -60.0f;
+        const float mag = (n > 0) ? (sum / (float)n) : 0.0f;
+        const float amp = mag * 4.0f / (float)SPEC_FFT_N;
+        db[i] = 20.0f * log10f(amp + 1e-9f);
+        if (db[i] > db_max) {
+            db_max = db[i];
         }
-        if (db > 0.0f) {
-            db = 0.0f;
+    }
+
+    /* 自动增益：以本帧最强频带为参考，向下 45 dB 铺满 0..255。
+     * 这样小音量/大音量都好看，不用为"每首歌电平不同"再调常数。 */
+    const float floor_db = db_max - 45.0f;
+    for (int i = 0; i < SPEC_BINS; i++) {
+        float t = (db[i] - floor_db) / 45.0f;
+        if (t < 0.0f) {
+            t = 0.0f;
         }
-        const int v = (int)((db + 60.0f) * (255.0f / 60.0f));
-        /* 时间平滑：上升快、下降慢（视觉上像真的表头） */
+        if (t > 1.0f) {
+            t = 1.0f;
+        }
+        const int v = (int)(255.0f * powf(t, 0.75f));
         if (v > s_out[i]) {
-            s_out[i] = (uint8_t)v;
+            s_out[i] = (uint8_t)v;                      /* 上升快 */
         } else {
-            s_out[i] = (uint8_t)((s_out[i] * 3 + v) / 4);
+            s_out[i] = (uint8_t)((s_out[i] * 3 + v) / 4); /* 下降慢 */
         }
     }
 

@@ -23,7 +23,10 @@ extern "C" {
 #endif
 
 #define SPEC_BINS 48
-#define SPEC_FFT_N 1024
+/* 2048 而不是 1024：48kHz 下 1024 点的 bin 宽 46.9Hz，
+ * 40~60Hz 那一带不足一个 bin，最低 4 个频带会全落在同一个 bin 上（实测 f0..f5 相同）。
+ * 2048 点 bin 宽 23.4Hz，低频才分得开；2048 点 FFT 成本约为 1024 的 2 倍，仍可接受。 */
+#define SPEC_FFT_N 2048
 
 /** 初始化（采样率用于频率→bin 的换算；可重复调用以换采样率） */
 void spectrum_gen_init(int sample_rate);
