@@ -33,6 +33,7 @@ typedef struct {
     uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
     uint32_t bass_cnt;
     int32_t  last_bass;
+    int32_t  rot_deg;           /* 连续旋转角（度）：安静时平滑转，不是 15° 一跳 */
 } ring_ctx_t;
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
@@ -274,8 +275,8 @@ static void ring_render(lv_event_t *e)
             dsc.color = (t > stop_peak) ? th->spec_peak
                       : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
-            const int32_t deg0 = i * 15 - 90;
-            const int32_t deg1 = deg0 + 13;
+            const int32_t deg0 = (i * 15 - 90 + ctx->rot_deg + 720) % 360;
+            const int32_t deg1 = (deg0 + 13) % 360;
             dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
             dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
             dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
@@ -466,7 +467,10 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
         /* ★ 2026-12-08（用户要求）：**没节奏就快速转**。
          *   原来条件是 `sum > 0 && sum < 90`（必须"有信号但很弱"），没节奏时往往是真安静
          *   （sum == 0）⇒ 被排除在外 ⇒ 安静时不转。现在只看"弱不弱"，sum=0 也算。 */
-        if (sum < 90) {
+        /* ★ 2026-12-08：阈值 90 → **130**。90 太严：安静段的底噪让 sum 在 90 上下反复越界，
+         *   s_quiet 刚攒到 4 就归零 ⇒ 只转了一小格就停（用户："就转一小格呀"）。
+         *   130 仍然远低于有音乐时的 200~500。 */
+        if (sum < 130) {
             if (s_quiet < 1000) {
                 s_quiet++;
             }
@@ -474,9 +478,13 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
             s_quiet = 0;
         }
 
+        /* ★ 2026-12-08（用户澄清）：要**连续平滑旋转**，不是"跳一格 15°"。
+         *   原来 `bar_rot++` 是"整圈值错位一格"，视觉上是 15° 一阶梯地挪；
+         *   现在改累加 rot_deg（度），每帧 +3° ⇒ 90°/s、4 秒一圈，视觉上连续。 */
         if (s_quiet >= 4) {                     /* 约 0.13s 没节奏就开始转 */
-            {                                   /* 每帧一格 = 270°/s（1.3 秒一圈） */
-                ctx->bar_rot++;
+            ctx->rot_deg += 3;
+            if (ctx->rot_deg >= 360) {
+                ctx->rot_deg -= 360;
             }
         }
     }
