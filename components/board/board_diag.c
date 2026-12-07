@@ -13,6 +13,8 @@
 #include "board.h"
 
 #include "esp_timer.h"
+#include <stdlib.h>     /* calloc */
+#include <string.h>     /* strcmp */
 #include "sdkconfig.h"
 
 #include "esp_log.h"
@@ -380,10 +382,61 @@ static void render_perf_cb(lv_event_t *e)
     }
 }
 
+/* ---------------- CPU 占用统计（PPA 的价值要看这个，不是墙钟） ----------------
+ * PPA 是 DMA 引擎：渲染任务在等 DMA 时，墙钟不变但 CPU 时间是空出来的。
+ * 所以要量的是"每个任务真正吃掉的 CPU 微秒"，用 FreeRTOS 的运行时间计数器算。
+ * 前提：CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS + USE_TRACE_FACILITY（本工程已开）。 */
+static void cpu_stat_task(void *arg)
+{
+    (void)arg;
+    const UBaseType_t nmax = 40;
+    TaskStatus_t *ts = calloc(nmax, sizeof(TaskStatus_t));
+    if (ts == NULL) {
+        ESP_LOGE(TAG, "cpu_stat: no mem");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    uint32_t prev_total = 0;
+    uint32_t prev_lvgl = 0;
+    int64_t  prev_t = esp_timer_get_time();
+
+    vTaskDelay(pdMS_TO_TICKS(3000));
+
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+
+        uint32_t total = 0;
+        const UBaseType_t n = uxTaskGetSystemState(ts, nmax, &total);
+        uint32_t lvgl_now = 0;
+        for (UBaseType_t i = 0; i < n; i++) {
+            if (ts[i].pcTaskName != NULL && strcmp(ts[i].pcTaskName, "lvgl") == 0) {
+                lvgl_now = ts[i].ulRunTimeCounter;
+                break;
+            }
+        }
+
+        const int64_t now = esp_timer_get_time();
+        const uint32_t elapsed = (uint32_t)(now - prev_t);
+        if (elapsed > 0 && prev_total != 0) {
+            /* lvgl 任务固定在一个核上：它的 runtime/墙钟 × 核数 = 占"一整核"的百分比 */
+            const double lvgl_core = (double)(uint32_t)(lvgl_now - prev_lvgl) * 100.0
+                                     / (double)elapsed * (double)portNUM_PROCESSORS;
+            ESP_LOGI(TAG, "cpu: lvgl %5.1f%% of one core   (%u tasks, %u us window)",
+                     lvgl_core, (unsigned)n, (unsigned)elapsed);
+        }
+        prev_total = total;
+        prev_lvgl  = lvgl_now;
+        prev_t     = now;
+    }
+}
+
 void board_diag_start(void)
 {
     xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
     xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
+
+    xTaskCreate(cpu_stat_task, "cpustat", 4096, NULL, 1, NULL);
 
     /* 渲染耗时计：挂到 display 上（LVGL 9 把这两个事件发给 display） */
     if (ui_lock()) {
