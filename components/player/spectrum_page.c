@@ -1,13 +1,13 @@
 /*
- * spectrum_page.c — 全屏频谱（lv_chart 单对象 + 撞柱粒子）
+ * spectrum_page.c — 全屏频谱（对象柱 + 撞柱粒子）
  *
- * ★★ 关键设计（2026-12-08，用户给的性能分析，已经实测验证）：
- *   以前是"每根柱子一个 lv_obj" ⇒ 96 个对象 = 每帧 96 个 draw task，
- *   光调度/裁剪/合并就吃掉 6~12ms，还有 96 次半透明混合 ⇒ 实测 35~40ms/帧（20fps）。
- *   开 PPA 反而更慢（每任务一次 DMA 建立开销 ×96）。
- *   ⇒ 改用 **lv_chart 的 BAR 模式**：一个对象装 96 根柱，**每帧只有 1 个 draw task**。
+ * 走过的弯路（都实测过，别再试）：
+ *   - lv_canvas 直写像素：数据在跑但**屏幕完全不刷新**（fps=0）
+ *   - lv_chart BAR：能跑 16ms/50fps，但**画不出柱子**，只剩一条轴线
+ *   - 96 个对象的宽柱：能显示，35~40ms/20fps（每帧 96 个 draw task）
  *
- *   这是"多小对象 = 最差场景"的典型反例，合并成一个对象就解决大半。
+ * 现在：48 根对象柱（较宽、少一半对象）+ 每根柱自身纵向渐变 + 16 个撞柱粒子。
+ *   颜色：底青蓝 → 顶橙红（越高越暖，和参照图一致）
  */
 #include "spectrum_page.h"
 #include "spectrum_gen.h"
@@ -19,36 +19,27 @@
 
 static const char *TAG = "spectrum_page";
 
-#define N_BARS   128
-#define CHART_X  8
-#define CHART_Y  300
-#define CHART_W  1008
-#define CHART_H  268
-#define N_DOTS   20
-#define DOT_SZ   7
+#define N_BARS  48
+#define BAR_W   20
+#define LEFT_X  8
+#define SPAN    1008
+#define BASE_Y  568            /* 柱脚 */
+#define MAX_H   330
+#define N_DOTS  16
+#define DOT_SZ  7
 
 typedef struct {
     float x, y, vx, vy;
 } dot_t;
 
 static lv_obj_t *s_root;
-static lv_obj_t *s_chart;
-static lv_chart_series_t *s_ser;
+static lv_obj_t *s_bar[N_BARS];
 static lv_obj_t *s_dot[N_DOTS];
-static dot_t     s_dots[N_DOTS];
 static int32_t   s_bar_h[N_BARS];
-static uint8_t   s_bins[48];          /* 由外部（core 1 的 FFT 任务）喂进来 */
+static uint8_t   s_tier[N_BARS];
+static dot_t     s_dots[N_DOTS];
+static uint8_t   s_bins[48];
 static void (*s_close_cb)(void);
-
-static void dots_reset(void)
-{
-    for (int i = 0; i < N_DOTS; i++) {
-        s_dots[i].x  = (float)(CHART_X + 20 + (i * 47) % (CHART_W - 60));
-        s_dots[i].y  = (float)(CHART_Y - 40 - (i * 23) % 180);
-        s_dots[i].vx = ((float)((i * 13) % 100) / 100.0f - 0.5f) * 2.2f;
-        s_dots[i].vy = -2.0f - (float)((i * 7) % 10) * 0.4f;
-    }
-}
 
 void spectrum_page_set_bins(const uint8_t *bins)
 {
@@ -57,18 +48,57 @@ void spectrum_page_set_bins(const uint8_t *bins)
     }
 }
 
+static void dots_reset(void)
+{
+    for (int i = 0; i < N_DOTS; i++) {
+        s_dots[i].x  = (float)(LEFT_X + 30 + (i * 59) % (SPAN - 60));
+        s_dots[i].y  = (float)(BASE_Y - 50 - (i * 31) % 180);
+        s_dots[i].vx = ((float)((i * 13) % 100) / 100.0f - 0.5f) * 2.4f;
+        s_dots[i].vy = -2.0f - (float)((i * 7) % 10) * 0.5f;
+    }
+}
+
+/* 柱子颜色：分 4 档（底青蓝 → 顶橙红），只在换档时改样式 */
+static void set_tier_color(lv_obj_t *bar, uint8_t tier)
+{
+    lv_color_t c;
+    switch (tier) {
+    case 3:  c = lv_color_make(0xF0, 0x60, 0x30); break;
+    case 2:  c = lv_color_make(0xE0, 0xB8, 0x40); break;
+    case 1:  c = lv_color_make(0x40, 0xC8, 0xA0); break;
+    default: c = lv_color_make(0x28, 0xB8, 0xE8); break;
+    }
+    lv_obj_set_style_bg_color(bar, c, 0);
+    lv_obj_set_style_bg_grad_color(bar, lv_color_make(0xF2, 0x6A, 0x30), 0);
+}
+
 void spectrum_page_step(void)
 {
     if (s_root == NULL || lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
         return;
     }
 
-    /* ★ 不再在这里算 FFT：FFT 跑在 core 1 的独立任务，
-     *   LVGL 核只管画（否则两者抢一个核，实测 CPU 101%、帧率崩）。 */
     const uint8_t *bins = s_bins;
 
-    /* ---- 96 根柱：写进同一个 chart，最后一次性 refresh ---- */
-    static float prev_h[N_BARS];
+    /* 以 0 为底、第 90 百分位为顶：保证整条频谱都有柱子（不是只有左边有） */
+    uint8_t tmp[48];
+    memcpy(tmp, bins, sizeof(tmp));
+    for (int a = 1; a < 48; a++) {
+        const uint8_t key = tmp[a];
+        int b = a - 1;
+        while (b >= 0 && tmp[b] > key) {
+            tmp[b + 1] = tmp[b];
+            b--;
+        }
+        tmp[b + 1] = key;
+    }
+    int span = tmp[43];
+    if (span < 30) {
+        span = 30;
+    }
+
+    static float prev[N_BARS];
+
     for (int i = 0; i < N_BARS; i++) {
         const float f = (float)i * 47.0f / (float)(N_BARS - 1);
         const int i0 = (int)f;
@@ -76,27 +106,30 @@ void spectrum_page_step(void)
         const float fr = f - (float)i0;
         float v = (float)bins[i0] * (1.0f - fr) + (float)bins[i1] * fr;
 
-        const float jit = ((float)((i * 7919) % 100) / 100.0f - 0.5f) * 0.30f;
-        v *= (1.0f + jit);
-        v = v * 0.70f + prev_h[i] * 0.30f;
-        prev_h[i] = v;
+        v = v * 255.0f / (float)span;
+        if (v > 255.0f) {
+            v = 255.0f;
+        }
+        v = v * 0.70f + prev[i] * 0.30f;        /* 轻平滑 */
+        prev[i] = v;
 
-        int32_t h = (int32_t)(v);
-        if (h < 2) {
-            h = 2;
+        int32_t h = (int32_t)(v * (float)MAX_H / 255.0f);
+        if (h < 3) {
+            h = 3;
         }
-        if (h > 255) {
-            h = 255;
+        s_bar_h[i] = h;
+        lv_obj_set_height(s_bar[i], h);          /* 底部锚定，只改高度 */
+
+        const float t = (float)h / (float)MAX_H;
+        const uint8_t tier = (t > 0.78f) ? 3 : ((t > 0.52f) ? 2 : ((t > 0.26f) ? 1 : 0));
+        if (tier != s_tier[i]) {
+            s_tier[i] = tier;
+            set_tier_color(s_bar[i], tier);
         }
-        s_bar_h[i] = h * CHART_H / 255;
-        lv_chart_set_value_by_id(s_chart, s_ser, i, h);
     }
-    lv_chart_refresh(s_chart);          /* ★ 一次绘制，1 个 draw task */
 
-    /* ---- 粒子：与柱顶碰撞反弹 ---- */
-    const float slot = (float)CHART_W / (float)N_BARS;
-    const int32_t base_y = CHART_Y + CHART_H;
-
+    /* 粒子：落到哪根柱就按那根的高度弹回 */
+    const float slot = (float)SPAN / (float)N_BARS;
     for (int i = 0; i < N_DOTS; i++) {
         dot_t *d = &s_dots[i];
 
@@ -104,30 +137,30 @@ void spectrum_page_step(void)
         d->x  += d->vx;
         d->y  += d->vy;
 
-        if (d->x < (float)CHART_X) {
-            d->x = (float)CHART_X;
+        if (d->x < (float)LEFT_X) {
+            d->x = (float)LEFT_X;
             d->vx = fabsf(d->vx) * 0.85f;
         }
-        if (d->x > (float)(CHART_X + CHART_W - DOT_SZ)) {
-            d->x = (float)(CHART_X + CHART_W - DOT_SZ);
+        if (d->x > (float)(LEFT_X + SPAN - DOT_SZ)) {
+            d->x = (float)(LEFT_X + SPAN - DOT_SZ);
             d->vx = -fabsf(d->vx) * 0.85f;
         }
 
-        int b = (int)((d->x - (float)CHART_X) / slot);
+        int b = (int)((d->x - (float)LEFT_X) / slot);
         if (b < 0) { b = 0; }
         if (b >= N_BARS) { b = N_BARS - 1; }
 
-        const float surface = (float)(base_y - s_bar_h[b]);
+        const float surface = (float)(BASE_Y - s_bar_h[b]);
         if (d->y > surface - DOT_SZ) {
             d->y  = surface - DOT_SZ;
             d->vy = -fabsf(d->vy) * 0.75f;
-            d->vx += (((float)((i * 37) % 100) / 100.0f) - 0.5f) * 1.4f;
+            d->vx += (((float)((i * 37) % 100) / 100.0f) - 0.5f) * 1.5f;
             if (fabsf(d->vy) < 2.0f) {
-                d->vy = -3.0f - (float)((i * 11) % 10) * 0.5f;
+                d->vy = -3.5f - (float)((i * 11) % 10) * 0.5f;
             }
         }
-        if (d->y < (float)(CHART_Y - 40)) {
-            d->y = (float)(CHART_Y - 40);
+        if (d->y < 40.0f) {
+            d->y = 40.0f;
             d->vy = fabsf(d->vy) * 0.6f;
         }
 
@@ -158,35 +191,21 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(s_root, 0, 0);
 
-    /* ★ 一个 chart 装 96 根柱子：每帧 1 个 draw task */
-    s_chart = lv_chart_create(s_root);
-    lv_obj_set_pos(s_chart, CHART_X, CHART_Y);
-    lv_obj_set_size(s_chart, CHART_W, CHART_H);
-    lv_chart_set_type(s_chart, LV_CHART_TYPE_BAR);
-    lv_chart_set_point_count(s_chart, N_BARS);
-    lv_chart_set_range(s_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 255);
-    lv_chart_set_div_line_count(s_chart, 0, 0);      /* 不要网格线：省绘制 */
-    lv_obj_set_style_bg_opa(s_chart, LV_OPA_0, 0);   /* 不要底：省绘制 */
-    lv_obj_set_style_border_width(s_chart, 0, 0);
-    lv_obj_set_style_pad_all(s_chart, 0, 0);
-    lv_obj_set_style_line_width(s_chart, 0, LV_PART_ITEMS);   /* 柱子不要描边 */
+    for (int i = 0; i < N_BARS; i++) {
+        lv_obj_t *b = lv_obj_create(s_root);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, BAR_W, 3);
+        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, LEFT_X + i * (SPAN / N_BARS), -32);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_style_radius(b, 3, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_VER, 0);
+        set_tier_color(b, 0);
+        s_bar[i] = b;
+        s_bar_h[i] = 3;
+        s_tier[i] = 0;
+    }
 
-    /* ★ 柱子的观感全靠 item 样式，**不增加绘制次数**（还是 1 个 draw task）：
-     *   每根柱自身纵向渐变：底青蓝 → 顶橙红，于是"越高越暖"，和参照图一致。
-     *   加 1px 圆角去掉生硬的直角。 */
-    lv_obj_set_style_bg_color(s_chart, lv_color_make(0x28, 0xC8, 0xE8), LV_PART_ITEMS);
-    lv_obj_set_style_bg_grad_color(s_chart, lv_color_make(0xF2, 0x6A, 0x30), LV_PART_ITEMS);
-    lv_obj_set_style_bg_grad_dir(s_chart, LV_GRAD_DIR_VER, LV_PART_ITEMS);
-    lv_obj_set_style_bg_opa(s_chart, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_radius(s_chart, 2, LV_PART_ITEMS);
-    lv_obj_set_style_border_width(s_chart, 0, LV_PART_ITEMS);
-    lv_obj_set_style_pad_column(s_chart, 1, LV_PART_ITEMS);   /* 柱子间 1px：密但不糊 */
-
-    s_ser = lv_chart_add_series(s_chart, lv_color_make(0x35, 0xC8, 0xF0),
-                                LV_CHART_AXIS_PRIMARY_Y);
-    lv_chart_set_all_value(s_chart, s_ser, 2);
-
-    /* 粒子 */
     for (int i = 0; i < N_DOTS; i++) {
         lv_obj_t *d = lv_obj_create(s_root);
         lv_obj_remove_style_all(d);
@@ -197,7 +216,6 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
         s_dot[i] = d;
     }
 
-    /* 返回键 */
     lv_obj_t *back = lv_obj_create(s_root);
     lv_obj_remove_style_all(back);
     lv_obj_set_size(back, 64, 64);
@@ -217,7 +235,7 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
         lv_obj_set_pos(s_dot[i], (int32_t)s_dots[i].x, (int32_t)s_dots[i].y);
     }
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
-    ESP_LOGI(TAG, "chart-based: %d bars in ONE object, %d dots", N_BARS, N_DOTS);
+    ESP_LOGI(TAG, "object bars: %d bars (%dpx) + %d dots", N_BARS, BAR_W, N_DOTS);
     return s_root;
 }
 

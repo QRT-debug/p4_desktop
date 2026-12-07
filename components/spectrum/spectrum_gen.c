@@ -252,19 +252,22 @@ bool spectrum_gen_step(uint8_t *out)
      *   0.75 会把中间值抬到 200+，整圈变成"全是蓝长柱"；
      *   出厂那种观感是"多数柱只有 20% 长（淡紫），少数顶到 100%（蓝）"，
      *   也就是分布严重偏斜 —— gamma > 1 才有这个效果。 */
-    const float floor_db = db_max - 50.0f;
+    /* ★ 2026-12-08 调：原参数（50dB + gamma2 + 低于 22 灭零）是给"圆形环那种稀疏长柱"调的，
+     *   用在**全屏密频谱**上会把大部分 bin 压成 0 ⇒ 只剩底部一条"水位线"（照片已证）。
+     *   密频谱要的是**连续起伏**：范围收窄到 30dB、gamma 1.0、不灭零。 */
+    const float floor_db = db_max - 30.0f;
     for (int i = 0; i < SPEC_BINS; i++) {
-        float t = (db[i] - floor_db) / 50.0f;
+        /* ★ 高频补偿：音乐能量天然集中在中低频，48 个 bin 铺到 16kHz 时右半边基本是 0
+         *   （实测 raw 末段 37/0）⇒ 不补偿就只剩左边有柱子。每 bin 约 +0.45dB。 */
+        const float tilt = (float)i * 0.45f;
+        float t = (db[i] + tilt - floor_db) / 30.0f;
         if (t < 0.0f) {
             t = 0.0f;
         }
         if (t > 1.0f) {
             t = 1.0f;
         }
-        int v = (int)(255.0f * powf(t, 2.0f));
-        if (v < 22) {
-            v = 0;      /* 低于 9% 直接灭掉：否则每根只露几个像素，看着像"细毛边" */
-        }
+        int v = (int)(255.0f * t);
         if (v > s_out[i]) {
             s_out[i] = (uint8_t)v;                      /* 上升快 */
         } else {
