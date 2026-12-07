@@ -55,6 +55,7 @@ LV_IMAGE_DECLARE(img_lv_demo_music_wave_bottom);
 
 typedef struct {
     lv_obj_t *root;
+    lv_obj_t *cover;
     lv_obj_t *ring;
     lv_obj_t *title;
     lv_obj_t *artist;
@@ -215,12 +216,15 @@ lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
         /* 圆盘底色 = 封面底色；再贴 demo 的 176×175 封面（ARGB，自带圆形 alpha） */
         lv_obj_set_style_bg_color(s_refs.ring, lv_color_mix(th->card, th->text_muted, 235), 0);
         lv_obj_t *cover = lv_image_create(s_refs.ring);
+        s_refs.cover = cover;
         lv_image_set_src(cover, &img_lv_demo_music_cover_1);
-        lv_image_set_antialias(cover, false);
+        /* ★ 必须开抗锯齿：封面要按低音放大（≠1.0×），关掉就是最近邻放大，
+         *   PNG 自己的柔和 alpha 边会被放成锯齿。出厂在 scale=256 时不重采样，所以看不出来。 */
+        lv_image_set_antialias(cover, true);
         /* ★ 出厂会按低音把封面放大：lv_image_set_scale(album, LV_SCALE_NONE + spectrum[i][0])
-         *   低音 0..76 ⇒ 1.00×..1.30×。这里先取一个典型值 1.13×，接真 FFT 后再动态驱动。
-         *   不缩放的话封面比圆盘小一圈，柱脚会露出一圈白环（对照器里一眼就看出来）。 */
-        lv_image_set_scale(cover, 256 + 32);
+         *   ★ 实测：band0（低音）最大只有 17，不是 76 ⇒ 出厂封面实际只在 **1.00~1.07×** 之间。
+         *   默认就用 256（1.00×，不重采样，边缘光滑）；接真数据后再由喂数据的一方驱动。 */
+        lv_image_set_scale(cover, 256);
         lv_obj_center(cover);
         lv_obj_remove_flag(cover, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -341,4 +345,13 @@ lv_obj_t *player_page_get_ring(lv_obj_t *page)
 {
     (void)page;
     return s_refs.ring;
+}
+
+void player_page_set_cover_scale(lv_obj_t *page, uint16_t scale256)
+{
+    (void)page;
+    if (s_refs.cover == NULL) {
+        return;
+    }
+    lv_image_set_scale(s_refs.cover, (scale256 < 256U) ? 256U : scale256);
 }

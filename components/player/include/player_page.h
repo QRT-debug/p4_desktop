@@ -53,6 +53,12 @@ void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n);
 /** 拿内部的环对象（调试用，可 NULL） */
 lv_obj_t *player_page_get_ring(lv_obj_t *page);
 
+/**
+ * @brief 设封面缩放（出厂用 LV_SCALE_NONE + 低音值 0..76 ⇒ 256..332）
+ *        低音为 0 时是 256（1.00×，不重采样）；放大后需要抗锯齿，否则出锯齿。
+ */
+void player_page_set_cover_scale(lv_obj_t *page, uint16_t scale256);
+
 #ifdef __cplusplus
 }
 #endif
