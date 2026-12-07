@@ -19,13 +19,13 @@
 
 static const char *TAG = "spectrum_page";
 
-#define N_BARS  48
-#define BAR_W   20
+#define N_BARS  32
+#define BAR_W   28
 #define LEFT_X  8
 #define SPAN    1008
 #define BASE_Y  568            /* 柱脚 */
 #define MAX_H   330
-#define N_DOTS  16
+#define N_DOTS  12
 #define DOT_SZ  7
 
 typedef struct {
@@ -68,8 +68,9 @@ static void set_tier_color(lv_obj_t *bar, uint8_t tier)
     case 1:  c = lv_color_make(0x40, 0xC8, 0xA0); break;
     default: c = lv_color_make(0x28, 0xB8, 0xE8); break;
     }
+    /* ★ 不做渐变：实测渐变让整页从 35ms 涨到 45ms（19 万像素逐点混合）。
+     *   改成分档纯色，靠"越高越暖"的四档色来体现层次。 */
     lv_obj_set_style_bg_color(bar, c, 0);
-    lv_obj_set_style_bg_grad_color(bar, lv_color_make(0xF2, 0x6A, 0x30), 0);
 }
 
 void spectrum_page_step(void)
@@ -199,7 +200,6 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
         lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
         lv_obj_set_style_radius(b, 3, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_VER, 0);
         set_tier_color(b, 0);
         s_bar[i] = b;
         s_bar_h[i] = 3;
