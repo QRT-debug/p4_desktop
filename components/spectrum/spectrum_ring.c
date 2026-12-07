@@ -214,7 +214,10 @@ static void ring_render(lv_event_t *e)
 
         /* 重排过渡帧数：demo 是 20 帧（0.66s），实测会把鼓点"磨平"、显得慢半拍。
          *   改 6 帧（0.2s）：位置切换更干脆，节奏感更强。 */
-        const int32_t amax = 5;
+        /* ★ 2026-12-08：5 → **15 帧（0.5s）**。原来错位每 5 帧一次 ≈170ms，
+         *   和鼓点（100~200ms）同一时间尺度 ⇒ 两个动作抢注意力，眼睛难对鼓点。
+         *   放到 0.5s 后：鼓点快、位移慢，时间尺度分开了 ⇒ 既能跟鼓点、又保留动的观感。 */
+        const int32_t amax = 15;
         int32_t animv = (int32_t)(ctx->frame_i - ctx->lane_ofs_start);
         if (animv > amax) {
             animv = amax;
@@ -426,7 +429,8 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
     if (bands[0] > 12) {                            /* 有鼓点 */
-        if ((int32_t)ctx->frame_i - ctx->last_bass > 5) {
+        /* 错位触发间隔与上面的 amax 同步，否则插值没走完就被打断（会显得黏） */
+        if ((int32_t)ctx->frame_i - ctx->last_bass > 15) {
             ctx->bass_cnt++;
             ctx->last_bass = (int32_t)ctx->frame_i;
             if (ctx->bass_cnt >= 2) {               /* 连续两次 ⇒ 重排一次 */
