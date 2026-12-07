@@ -1,0 +1,99 @@
+I (35286) diag: render: avg 17.30 ms  max 17.67 ms   50 fps
+W (35322) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (36306) diag: render: avg 17.29 ms  max 17.33 ms   51 fps
+I (36379) fps: avg=50 fps
+W (36522) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (36900) diag: cpu: lvgl  38.4% of one core   (25 tasks, 2001001 us window)
+I (37306) diag: render: avg 17.34 ms  max 18.01 ms   50 fps
+W (37689) app: bins48: 236 230 255 255 255 | 223 250 255 255 | 255 255 255 255
+I (38315) diag: render: avg 17.99 ms  max 21.28 ms   50 fps
+I (38383) fps: avg=50 fps
+W (38889) app: bins48: 213 230 120 150 67 | 177 214 255 208 | 161 87 53 16
+I (38904) diag: cpu: lvgl  39.3% of one core   (25 tasks, 2003338 us window)
+I (39333) diag: render: avg 18.11 ms  max 18.98 ms   51 fps
+W (40093) app: bins48: 177 219 194 159 141 | 210 190 232 148 | 107 54 1 0
+I (40334) diag: render: avg 17.97 ms  max 18.36 ms   50 fps
+I (40383) fps: avg=50 fps
+I (40904) diag: cpu: lvgl  38.9% of one core   (25 tasks, 2000662 us window)
+W (41269) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (41353) diag: render: avg 17.32 ms  max 18.24 ms   51 fps
+I (42373) diag: render: avg 17.31 ms  max 18.17 ms   51 fps
+I (42383) fps: avg=50 fps
+W (42449) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (42905) diag: cpu: lvgl  38.4% of one core   (25 tasks, 2000977 us window)
+I (43373) diag: render: avg 17.29 ms  max 17.76 ms   50 fps
+W (43649) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (44383) fps: avg=50 fps
+I (44393) diag: render: avg 17.30 ms  max 17.60 ms   51 fps
+W (44849) app: bins48: 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0
+I (44906) diag: cpu: lvgl  38.3% of one core   (25 tasks, 2000998 us window)
+I (45397) diag: render: avg 17.51 ms  max 21.35 ms   50 fps
+W (46058) app: bins48: 214 231 167 203 79 | 228 201 179 217 | 166 103 39 0
+I (46383) fps: avg=50 fps
+I (46398) diag: render: avg 18.26 ms  max 19.23 ms   50 fps
+I (46907) diag: cpu: lvgl  39.7% of one core   (25 tasks, 2000996 us window)
+W (47185) app: bins48: 232 244 199 193 117 | 255 167 235 235 | 202 129 37 40
+W (48195) app: bins48: 176 135 186 198 34 | 199 230 150 193 | 111 103 111 32
+I (48387) fps: avg=11 fps
+I (48908) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000997 us window)
+W (49206) app: bins48: 174 77 98 176 127 | 249 155 150 179 | 111 13 3 3
+W (50216) app: bins48: 217 252 194 219 208 | 196 153 147 189 | 114 90 4 1
+I (50387) fps: avg=0 fps
+I (50909) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001022 us window)
+W (51227) app: bins48: 220 149 184 255 175 | 221 153 190 218 | 155 107 76 78
+W (52237) app: bins48: 124 138 190 181 146 | 249 142 129 191 | 129 64 51 9
+I (52387) fps: avg=0 fps
+I (52910) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000979 us window)
+W (53249) app: bins48: 124 108 92 120 158 | 132 146 133 129 | 72 1 4 6
+W (54260) app: bins48: 208 231 122 218 167 | 185 235 255 199 | 170 89 39 9
+I (54387) fps: avg=0 fps
+I (54911) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001005 us window)
+W (55270) app: bins48: 198 248 204 202 176 | 205 232 255 231 | 194 122 42 1
+W (56281) app: bins48: 177 122 180 133 118 | 248 150 157 163 | 131 29 37 29
+I (56387) fps: avg=0 fps
+I (56912) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000994 us window)
+W (57291) app: bins48: 198 255 97 137 144 | 138 190 212 211 | 164 74 23 19
+W (58302) app: bins48: 218 255 82 142 142 | 188 189 253 209 | 166 103 18 3
+I (58387) fps: avg=0 fps
+I (58913) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001000 us window)
+W (59312) app: bins48: 139 161 182 156 163 | 141 202 149 219 | 128 73 15 2
+W (60323) app: bins48: 109 160 232 152 139 | 255 160 132 152 | 105 73 45 49
+I (60387) fps: avg=0 fps
+I (60914) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001000 us window)
+W (61333) app: bins48: 245 251 176 150 160 | 188 136 115 147 | 158 184 181 127
+W (62344) app: bins48: 165 240 196 127 255 | 176 102 126 135 | 113 92 103 22
+I (62387) fps: avg=0 fps
+I (62915) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001001 us window)
+W (63354) app: bins48: 188 239 137 152 128 | 205 176 142 127 | 67 11 63 3
+W (64365) app: bins48: 221 251 208 91 127 | 170 117 149 161 | 160 89 121 63
+I (64387) fps: avg=0 fps
+I (64917) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001080 us window)
+W (65375) app: bins48: 145 255 238 244 214 | 200 188 193 214 | 179 131 125 71
+W (66386) app: bins48: 179 233 232 255 255 | 193 194 186 180 | 176 159 118 40
+I (66387) fps: avg=0 fps
+I (66917) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000918 us window)
+W (67396) app: bins48: 247 190 105 204 107 | 185 132 104 121 | 119 128 125 54
+I (68387) fps: avg=0 fps
+W (68407) app: bins48: 255 209 131 194 115 | 207 141 146 134 | 112 97 39 4
+I (68918) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001001 us window)
+W (69417) app: bins48: 255 171 141 162 113 | 206 128 138 120 | 89 80 16 9
+I (70387) fps: avg=0 fps
+W (70428) app: bins48: 245 196 138 255 139 | 148 112 137 95 | 102 83 79 56
+I (70920) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001066 us window)
+W (71438) app: bins48: 210 227 199 127 141 | 144 140 173 247 | 129 141 157 44
+I (72387) fps: avg=0 fps
+W (72449) app: bins48: 141 255 177 192 125 | 181 174 140 137 | 104 67 37 21
+I (72920) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000933 us window)
+W (73460) app: bins48: 216 235 194 144 149 | 208 195 158 100 | 111 152 197 73
+I (74387) fps: avg=0 fps
+W (74471) app: bins48: 179 221 169 255 169 | 223 192 175 251 | 141 208 51 72
+I (74921) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001008 us window)
+W (75481) app: bins48: 224 250 116 151 184 | 154 130 139 143 | 137 142 86 48
+I (76387) fps: avg=0 fps
+W (76492) app: bins48: 226 215 98 84 78 | 172 115 108 103 | 145 147 91 33
+I (76922) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2000993 us window)
+W (77503) app: bins48: 232 228 147 106 135 | 154 133 180 104 | 133 96 23 4
+I (78387) fps: avg=0 fps
+W (78513) app: bins48: 255 224 148 110 30 | 173 111 141 115 | 102 101 3 3
+I (78923) diag: cpu: lvgl   0.1% of one core   (25 tasks, 2001006 us window)
+W (79524) app: bins48: 255 228 167 112 227 | 255 147 162 130 | 67 105 22 47

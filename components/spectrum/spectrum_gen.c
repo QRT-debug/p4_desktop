@@ -102,12 +102,14 @@ void spectrum_gen_init(int sample_rate)
     s_rb_count = 0;
     memset(s_out, 0, sizeof(s_out));
 
-    /* 对数分带：50 Hz .. 16 kHz，48 段，**严格递进不重叠**。
+    /* 对数分带：50 Hz .. **8 kHz**，48 段，**严格递进不重叠**。
+     * ★ 2026-12-08 实测：上限 16kHz 时后 1/4 频带的原始值恒为 0（音乐到 8kHz 以上没能量），
+     *   48 根柱右半边永远贴地 = 看起来像"水位线"。收到 8kHz 让柱子落在有内容的地方。
      * 之前相邻频带会落进同一个 FFT bin ⇒ 出现 237,237,237 这种重复值，
      * 画出来像一根特别粗的柱子（低频段尤其明显）。 */
     const double nyq = (double)s_sample_rate / 2.0;
     double f_lo = 50.0;
-    double f_hi = (nyq < 16000.0) ? nyq : 16000.0;
+    double f_hi = (nyq < 8000.0) ? nyq : 8000.0;
     const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
     int prev_hi = 1;
     for (int i = 0; i < SPEC_BINS; i++) {

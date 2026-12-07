@@ -114,6 +114,17 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 4. **FFT 必须离开 LVGL 核**：`xTaskCreatePinnedToCore(fft, ..., 1)`，算好放全局变量；
    LVGL 核只读值+画。实测同核算：CPU 101%、帧率 51→35；分核后 **CPU 37%、稳定 50fps**。
 5. **30fps 是本板稳定点**。定时器 20ms（50fps）时 CPU 冲到 146%、帧率反掉到 34。
+7. ★★★ **`enable_ppa_accel = true` 会让整屏刷新永久卡死**（2026-12-08 实测，已定位）：
+   表现 = 音频照常播放、`fps` 归零、触摸无响应（返回键点不动）、`cpu: lvgl 0.1%`。
+   机理：适配层用 PPA 做刷屏，**大块（整屏）传输时收不到完成回调** ⇒ LVGL 认为"仍在刷"，
+   不再发起下一次刷新。只在"整屏重绘"时触发（打开全屏页面 / 放歌让环动起来）。
+   ⇒ **`board_display.c` 里必须保持 `enable_ppa_accel = false`**，打开前先验证 PPA 路径。
+   定位过程：`uxTaskGetSystemState` 看任务状态 → 循环内加心跳 → 包住 `lv_timer_handler` 计时，
+   发现卡在一次刷新里（心跳停、fps 0），最后用"关 PPA"复验（16 秒内 16 次心跳、稳定 30fps）。
+
+8. **两个视图的实测开销（放歌时）**：播放页的环 **17~66ms 抖动（15~38fps）**；
+   频谱页（32 根对象柱）**28ms 稳定（30fps）**。要提帧率，先动环，不是频谱页。
+
 6. 画布（`lv_canvas`）在本工程实测**数据在跑但屏幕不刷新**（fps=0），128 字节对齐也没救，
    暂时不要用它做全屏动效。
 

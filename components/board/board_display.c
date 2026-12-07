@@ -149,10 +149,13 @@ esp_err_t board_display_init(void)
             .ver_res              = BOARD_LCD_V_RES,
             .buffer_height        = 50,
             .use_psram            = false,
-            .enable_ppa_accel     = false,   /* 先关；做动画时再开 */
-            .require_double_buffer = false,
+            /* ★ 2026-12-08 改回 false：PPA 参与刷新后，**整屏刷新会永久卡住**
+             *   （timer_handler 之后不再有刷新完成回调，fps 归零）。
+             *   在确认 PPA 路径可用前不要打开。 */
+            .enable_ppa_accel     = false,
+                        .require_double_buffer = false,
         },
-        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_TRIPLE_PARTIAL,
+                .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_TRIPLE_PARTIAL,
     };
     s_disp = esp_lv_adapter_register_display(&disp_cfg);
     ESP_RETURN_ON_FALSE(s_disp != NULL, ESP_FAIL, TAG, "register display failed");

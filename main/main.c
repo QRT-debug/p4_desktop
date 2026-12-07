@@ -31,6 +31,7 @@
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_timer.h"
 
 static const char *TAG = "app";
 
@@ -118,20 +119,12 @@ static void player_spec_tick(lv_timer_t *t)
         bands[i] = g_bands4[i];
     }
 
-    /* ★ 两个视图**互斥**：只算当前可见的那个。
-     *   以前每帧两个都算：全屏页开着时，播放器的环虽被隐藏，仍在算半径+刷样式 = 白烧 CPU。 */
+    /* ★ 两个视图**互斥**：只更新当前可见的那个（全屏页开着时不必再算环）。 */
     if (spectrum_page_visible()) {
         spectrum_page_set_bins(bins48);
         spectrum_page_step();
     } else {
         player_page_set_bands4(s_player, bands);
-    }
-
-    /* 遥测（临时）：每秒打一次 4 个频带，用来在看不到面板时确认"音频→FFT→环"真的在跑。
-     * 数值在变 ⇒ 链路通；全是 0 ⇒ tap 没接上或没在放音。 */
-    static int tick;
-    if ((tick++ % 30) == 0) {  /* 1Hz：正常使用别刷屏 */
-        ESP_LOGI(TAG, "bands: %u %u %u %u", bands[0], bands[1], bands[2], bands[3]);
     }
 }
 
@@ -207,30 +200,27 @@ static inline void ui_unlock(void) { esp_lv_adapter_unlock(); }
 /* 从频谱页返回：把播放页显示回来 */
 static void on_close_spectrum(void)
 {
-    if (ui_lock()) {
-        if (s_player != NULL) {
-            lv_obj_remove_flag(s_player, LV_OBJ_FLAG_HIDDEN);
-        }
-        ui_unlock();
+    /* ★ 这个回调由 LVGL 事件触发 ⇒ 本来就在 LVGL 任务里，不需要再加锁。
+     *   在刷新进行中再去抢适配层的锁，实测会让刷新回调等锁 ⇒ 主循环停摆（fps 归零）。 */
+    if (s_player != NULL) {
+        lv_obj_remove_flag(s_player, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
 /* 右上角按钮 → 全屏频谱页（必须在 ui_lock/ui_unlock 定义之后） */
 static void on_open_spectrum(void)
 {
-    if (ui_lock()) {
-        static bool created;
-        if (!created) {
-            spectrum_page_create(NULL);                 /* 首次点击才建（省内部 RAM） */
-            spectrum_page_set_close_cb(on_close_spectrum);
-            created = true;
-        }
-        if (s_player != NULL) {
-            lv_obj_add_flag(s_player, LV_OBJ_FLAG_HIDDEN);   /* 两层同时渲染 = 卡 */
-        }
-        spectrum_page_show(true);
-        ui_unlock();
+    /* ★ 同上：事件回调在 LVGL 任务里，**不要加锁**（加了会在刷新中互等）。 */
+    static bool created;
+    if (!created) {
+        spectrum_page_create(NULL);                 /* 首次点击才建（省内部 RAM） */
+        spectrum_page_set_close_cb(on_close_spectrum);
+        created = true;
     }
+    if (s_player != NULL) {
+        lv_obj_add_flag(s_player, LV_OBJ_FLAG_HIDDEN);
+    }
+    spectrum_page_show(true);
 }
 
 /* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */

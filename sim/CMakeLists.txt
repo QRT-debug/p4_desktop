@@ -184,3 +184,25 @@ if(EXISTS "${REF_GUI}/lv_demo_music.c")
                     "$<TARGET_FILE_DIR:p4_sim_compare>")
     endif()
 endif()
+
+# ---------------- 全屏频谱页（PC 上迭代观感） ----------------
+add_executable(p4_sim_spectrum
+    main_spectrum.c
+    "${PLAYER_DIR}/spectrum_page.c"
+    "${SPEC_DIR}/spectrum_gen.c"
+)
+target_include_directories(p4_sim_spectrum PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}"
+    "${PLAYER_DIR}/include"
+    "${THEME_DIR}/include"
+    "${SPEC_DIR}/include"
+)
+target_compile_definitions(p4_sim_spectrum PRIVATE P4_SIM=1)
+target_link_libraries(p4_sim_spectrum PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_spectrum POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_spectrum>")
+endif()
