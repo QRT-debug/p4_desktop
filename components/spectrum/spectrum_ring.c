@@ -42,6 +42,11 @@ typedef struct {
 
 /* 峰值每帧下落多少像素。30fps 下 4px/帧 ⇒ 72px（满幅）约 0.6 秒落完。 */
 #define RING_PEAK_FALL   4
+/* ★ 峰值每帧最多上升多少像素。不加限制时，上游一帧从 30 跳到 90 就是"抽搐"：
+ *   4 带包络是"起 0.95 / 落 0.41"，遇到强弱交替的节奏，低频值会一帧上去、一帧掉一半、
+ *   又一帧上去 ⇒ 柱子逐帧上下弹（用户："特定节奏里长柱像抽搐"）。
+ *   18px/帧 ⇒ 满幅 72px 约 4 帧（0.13s）冲到顶：依然有冲击力，但不会一格跳半屏。 */
+#define RING_PEAK_RISE   18
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
@@ -275,7 +280,9 @@ static void ring_render(lv_event_t *e)
             {
                 uint16_t *pk = &ctx->peak_r[i];
                 if (v >= (int32_t)(*pk)) {
-                    *pk = (uint16_t)v;
+                    /* 上升限速：不再"一帧到位"，避免逐帧抽搐 */
+                    const int32_t step = v - (int32_t)(*pk);
+                    *pk = (uint16_t)((int32_t)(*pk) + ((step > RING_PEAK_RISE) ? RING_PEAK_RISE : step));
                 } else if ((int32_t)(*pk) > RING_PEAK_FALL) {
                     *pk = (uint16_t)((int32_t)(*pk) - RING_PEAK_FALL);
                     if ((int32_t)(*pk) < v) {
