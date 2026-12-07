@@ -46,7 +46,8 @@ typedef struct {
  *      一阶平滑每帧都走一点点，没有台阶，同时把数值的小抖动平均掉。
  *   RING_RISE_PCT 大 ⇒ 鼓点更冲；RING_FALL_PCT 小 ⇒ 回落更有过程（大 = 落更快）。 */
 #define RING_RISE_PCT    55
-#define RING_FALL_PCT    12
+#define RING_FALL_PCT    20   /* ★ 12 时从 176 落回 90 要 15~20 帧（0.5~0.7s）⇒ 长柱"保持"感明显
+                                （用户反馈）。20 ⇒ 约 5~6 帧（0.17s）：仍有可见的回落过程，但不会挂着。 */
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
