@@ -33,24 +33,7 @@ typedef struct {
     uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
     uint32_t bass_cnt;
     int32_t  last_bass;
-    int32_t  rot_deg;           /* ★ 整体旋转角（度）：图案转，而不是值在位置上换 */
-
-    /* ★ 峰值保持（peak-hold）：每格的"最高点"，弹起立刻跟上、落下按固定速度递减。
-     *   鼓点的"力度"来自弹起够快，"过程"来自落下够慢——两者本来冲突，
-     *   分开处理就不冲突了（用户："长的柱子是直接出来消失，没有节奏感的过程"）。 */
-    uint16_t peak_r[24];
 } ring_ctx_t;
-
-/* ★ 运动平滑：每帧向目标逼近的百分比（一阶平滑 / attack-release）。
- *   ★★ 不要用"死区"：死区让差值小于阈值时**完全不动**，于是柱子运动变成阶梯
- *      （差 3px 不动、差 8px 跳 18px）⇒ 用户直接反馈"更卡了"。
- *      一阶平滑每帧都走一点点，没有台阶，同时把数值的小抖动平均掉。
- *   RING_RISE_PCT 大 ⇒ 鼓点更冲；RING_FALL_PCT 小 ⇒ 回落更有过程（大 = 落更快）。 */
-#define RING_RISE_PCT    100   /* ★ 100 = 环层不再平滑，直接跟随上游。
-                                ★★ 平滑只能做一层：上游 attack 0.50 已经把抖动吃掉了，
-                                这里再来 55% ⇒ 实际每帧只走 27% ⇒ 弹跳感被抵消（用户："几乎没有弹跳感"）。 */
-#define RING_FALL_PCT    25   /* ★ 12 时从 176 落回 90 要 15~20 帧（0.5~0.7s）⇒ 长柱"保持"感明显
-                                （用户反馈）。20 ⇒ 约 5~6 帧（0.17s）：仍有可见的回落过程，但不会挂着。 */
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
@@ -86,15 +69,7 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   1 = 开（默认）：有"动"的感觉，中心对称下读作整圈在转——用户认为关掉"好呆"；
  *   0 = 关：柱子只跟本格，打点最清楚，但整体看着很呆板。
  *   以后要切换只改这一个数。 */
-/* ★★ 2026-12-08 定稿：**关掉**重排。
- *   重排的本意是"每两拍换个位置"制造活气，但它做的是"把一个强频带换到某根柱子头上"：
- *   那根柱子的长度不是"弹起来"，而是"接管一个强值然后握住" ⇒ 必然表现为
- *   "突然变长（像直接出现）" + "长时间停在高位（明显保持）"。
- *   用户的注意力正好集中在长柱上，这两个特征就格外刺眼。
- *   关掉后：每根柱子只反映自己位置的频带 ⇒ 变化就是"鼓点弹起 + 回落"，
- *   不会突然变成别的值，也就不会出现"握住"的状态。
- *   想要活气，靠"起 55% / 落 20% 的包络 + 灵敏鼓点检测"已经够。 */
-#define RING_RESHUFFLE   0
+#define RING_RESHUFFLE   1
 
 /* ★ 错位相关的两个参数必须**分开**（2026-12-08 踩过）：
  *   原来只有一个 amax，它同时是"错位间隔"和"长度混合时长" ⇒ 调大虽然让旋转变慢，
@@ -102,12 +77,7 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   RING_STEP  = 多久错位一次（大 = 旋转慢、不抢鼓点）
  *   RING_BLEND = 每次错位用几帧混合（小 = 跟手有力，大 = 发钝） */
 #define RING_STEP_FRAMES    15   /* 错位间隔：15 帧 ≈ 0.5s */
-/* ★★ 2026-12-08 实测：重排会让柱子长度**一帧内跳 50~64 像素**（`bands` 平稳、`peak` 猛跳，
- *   串口日志已抓到），BLEND=2 帧时 66ms 跳 50px ⇒ 肉眼就是"抽搐"。
- *   拉到 8 帧（0.27s）后，同样的跳跃变成看得见的滑动。
- *   注意：鼓点的"力度"来自 4 带包络（spectrum_gen），**与这个参数无关**，
- *   所以这里拉长不会让打点变软（上次误以为有关，是因为同时把 STEP 也改了）。 */
-#define RING_BLEND_FRAMES    4
+#define RING_BLEND_FRAMES    2   /* 混合时长：2 帧 ≈ 66ms（快速切换，保住力度） */
 
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
@@ -279,41 +249,17 @@ static void ring_render(lv_event_t *e)
             /* 位置重排：jj/kk 是本格的"上一个/下一个"偏移位置，两者之间用 animv 插值 ⇒
              * 每两拍错位一格。中心对称下这一移位读作"整圈转 15°"，就是用户喜欢的"旋转感"；
              * 关掉（RING_RESHUFFLE=0）后柱子只跟本格，打点最清楚但观感很呆。 */
-            /* ★★★ 2026-12-08 重排的正确实现：**转角度，不换值**。
-             *   以前的重排是"把强频带换给某根柱子" ⇒ 那根柱子长度突变（抽搐）、
-             *   然后握住别人的值不动（保持）。只要重排是"换值"，这两个毛病就不可能消除。
-             *   现在：每个扇区的值固定跟着自己的位置（idx = i），**整体旋转角 rot_deg**
-             *   让 24 个扇区一起转 ⇒ 图案整体在转（有动感、有节奏），
-             *   而每根柱子的长度始终只反映自己的频带 ⇒ 弹跳清楚、不抽、不保持。 */
+#if RING_RESHUFFLE
+            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
+            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+#else
             const int jj = idx;
             const int kk = idx;
-            int32_t v = (int32_t)radv[idx];
+#endif
+            int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
                 v = v_limit;
-            }
-
-            /* ★ 一阶平滑（attack / release）：上升按 55%/帧逼近，下降按 12%/帧。
-             *   上升快 ⇒ 鼓点有力度；下降慢 ⇒ 消失有过程；每帧都动 ⇒ 没有阶梯感。
-             *   这就是把"抽搐 / 保持 / 卡顿"三个毛病一次解决的办法。 */
-            {
-                uint16_t *pk = &ctx->peak_r[i];
-                const int32_t pv = (int32_t)(*pk);
-                const int32_t d = v - pv;
-                if (d > 0) {
-                    int32_t step = (d * RING_RISE_PCT) / 100;
-                    if (step < 1) {
-                        step = 1;
-                    }
-                    *pk = (uint16_t)(pv + step);
-                } else if (d < 0) {
-                    int32_t step = ((-d) * RING_FALL_PCT) / 100;
-                    if (step < 1) {
-                        step = 1;
-                    }
-                    *pk = (uint16_t)(pv - step);
-                }
-                v = (int32_t)(*pk);
             }
 
             /* 柱长比例 0..1 → 两段渐变（浅色→中色→亮色） */
@@ -328,8 +274,8 @@ static void ring_render(lv_event_t *e)
             dsc.color = (t > stop_peak) ? th->spec_peak
                       : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
-            const int32_t deg0 = (i * 15 - 90 + ctx->rot_deg + 720) % 360;
-            const int32_t deg1 = (deg0 + 13) % 360;
+            const int32_t deg0 = i * 15 - 90;
+            const int32_t deg1 = deg0 + 13;
             dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
             dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
             dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
@@ -486,30 +432,8 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     ctx->demo_layout = true;
     memcpy(ctx->bands4, bands, 4);
 
-    /* 临时取证（30Hz，只记满 90 帧=3 秒就自动停，不刷屏）：
-     *   看"上游四带"逐帧的变化幅度，判断抽搐到底来自输入抖动还是环内处理。 */
-    {
-        static int s_dbg;
-        if (s_dbg < 90 && ((bands[0] | bands[1] | bands[2] | bands[3]) != 0)) {
-            ESP_LOGW("probe", "b0=%3d b1=%3d peak0=%3d peak1=%3d",
-                     bands[0], bands[1], ctx->peak_r[0], ctx->peak_r[1]);
-            s_dbg++;
-        }
-    }
-
-
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
-
-    /* ★ 整体旋转：把"重排"从"换值"改成"转角度"。
-     *   每帧 1°（≈30°/s，0.5 秒转一格），低频越强转得越快（1~3°/帧）
-     *   ⇒ 图案整体往前转，看起来有推进感和节奏，
-     *   但每根柱子的长度只跟自己的频带，不会突变、也不会去"握"别人的值。 */
-    {
-        int32_t sp = 1 + (int32_t)bands[0] / 120;    /* 1..3 °/帧 */
-        ctx->rot_deg = (ctx->rot_deg + sp) % 360;
-    }
-
     if (bands[0] > 12) {                            /* 有鼓点 */
         /* 错位间隔单独控制：15 帧一次（0.5s），慢于鼓点 ⇒ 不抢注意力 */
         if ((int32_t)ctx->frame_i - ctx->last_bass > RING_STEP_FRAMES) {
