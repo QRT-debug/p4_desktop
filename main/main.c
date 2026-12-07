@@ -212,12 +212,11 @@ static void on_close_spectrum(void)
 static void on_open_spectrum(void)
 {
     /* ★ 同上：事件回调在 LVGL 任务里，**不要加锁**（加了会在刷新中互等）。 */
-    static bool created;
-    if (!created) {
-        spectrum_page_create(NULL);                 /* 首次点击才建（省内部 RAM） */
-        spectrum_page_set_close_cb(on_close_spectrum);
-        created = true;
+    /* 每次打开都尝试创建；页面退出时已销毁，create 内部会判空后重建。 */
+    if (spectrum_page_create(NULL) == NULL) {
+        return;
     }
+    spectrum_page_set_close_cb(on_close_spectrum);
     if (s_player != NULL) {
         lv_obj_add_flag(s_player, LV_OBJ_FLAG_HIDDEN);
     }

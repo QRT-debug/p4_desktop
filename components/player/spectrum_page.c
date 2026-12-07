@@ -252,7 +252,11 @@ void spectrum_page_show(bool show)
             lv_obj_set_pos(s_dot[i], (int32_t)s_dots[i].x, (int32_t)s_dots[i].y);
         }
     } else {
-        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+        /* ★ 退出即销毁：页面有 46 个对象，只隐藏的话会一直占着 LVGL 堆，
+         *   实测"打开过一次之后，播放页的环会变卡"——就是这块内存不再释放。
+         *   用 delete_async：本函数可能由页内按钮的事件回调触发，同步删除会踩到正在派发的事件。 */
+        lv_obj_delete_async(s_root);
+        s_root = NULL;
         if (s_close_cb != NULL) {
             s_close_cb();
         }

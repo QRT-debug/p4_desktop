@@ -162,8 +162,9 @@ static void ring_render(lv_event_t *e)
         const float stop_mid  = th->spec_stop_mid;
         const float stop_peak = th->spec_stop_peak;
 
-        /* 20 帧插值：把上一组随机偏移的柱子平滑过渡到下一组（照 demo 的 animv） */
-        const int32_t amax = 20;
+        /* 重排过渡帧数：demo 是 20 帧（0.66s），实测会把鼓点"磨平"、显得慢半拍。
+         *   改 6 帧（0.2s）：位置切换更干脆，节奏感更强。 */
+        const int32_t amax = 6;
         int32_t animv = (int32_t)(ctx->frame_i - ctx->lane_ofs_start);
         if (animv > amax) {
             animv = amax;
