@@ -463,7 +463,10 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
          *               ⇒ 静止界面自己转，用户反馈"不放音乐怎么也转"）；
          *   sum < 90 —— 说明很弱（有音乐时通常 >200）。
          *   完全没信号时静止不动，符合"界面不动才像待机"。 */
-        if (sum > 0 && sum < 90) {
+        /* ★ 2026-12-08（用户要求）：**没节奏就快速转**。
+         *   原来条件是 `sum > 0 && sum < 90`（必须"有信号但很弱"），没节奏时往往是真安静
+         *   （sum == 0）⇒ 被排除在外 ⇒ 安静时不转。现在只看"弱不弱"，sum=0 也算。 */
+        if (sum < 90) {
             if (s_quiet < 1000) {
                 s_quiet++;
             }
@@ -471,8 +474,8 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
             s_quiet = 0;
         }
 
-        if (s_quiet >= 12) {                    /* 连续 ~0.4s 安静才转（1 帧 ≈ 33ms） */
-            if ((ctx->frame_i % 2) == 0) {       /* 每 2 帧一格 ≈ 135°/s */
+        if (s_quiet >= 4) {                     /* 约 0.13s 没节奏就开始转 */
+            {                                   /* 每帧一格 = 270°/s（1.3 秒一圈） */
                 ctx->bar_rot++;
             }
         }
