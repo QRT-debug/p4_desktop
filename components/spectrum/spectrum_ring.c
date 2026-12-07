@@ -170,11 +170,21 @@ static void ring_render(lv_event_t *e)
         }
         const uint32_t ro = 0;
 
-        for (int i = 0; i < 40; i++) {
-            const int idx = (i < 20) ? i : (39 - i);
-            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % 20);
-            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % 20);
-            int32_t v = (int32_t)((rad[kk] * animv + rad[jj] * (amax - animv)) / amax);
+        /* ★ 2026-12-08：段数 40 → 24（12 根镜像）。
+         *   实测环在放歌时 17~66ms（40 个三角形 × 分块重画）⇒ 帧率掉到 15~38。
+         *   减到 24 段能把三角形数减 40%，整屏刷新时的乘法效应也跟着降。 */
+        uint16_t rad24[12];
+        for (int j = 0; j < 12; j++) {
+            rad24[j] = rad[(j * 20) / 12];          /* 从 20 根重采样到 12 根，保留整体包络 */
+        }
+        const uint16_t *radv = rad24;
+        const int nhalf = 12;
+
+        for (int i = 0; i < 24; i++) {
+            const int idx = (i < nhalf) ? i : (23 - i);
+            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
+            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+            int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
                 v = v_limit;
@@ -188,19 +198,12 @@ static void ring_render(lv_event_t *e)
             if (t > 1.0f) {
                 t = 1.0f;
             }
-            if (t > stop_mid) {
-                const float k = (stop_peak > stop_mid)
-                                ? (t - stop_mid) / (stop_peak - stop_mid) : 1.0f;
-                dsc.color = lv_color_mix(th->spec_peak, th->spec_mid,
-                                         (uint8_t)(k * 255.0f));
-            } else {
-                const float k = (stop_mid > 0.0f) ? (t / stop_mid) : 1.0f;
-                dsc.color = lv_color_mix(th->spec_mid, th->spec_base,
-                                         (uint8_t)(k * 255.0f));
-            }
+            /* ★ 三档直接取色：不再逐三角形 lv_color_mix（省掉每帧 24 次混色计算） */
+            dsc.color = (t > stop_peak) ? th->spec_peak
+                      : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
-            const int32_t deg0 = i * 9 - 90;
-            const int32_t deg1 = deg0 + 7;
+            const int32_t deg0 = i * 15 - 90;
+            const int32_t deg1 = deg0 + 13;
             dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
             dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
             dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);

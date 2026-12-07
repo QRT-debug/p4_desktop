@@ -119,6 +119,7 @@ static void player_spec_tick(lv_timer_t *t)
         bands[i] = g_bands4[i];
     }
 
+
     /* ★ 两个视图**互斥**：只更新当前可见的那个（全屏页开着时不必再算环）。 */
     if (spectrum_page_visible()) {
         spectrum_page_set_bins(bins48);
