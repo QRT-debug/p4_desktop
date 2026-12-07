@@ -25,6 +25,14 @@ typedef struct {
     int     n;
     uint8_t bands4[4];          /* 照 demo 排布模式时用 */
     bool    demo_layout;        /* true: 完全照 demo（20 根镜像 40 段） */
+
+    /* ★ 例程的运动状态（没有这些，环就是"死"的）*/
+    uint32_t frame_i;           /* 帧号 */
+    uint32_t lane_ofs_start;    /* 插值起点 */
+    uint32_t bar_rot;           /* 整环旋转（安静时每帧 +1 根 = 9°）*/
+    uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
+    uint32_t bass_cnt;
+    int32_t  last_bass;
 } ring_ctx_t;
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
@@ -57,6 +65,13 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   ★ 这就是"均匀分布"的来源：4 组分别落在 0°/90°/180°/270°，再镜像一次。
  *   我们之前把 48 个频带沿圆周顺序铺开 ⇒ 低频全挤在一侧，成了扇子。
  * ------------------------------------------------------------------ */
+/* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄） */
+static const uint16_t s_rnd_array[30] = {
+    994, 285, 553, 11, 792, 707, 966, 641, 852, 827,
+    44, 352, 146, 581, 490, 80, 729, 58, 695, 940,
+    724, 561, 124, 653, 27, 292, 557, 506, 382, 199
+};
+
 static void demo_build_radii(const uint8_t bands4[4], uint16_t r[20], int32_t base)
 {
     for (int i = 0; i < 20; i++) {
@@ -131,9 +146,19 @@ static void ring_render(lv_event_t *e)
         const int32_t c3 = LV_MAX(lv_obj_get_width(lv_screen_active()),
                                   lv_obj_get_height(lv_screen_active())) / 3;
 
+        /* 插值：animv 在 20 帧内从 0→20，把上一组随机偏移的柱子过渡到下一组 */
+        const int32_t amax = 20;
+        int32_t animv = (int32_t)(ctx->frame_i - ctx->lane_ofs_start);
+        if (animv > amax) {
+            animv = amax;
+        }
+        const uint32_t ro = 0;
+
         for (int i = 0; i < 40; i++) {
-            const int mirror = (i < 20) ? i : (39 - i);
-            int32_t v = (int32_t)rad[mirror];
+            const int idx = (i < 20) ? i : (39 - i);
+            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % 20);
+            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % 20);
+            int32_t v = (int32_t)((rad[kk] * animv + rad[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
                 v = v_limit;
@@ -296,5 +321,23 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     }
     ctx->demo_layout = true;
     memcpy(ctx->bands4, bands, 4);
+
+    /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
+    ctx->frame_i++;
+    if (bands[0] > 12) {                            /* 有鼓点 */
+        if ((int32_t)ctx->frame_i - ctx->last_bass > 5) {
+            ctx->bass_cnt++;
+            ctx->last_bass = (int32_t)ctx->frame_i;
+            if (ctx->bass_cnt >= 2) {               /* 连续两次 ⇒ 重排一次 */
+                ctx->bass_cnt = 0;
+                ctx->lane_ofs_start = ctx->frame_i;
+                ctx->bar_ofs++;
+            }
+        }
+    }
+    if (bands[0] < 4) {                             /* 安静 ⇒ 缓慢旋转 */
+        ctx->bar_rot++;
+    }
+
     lv_obj_invalidate(ring);
 }
