@@ -152,3 +152,84 @@ lv_image_set_scale(album_image_obj, LV_SCALE_NONE + spectrum[spectrum_i][0]);
 
 **没读、但确认与本样式无关的部分**：`timer_cb()`、`audio_state_timer_cb()`、`sec_counter`、
 列表页 `lv_demo_music_list.c`、`audio_player.c` 实现。
+
+## 10. 界面身份与工程事实（第二轮通读新增）
+
+### 10.1 布局：不是两列，是**竖排单列**
+
+`APP_DEMO_MUSIC_LANDSCAPE` **全仓从未定义**（`grep` 无任何赋值）⇒ `#elif APP_DEMO_MUSIC_LANDSCAPE == 0`
+分支生效。同理 `APP_DEMO_MUSIC_SQUARE` / `ROUND` 也未定义。
+
+⇒ 实际布局（第 201-235 行，`#elif` 分支）：
+
+```
+[handle 20px]  ← 上下留白
+title box      （标题 / 艺术家 / 流派，居中）
+icon box       （4 个装饰图标，横向均分）
+spectrum obj   （高度 250，整宽）
+ctrl box       （rnd/prev/play/next/loop + 滑块 + 时间）
+handle box     （"ALL TRACKS" + 20×2 拖拽条）
+[handle 20px]
+```
+
+⇒ 在 1024×600 上是**中间一个小圆（176px）+ 一圈淡紫环**，上下是文字与控制。
+我之前画的"左圆右文 / 两列"是**错的方向**。
+
+### 10.2 配色：深底 + 白卡片（不是纯深，也不是纯浅）
+
+| 层 | 颜色 | 位置 |
+|---|---|---|
+| 屏幕底色 | **`0x343247`**（深紫灰） | `lv_demo_music.c` 第 139 行 |
+| 播放器卡片 | **`0xffffff`**（白） | `lv_demo_music_main.c` 第 494 行 |
+| 标题/艺术家 | `0x504d6d`（深紫灰） | 第 580、584 行 |
+| 流派 / "ALL TRACKS" | `0x8a86b8`（浅紫灰） | 第 588、755 行 |
+| 滑块指示条 | **`0x569af8 → 0xa666f1` 水平渐变** | 第 726-727 行 |
+| 环 | `0xe9dbfc / 0x6f8af6 / 0xffffff` | 第 26-28 行 |
+
+### 10.3 圆形封面：素材自带 alpha，代码没裁圆
+
+`img_lv_demo_music_cover_1`：`w=176 h=175 stride=704 cf=LV_COLOR_FORMAT_ARGB8888`
+⇒ 704/4 = 176px，**4 字节/像素带透明通道**。圆形是**图片本身画的**（不是 `radius` 裁剪）。
+
+### 10.4 卡片上下有波浪装饰
+
+`create_wave_images()`（第 530-568 行）：`img_lv_demo_music_wave_top/bottom` 是 **272×42 ARGB**，
+用 `LV_IMAGE_ALIGN_TILE` **横向平铺**到整宽，贴卡片顶/底；左右还各贴一张角落图。
+
+### 10.5 字体很小：12px / 16px
+
+`font_small = lv_font_montserrat_12`、`font_large = lv_font_montserrat_16`（非 large，第 150-155 行）。
+⇒ 这块 1024×600 屏上，出厂 demo 的文字是**偏小**的（它原本是给 480×272 的 demo 写的）。
+
+### 10.6 进度条是"假"的
+
+`timer_cb()`（第 1119 行）每 1 秒 `time_act++`，滑块值 = `time_act`（秒）。
+**不读解码器真实位置**。而自动下一首靠 `audio_state_timer_cb()`（100ms 轮询）
+检测 `PLAYING → IDLE`（解码器到文件尾）才切歌。
+⇒ 我们做的时候进度应该用**已播字节 / WAV 总字节**算真值，比这套准。
+
+### 10.7 音源在 SPIFFS（flash），不在 SD
+
+`MusicPlayer.cpp` 第 20 行：`#define MUSIC_DIR BOARD_SPIFFS_MOUNT_POINT "/music"`
+⇒ `/spiffs/music/` 下 5 首 mp3（BGM 1.mp3 / For Elise.mp3 / Waka Waka.mp3 ...）。
+**这是它不插卡也能放的原因。** 我们走 SD 是对的（用户要换歌不用重烧）。
+
+### 10.8 开场是一整套编排（`INTRO_TIME = 2000`）
+
+1. 0s：空白，柱子开始从半径 ≈594 bounce 落到 82
+2. 2000ms：频谱对象淡入（0ms）
+3. 2000+800ms：居中 LVGL logo 从 1× 缩到 10（消失）
+4. 2000+1000ms：标题/图标/控制/手柄/封面淡入；封面 scale 从 1（≈0.004×）放大到 256（1×），1 秒 ease_out
+
+### 10.9 其他行为
+
+- 暂停：`spectrum_i = 0`、删动画、**封面缩回 1.00×**、环冻结在静止位（第 445-458 行）
+- 恢复：`spectrum_i = spectrum_i_pause` **续上**，不从 0 开始（第 412 行）
+- 封面**左右滑动手势**切歌（第 1086-1092 行）
+- 歌单是**同屏可滑动第二页**（`main_cont` + `SCROLL_SNAP_CENTER` + 两个 placeholder 做吸附），不是独立 screen
+
+## 11. 通读结论
+
+第二轮通读覆盖了 `lv_demo_music_main.c` **全部 30 个函数**（1152 行）、`lv_demo_music.c`(364)、
+`lv_demo_music_list.c`(253) 的结构、`MusicPlayer.cpp` 的挂载方式、以及 6 个资源文件的头信息。
+**除上面 10.1-10.9 外，剩余代码（`main_close`/`album_next`/样式表定义）没有影响样式的新信息。**
