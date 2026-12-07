@@ -11,6 +11,8 @@
  * 关闭时三个 API 都退化为空函数，调用方不需要 #ifdef。
  */
 #include "board.h"
+
+#include "esp_timer.h"
 #include "sdkconfig.h"
 
 #include "esp_log.h"
@@ -329,11 +331,70 @@ static void crash_test_task(void *arg)
 }
 #endif /* CONFIG_BOARD_DIAG_CRASH_TEST */
 
+/* ---------------- 渲染单帧耗时计（PPA 开/关都要靠它判断） ----------------
+ * LVGL 9 把 RENDER_START / RENDER_READY 发给 **display**（lv_display_send_event），
+ * 所以回调挂在 display 上，不是 screen。
+ * 统计的是"一帧从开始绘制到 flush 完成"的墙钟时间 —— 这才是用户能感知的那一段。 */
+static int64_t  s_rp_t0;
+static uint32_t s_rp_frames;
+static uint32_t s_rp_sum_us;
+static uint32_t s_rp_max_us;
+static int64_t  s_rp_next_report;
+
+static void render_perf_cb(lv_event_t *e)
+{
+    const lv_event_code_t code = lv_event_get_code(e);
+
+    if (code == LV_EVENT_RENDER_START) {
+        s_rp_t0 = esp_timer_get_time();
+        return;
+    }
+    if (code != LV_EVENT_RENDER_READY) {
+        return;
+    }
+
+    if (s_rp_t0 > 0) {
+        const uint32_t dt = (uint32_t)(esp_timer_get_time() - s_rp_t0);
+        s_rp_sum_us += dt;
+        s_rp_frames++;
+        if (dt > s_rp_max_us) {
+            s_rp_max_us = dt;
+        }
+        s_rp_t0 = 0;
+    }
+
+    const int64_t now = esp_timer_get_time();
+    if (s_rp_next_report == 0) {
+        s_rp_next_report = now + 1000000;
+    }
+    if (now >= s_rp_next_report) {
+        if (s_rp_frames > 0) {
+            ESP_LOGI(TAG, "render: avg %5.2f ms  max %5.2f ms  %3u fps",
+                     (double)s_rp_sum_us / 1000.0 / (double)s_rp_frames,
+                     (double)s_rp_max_us / 1000.0, (unsigned)s_rp_frames);
+        }
+        s_rp_frames = 0;
+        s_rp_sum_us = 0;
+        s_rp_max_us = 0;
+        s_rp_next_report = now + 1000000;
+    }
+}
+
 void board_diag_start(void)
 {
     xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
     xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
-    ESP_LOGI(TAG, "diagnostics ON (fps + touch probe)");
+
+    /* 渲染耗时计：挂到 display 上（LVGL 9 把这两个事件发给 display） */
+    if (ui_lock()) {
+        lv_display_t *disp = lv_display_get_default();
+        if (disp != NULL) {
+            lv_display_add_event_cb(disp, render_perf_cb, LV_EVENT_RENDER_START, NULL);
+            lv_display_add_event_cb(disp, render_perf_cb, LV_EVENT_RENDER_READY, NULL);
+        }
+        ui_unlock();
+    }
+    ESP_LOGI(TAG, "diagnostics ON (fps + touch probe + render perf)");
 
 #if CONFIG_BOARD_DIAG_CRASH_TEST
     xTaskCreate(crash_test_task, "crashtest", 4096, NULL, 2, NULL);

@@ -18,6 +18,21 @@ if(IDF_VERSION_MAJOR GREATER_EQUAL 6)
     endif()
 endif()
 
+# ---- PPA 补丁（2026-12-07）----
+# 打开 CONFIG_LV_USE_PPA 后，LVGL 的 lv_draw_ppa_private.h 会 include <driver/ppa.h>；
+# esp_lv_decoder 没声明对 esp_driver_ppa 的依赖，编译时报
+#   fatal error: driver/ppa.h: No such file or directory
+# ★ 两个坑（都踩过）：
+#   1) 改 `espressif__esp_lv_decoder` 不行：它只是个 INTERFACE 包装，
+#      真正的 STATIC 库叫 **lvgl_docoder_lib**（见其 CMakeLists 最后一行）
+#   2) 手工补 include 会打地鼠：driver/ppa.h 又 include hal/ppa_types.h（在 esp_hal_ppa）
+#   ⇒ 正解：给 lvgl_docoder_lib 链 `idf::esp_driver_ppa`，依赖树自动带齐
+idf_build_get_property(_bcomps BUILD_COMPONENTS)
+if("espressif__esp_lv_decoder" IN_LIST _bcomps AND TARGET lvgl_docoder_lib AND TARGET idf::esp_driver_ppa)
+    target_link_libraries(lvgl_docoder_lib PRIVATE idf::esp_driver_ppa)
+    message(STATUS "PPA patch: linked idf::esp_driver_ppa into lvgl_docoder_lib")
+endif()
+
 # ---- LVGL 9.6 兼容补丁 ----
 # 9.6 把公共头从 src/ 迁到 include/lvgl/，旧路径只给 #warning。
 # esp_lvgl_adapter 0.6 按 9.5 写的，仍在 include 旧路径；
