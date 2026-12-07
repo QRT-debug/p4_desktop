@@ -71,6 +71,14 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   以后要切换只改这一个数。 */
 #define RING_RESHUFFLE   1
 
+/* ★ 错位相关的两个参数必须**分开**（2026-12-08 踩过）：
+ *   原来只有一个 amax，它同时是"错位间隔"和"长度混合时长" ⇒ 调大虽然让旋转变慢，
+ *   但也让柱长在长达 0.5s 里一直被两个位置的值混合 ⇒ 尖峰被磨平、鼓点失去力量感。
+ *   RING_STEP  = 多久错位一次（大 = 旋转慢、不抢鼓点）
+ *   RING_BLEND = 每次错位用几帧混合（小 = 跟手有力，大 = 发钝） */
+#define RING_STEP_FRAMES    15   /* 错位间隔：15 帧 ≈ 0.5s */
+#define RING_BLEND_FRAMES    2   /* 混合时长：2 帧 ≈ 66ms（快速切换，保住力度） */
+
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
  *     且本工程 -Werror 会把 unused-const-variable 直接当编译错误。 */
@@ -214,10 +222,8 @@ static void ring_render(lv_event_t *e)
 
         /* 重排过渡帧数：demo 是 20 帧（0.66s），实测会把鼓点"磨平"、显得慢半拍。
          *   改 6 帧（0.2s）：位置切换更干脆，节奏感更强。 */
-        /* ★ 2026-12-08：5 → **15 帧（0.5s）**。原来错位每 5 帧一次 ≈170ms，
-         *   和鼓点（100~200ms）同一时间尺度 ⇒ 两个动作抢注意力，眼睛难对鼓点。
-         *   放到 0.5s 后：鼓点快、位移慢，时间尺度分开了 ⇒ 既能跟鼓点、又保留动的观感。 */
-        const int32_t amax = 15;
+        /* 长度混合只用 2 帧：柱长几乎逐帧跟手，尖峰不会被抹平 */
+        const int32_t amax = RING_BLEND_FRAMES;
         int32_t animv = (int32_t)(ctx->frame_i - ctx->lane_ofs_start);
         if (animv > amax) {
             animv = amax;
@@ -429,8 +435,8 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
     if (bands[0] > 12) {                            /* 有鼓点 */
-        /* 错位触发间隔与上面的 amax 同步，否则插值没走完就被打断（会显得黏） */
-        if ((int32_t)ctx->frame_i - ctx->last_bass > 15) {
+        /* 错位间隔单独控制：15 帧一次（0.5s），慢于鼓点 ⇒ 不抢注意力 */
+        if ((int32_t)ctx->frame_i - ctx->last_bass > RING_STEP_FRAMES) {
             ctx->bass_cnt++;
             ctx->last_bass = (int32_t)ctx->frame_i;
             if (ctx->bass_cnt >= 2) {               /* 连续两次 ⇒ 重排一次 */
