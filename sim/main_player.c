@@ -212,7 +212,9 @@ static void spectrum_tick_cb(lv_timer_t *t)
         synth_push();
     }
     uint8_t bands4[4];
-    if (s_zero_bands == 2) {          /* 低电平：柱子刚探出封面，用来观察慢转 */
+    if (s_zero_bands == 3) {          /* stairs：高低交替，最容易看出台阶 */
+        bands4[0] = 200; bands4[1] = 150; bands4[2] = 60; bands4[3] = 30;
+    } else if (s_zero_bands == 2) {          /* 低电平：柱子刚探出封面，用来观察慢转 */
         bands4[0] = 86; bands4[1] = 70; bands4[2] = 52; bands4[3] = 38;  /* 矮柱刚露出封面 */
     } else if (s_zero_bands) {
         memset(bands4, 0, sizeof(bands4));
@@ -251,6 +253,7 @@ int main(int argc, char **argv)
     s_zero_bands = 0;
     if (argc > 3 && strcmp(argv[3], "zero") == 0) s_zero_bands = 1;
     if (argc > 3 && strcmp(argv[3], "low") == 0)  s_zero_bands = 2;
+    if (argc > 3 && strcmp(argv[3], "stairs") == 0) s_zero_bands = 3;
     if (s_use_demo_data) {
         load_demo_frames();
     }

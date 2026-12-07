@@ -53,6 +53,11 @@ void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n);
 /** 照出厂 demo 排布喂 4 个频带（20 根镜像 40 段） */
 void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4]);
 
+/** ★ 用 48 个真实频带驱动环（代替 4 带）。
+ *  4 带只有 4 个自由度，铺到 24 段必然是"4 级台阶"（用户说的"阶梯"）；
+ *  48 个 bin 才有真实的连续起伏。 */
+void player_page_set_bins48(lv_obj_t *page, const uint8_t *bins, int n);
+
 /**
  * @brief 换封面图（专辑图）
  * @param src 传给 lv_image_set_src 的东西：

@@ -125,7 +125,8 @@ static void player_spec_tick(lv_timer_t *t)
         spectrum_page_set_bins(bins48);
         spectrum_page_step();
     } else {
-        player_page_set_bands4(s_player, bands);
+        /* ★ 环改用 48 个真实频带（4 带只有 4 级台阶，是"阶梯"感的根源） */
+        player_page_set_bins48(s_player, bins48, 48);
     }
 }
 

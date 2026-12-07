@@ -78,7 +78,11 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   RING_STEP  = 多久错位一次（大 = 旋转慢、不抢鼓点）
  *   RING_BLEND = 每次错位用几帧混合（小 = 跟手有力，大 = 发钝） */
 #define RING_STEP_FRAMES    15   /* 错位间隔：15 帧 ≈ 0.5s */
-#define RING_BLEND_FRAMES    2   /* 混合时长：2 帧 ≈ 66ms（快速切换，保住力度） */
+#define RING_BLEND_FRAMES    2   /* 每次错位用几帧完成（小=跟手有力，大=发钝） */
+
+/* 每个扇区细分成几片。1 = 外缘是直线弦（长度差大时变尖菱形，视觉仍碎）；
+ * 3 = 足够连成平滑曲线（24 段 × 3 = 72 个三角形）。 */
+#define RING_SUB             3
 
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
@@ -275,15 +279,34 @@ static void ring_render(lv_event_t *e)
             dsc.color = (t > stop_peak) ? th->spec_peak
                       : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
+            /* ★★★ 2026-12-08（用户反复说的"阶梯"）：24 个扇形各自等半径、段间还留 2° 缝，
+             *   相邻柱长一断一断地变化 ⇒ 视觉上是**楼梯**（"两个颁奖台中间高两边低"）。
+             *   两处改动消除阶梯：
+             *     ① 扇区铺满 15°（不留缝）⇒ 相邻扇区边缘贴合；
+             *     ② 每个扇区两个外顶点的半径取"与本段相邻段的中值"⇒ 相邻扇区在边界处
+             *        用的是同一个值 ⇒ 外缘连成一条折线（山丘），不再是 24 个台阶。 */
             const int32_t deg0 = (i * 15 - 90 + ctx->rot_deg + 720) % 360;
-            const int32_t deg1 = (deg0 + 13) % 360;
-            dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
-            dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
-            dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
-            dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)deg1), v);
-            dsc.p[2].x = cx;
-            dsc.p[2].y = cy;
-            lv_draw_triangle(layer, &dsc);
+            const int32_t v_prev = (int32_t)radv[(idx + nhalf - 1) % nhalf];
+            const int32_t v_next = (int32_t)radv[(idx + 1) % nhalf];
+            const int32_t v_a = (v + v_prev) / 2;       /* 左边界：与左邻取中 */
+            const int32_t v_b = (v + v_next) / 2;       /* 右边界：与右邻取中 */
+
+            /* ★★ 每个扇区再分成 RING_SUB 片，外缘在 v_a→v_b 之间线性过渡。
+             *   只用一个三角形时，外缘是"两点之间的直线弦"，长度差大时整段变成一个尖菱形，
+             *   视觉上还是碎的（模拟器已验证）。细分后外缘才真正连成一条平滑曲线。 */
+            for (int k = 0; k < RING_SUB; k++) {
+                const int32_t a0 = (deg0 + (15 * k) / RING_SUB) % 360;
+                const int32_t a1 = (deg0 + (15 * (k + 1)) / RING_SUB) % 360;
+                const int32_t r0 = v_a + (v_b - v_a) * k / RING_SUB;
+                const int32_t r1 = v_a + (v_b - v_a) * (k + 1) / RING_SUB;
+                dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)a0), r0);
+                dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)a0), r0);
+                dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)a1), r1);
+                dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)a1), r1);
+                dsc.p[2].x = cx;
+                dsc.p[2].y = cy;
+                lv_draw_triangle(layer, &dsc);
+            }
         }
         return;
     }
@@ -393,6 +416,10 @@ void spectrum_ring_set_values(lv_obj_t *ring, const uint8_t *vals, int n)
     if (ctx == NULL) {
         return;
     }
+
+    /* ★ 走"48 段独立"这条绘制路径：demo_layout 的下标映射只接受 4 个频带，
+     *   用它就会退回"4 级台阶"。 */
+    ctx->demo_layout = false;
 
     if (vals == NULL || n <= 0) {
         memset(ctx->vals, 0, sizeof(ctx->vals));

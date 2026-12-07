@@ -456,3 +456,11 @@ void player_page_set_viz_cb(lv_obj_t *page, void (*cb)(void))
     (void)page;
     s_viz_cb = cb;
 }
+
+void player_page_set_bins48(lv_obj_t *page, const uint8_t *bins, int n)
+{
+    (void)page;
+    if (s_refs.ring != NULL) {
+        spectrum_ring_set_values(s_refs.ring, bins, n);
+    }
+}
