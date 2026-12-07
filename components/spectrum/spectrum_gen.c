@@ -291,13 +291,36 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         }
     }
 
-    /* 与 48 段用同一套标定：AGC 50dB + gamma 2.0 + 低值门限 */
-    const float floor_db = db_max - 50.0f;
+    /* ★ 每带各自归一化（各自跟踪峰值），而不是共用本帧最大值。
+     *   共用时：低频在真实音乐里永远最强 ⇒ band0 恒为 255 ⇒ 而 band0 在 demo 的排布里
+     *   作用于**全部 20 根柱子** ⇒ 整圈被填平，看起来像个竖棱的垃圾桶。
+     *   各自归一化后，4 个频带各有各的起伏，才是 dembe 那种"4 组、组内有长短"的样子。 */
+    static float s_peak_db[4] = {-140.0f, -140.0f, -140.0f, -140.0f};
+    const float frame_floor = db_max - 45.0f;      /* 太弱的带直接判静音，别把底噪放大 */
+
     for (int b = 0; b < 4; b++) {
-        float t = (db[b] - floor_db) / 50.0f;
-        if (t < 0.0f) t = 0.0f;
-        if (t > 1.0f) t = 1.0f;
-        int v = (int)(255.0f * powf(t, 2.0f));
+        if (db[b] > s_peak_db[b]) {
+            s_peak_db[b] = db[b];
+        } else {
+            s_peak_db[b] -= 0.35f;                 /* 峰值缓慢回落（约 1.5 dB/s） */
+            if (s_peak_db[b] < -100.0f) {
+                s_peak_db[b] = -100.0f;
+            }
+        }
+
+        if (db[b] < frame_floor || s_peak_db[b] < -95.0f) {
+            bands[b] = 0;
+            continue;
+        }
+
+        float t = (db[b] - (s_peak_db[b] - 35.0f)) / 35.0f;   /* 相对自己的峰值，向下 35dB */
+        if (t < 0.0f) {
+            t = 0.0f;
+        }
+        if (t > 1.0f) {
+            t = 1.0f;
+        }
+        int v = (int)(255.0f * powf(t, 1.4f));
         if (v < 22) {
             v = 0;
         }

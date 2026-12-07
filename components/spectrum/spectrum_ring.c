@@ -65,7 +65,8 @@ static void demo_build_radii(const uint8_t bands4[4], uint16_t r[20], int32_t ba
     for (int s = 0; s < 4; s++) {
         const int band_w = (s == 0) ? 20 : (s == 1) ? 8 : (s == 2) ? 4 : 2;
         for (int f = 0; f < band_w; f++) {
-            const int32_t ampl_main = bands4[s];
+            /* demo 的 ampl_main 是 0..76（band2 最大）；我们传 0..255 ⇒ 换算回 76 量级 */
+            const int32_t ampl_main = (int32_t)bands4[s] * 76 / 255;
             const int32_t mod = trig_scale(lv_trigo_cos((int16_t)(f * 360 / band_w + 180)), 180) + 180;
             int t = 5 * s - band_w / 2 + f;
             if (t < 0) t += 20;
@@ -73,6 +74,8 @@ static void demo_build_radii(const uint8_t bands4[4], uint16_t r[20], int32_t ba
             r[t] += (uint16_t)((ampl_main * mod) >> 9);
         }
     }
+
+
 }
 
 static void ring_render(lv_event_t *e)
@@ -119,38 +122,37 @@ static void ring_render(lv_event_t *e)
         uint16_t rad[20];
         demo_build_radii(ctx->bands4, rad, base);
 
-        /* 先算一遍半径，拿到本帧的 min/max —— 配色按**相对强度**分档。
-         * 为什么不能按绝对半径上色：AGC 保证本帧最强带恒为 255，
-         * 绝对阈值会让每一根都超过蓝色档 ⇒ 整圈全蓝（照抄不了出厂的"淡紫为主"）。 */
-        int32_t rmin = 0x7FFFFFFF, rmax = 0;
+        /* ★ demo 的风采就在这里：r[] 的值**就是像素半径**，直接拿去画，
+         *   颜色也按这个半径的绝对值分档（80 / 100 / max(宽,高)/3）。
+         *   我上一版多了一层 `rad*amp/255+base` 的缩放，长度和颜色于是全错位。 */
+        const int32_t c1 = 80;
+        const int32_t c2 = 100;
+        /* demo: BAR_COLOR3_STOP = max(LV_HOR_RES, LV_VER_RES) / 3 */
+        const int32_t c3 = LV_MAX(lv_obj_get_width(lv_screen_active()),
+                                  lv_obj_get_height(lv_screen_active())) / 3;
+
         for (int i = 0; i < 40; i++) {
             const int mirror = (i < 20) ? i : (39 - i);
-            int32_t rr = (int32_t)rad[mirror] * amp / 255 + base;
-            if (rr < rmin) rmin = rr;
-            if (rr > rmax) rmax = rr;
-        }
-        const int32_t span = (rmax > rmin) ? (rmax - rmin) : 1;
-
-        for (int i = 0; i < 40; i++) {
-            const int mirror = (i < 20) ? i : (39 - i);     /* 右半升序、左半降序 */
-            int32_t rr = (int32_t)rad[mirror] * amp / 255 + base;
-            if (rr < base) rr = base;
-
-            /* 相对强度 → 两档色：前 55% 从淡紫渐变到蓝，后 45% 从蓝渐变到白 */
-            int32_t q = ((rr - rmin) * 255) / span;
-            if (q > 255) q = 255;
-            if (q < 140) {
-                dsc.color = lv_color_mix(th->spec_mid, th->spec_base, (uint8_t)((q * 255) / 140));
-            } else {
-                dsc.color = lv_color_mix(th->spec_peak, th->spec_mid, (uint8_t)(((q - 140) * 255) / 115));
+            int32_t v = (int32_t)rad[mirror];
+            const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
+            if (v > v_limit) {
+                v = v_limit;
             }
 
-            const int32_t deg0 = i * 9 - 90;                /* 从正上方顺时针 */
-            const int32_t deg1 = deg0 + 7;                  /* 7° 柱 + 2° 缝 */
-            dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), rr);
-            dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), rr);
-            dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), rr);
-            dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)deg1), rr);
+            if (v > c2) {
+                dsc.color = lv_color_mix(th->spec_peak, th->spec_mid,
+                                         (uint8_t)(((v - c2) * 255) / 120));
+            } else {
+                dsc.color = lv_color_mix(th->spec_mid, th->spec_base,
+                                         (uint8_t)(((v - c1) * 255) / 20));
+            }
+
+            const int32_t deg0 = i * 9 - 90;
+            const int32_t deg1 = deg0 + 7;
+            dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
+            dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
+            dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
+            dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)deg1), v);
             dsc.p[2].x = cx;
             dsc.p[2].y = cy;
             lv_draw_triangle(layer, &dsc);

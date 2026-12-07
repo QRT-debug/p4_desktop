@@ -55,37 +55,14 @@ static void feed_frame(uint32_t frame)
     if (s_ours == NULL) {
         return;
     }
-    uint16_t r[DEMO_BAR_CNT];
-    for (int i = 0; i < DEMO_BAR_CNT; i++) {
-        r[i] = DEMO_REST_RADIUS;
+    /* 与出厂**完全同一份数据**：spectrum_1 的 4 个频带，按各自量纲归一到 0..255 */
+    static const float mx[4] = {17.0f, 58.0f, 76.0f, 56.0f};
+    uint8_t b[4];
+    for (int i = 0; i < 4; i++) {
+        int v = (int)((float)spectrum_1[frame][i] * 255.0f / mx[i]);
+        b[i] = (uint8_t)((v > 255) ? 255 : v);
     }
-
-    for (int s = 0; s < 4; s++) {
-        const int band_w = (s == 0) ? 20 : (s == 1) ? 8 : (s == 2) ? 4 : 2;
-        for (int f = 0; f < band_w; f++) {
-            const int32_t mod = trig_scale(lv_trigo_cos((int16_t)(f * 360 / band_w + 180)), 180) + 180;
-            int t = 5 * s - band_w / 2 + f;          /* BAR_PER_BAND_CNT = 5 */
-            if (t < 0) t += DEMO_BAR_CNT;
-            if (t >= DEMO_BAR_CNT) t -= DEMO_BAR_CNT;
-            r[t] += (uint16_t)(((uint32_t)spectrum_1[frame][s] * (uint32_t)mod) >> 9);
-        }
-    }
-
-    uint8_t vals[48];
-    for (int i = 0; i < 48; i++) {
-        const int deg = i * 360 / 48;                 /* 我们的角度 0..359 */
-        /* ★ demo 只算 180°（20 根），另外 180° 是镜像 ⇒ 必须先对 180 取模再映射，
-         *   否则后半圈会被压成同一根柱子（对照器里就是"柱子明显比出厂短"）。 */
-        const int mirrored = deg % 180;
-        int seg = (mirrored * DEMO_BAR_CNT) / 180;
-        if (seg >= DEMO_BAR_CNT) seg = DEMO_BAR_CNT - 1;
-        int32_t v = ((int32_t)r[seg] - DEMO_REST_RADIUS) * 255 / DEMO_MAX_AMP;
-        if (v < 0) v = 0;
-        if (v > 255) v = 255;
-        vals[i] = (uint8_t)v;
-    }
-    player_page_set_spectrum(s_ours, vals, 48);
-    /* 封面跟着同一份低音放大：出厂是 LV_SCALE_NONE + spectrum[frame][0] */
+    player_page_set_bands4(s_ours, b);
     player_page_set_cover_scale(s_ours, (uint16_t)(256 + spectrum_1[frame][0]));
 }
 

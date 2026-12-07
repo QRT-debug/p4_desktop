@@ -21,6 +21,7 @@
 static int16_t s_pcm[SYN_N];
 static double  s_phase[4];
 static uint32_t s_tick;
+static int s_use_demo_data;      /* 1: 用例程 spectrum_1，0: 用真 FFT */
 
 static void synth_push(void)
 {
@@ -128,6 +129,77 @@ static void wav_push(void)
     spectrum_gen_push(buf, SYN_N);
 }
 
+
+/* ---- 例程的假数据：直接从 ref 的 spectrum_1.h 里读 444 帧 × 4 频带 ---- */
+#define DEMO_FRAMES_MAX 512
+static uint16_t s_demo_frames[DEMO_FRAMES_MAX][4];
+static int      s_demo_n;
+
+static void load_demo_frames(void)
+{
+    const char *path = "C:/Users/Admin/Desktop/p4_desktop/ref/waveshare-7b/firmware/brookesia/"
+                       "components/MusicPlayer/gui_music/assets/spectrum_1.h";
+    FILE *f = fopen(path, "r");
+    if (f == NULL) {
+        printf("[demo] 读不到 spectrum_1.h\n");
+        return;
+    }
+    static char buf[1 << 20];
+    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+
+    /* ★ 不能靠 fscanf 的固定格式：文件里是 "{ 0, 0, 0, 0, }," 这种松散写法，
+     *   格式串差一个逗号就一条都读不到（实测载入 0 帧，环全灭）。
+     *   这里按 '{' 分段、用 strtol 抓 4 个整数。 */
+    const char *p = buf;
+    while (*p != '\0' && s_demo_n < DEMO_FRAMES_MAX) {
+        if (*p != '{') {
+            p++;
+            continue;
+        }
+        p++;
+        long v[4] = {0, 0, 0, 0};
+        int k = 0;
+        while (k < 4 && *p != '\0') {
+            char *endp = NULL;
+            const long x = strtol(p, &endp, 10);
+            if (endp == p) {
+                if (*p == '}') {
+                    break;
+                }
+                p++;
+                continue;
+            }
+            v[k++] = x;
+            p = endp;
+        }
+        if (k == 4) {
+            for (int i = 0; i < 4; i++) {
+                s_demo_frames[s_demo_n][i] = (uint16_t)v[i];
+            }
+            s_demo_n++;
+        }
+    }
+    printf("[demo] 载入 %d 帧\n", s_demo_n);
+    fflush(stdout);
+}
+
+/* 例程数据的量纲：band0 max 17 / band1 58 / band2 76 / band3 56 ⇒ 归一到 0..255 */
+static void demo_bands(uint8_t out[4], uint32_t frame)
+{
+    static const float mx[4] = {17.0f, 58.0f, 76.0f, 56.0f};
+    if (s_demo_n <= 0) {
+        out[0] = out[1] = out[2] = out[3] = 0;
+        return;
+    }
+    const uint16_t *row = s_demo_frames[frame % (uint32_t)s_demo_n];
+    for (int i = 0; i < 4; i++) {
+        int v = (int)((float)row[i] * 255.0f / mx[i]);
+        out[i] = (uint8_t)((v > 255) ? 255 : v);
+    }
+}
+
 static lv_obj_t *s_page;
 
 static void spectrum_tick_cb(lv_timer_t *t)
@@ -139,7 +211,11 @@ static void spectrum_tick_cb(lv_timer_t *t)
         synth_push();
     }
     uint8_t bands4[4];
-    spectrum_gen_step_bands4(bands4);
+    if (s_use_demo_data) {
+        demo_bands(bands4, s_tick++);
+    } else {
+        spectrum_gen_step_bands4(bands4);
+    }
     player_page_set_bands4(s_page, bands4);
 
         /* 临时诊断：4 个频带 */
@@ -166,6 +242,10 @@ int main(int argc, char **argv)
     lv_sdl_keyboard_create();
 
     float scale = (argc > 1) ? (float)atof(argv[1]) : 1.0f;
+    s_use_demo_data = (argc > 2) ? atoi(argv[2]) : 0;   /* 0=真FFT 1=例程数据 */
+    if (s_use_demo_data) {
+        load_demo_frames();
+    }
     /* demo 是白卡片配色 ⇒ 用 LIGHT 主题才复刻得到位 */
     ui_theme_set(&UI_THEME_LIGHT, NULL);
 
