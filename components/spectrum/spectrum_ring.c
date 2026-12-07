@@ -221,7 +221,11 @@ static void ring_render(lv_event_t *e)
         const int nhalf = 12;
 
         for (int i = 0; i < 24; i++) {
-            const int idx = (i < nhalf) ? i : (23 - i);
+            /* ★ 2026-12-08：对称方式改成**中心对称（旋转 180°）**。
+             *   原来 `23 - i` 是"关于竖直轴镜像"（左半 = 右半的倒序）；
+             *   改成 `i % nhalf` 后，相隔 180° 的两根用同一频带 ⇒ 对角等长，
+             *   视觉上是"斜向对称"（用户要的那种：镜像后再颠倒）。 */
+            const int idx = i % nhalf;
             const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
             const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
             int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
