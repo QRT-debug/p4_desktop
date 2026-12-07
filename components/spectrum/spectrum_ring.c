@@ -47,6 +47,11 @@ typedef struct {
  *   又一帧上去 ⇒ 柱子逐帧上下弹（用户："特定节奏里长柱像抽搐"）。
  *   18px/帧 ⇒ 满幅 72px 约 4 帧（0.13s）冲到顶：依然有冲击力，但不会一格跳半屏。 */
 #define RING_PEAK_RISE   18
+/* ★ 死区：v 与峰值差在这个范围内时**完全不动**。
+ *   不加死区时，v 每帧小幅波动（±10px）都会让 peak 跟着升/落一次 ⇒ 柱子在高位
+ *   来回小抖（用户："长的蓝柱在高处来回保持抽搐"）。有了死区，小幅波动被无视，
+ *   只有真正的大跳变（鼓点）才推动柱子。 */
+#define RING_PEAK_DEAD    7
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
@@ -279,24 +284,26 @@ static void ring_render(lv_event_t *e)
              *   柱子按"峰值"画，于是鼓点的起跳依然瞬时，消失则被拉成可见的回落。 */
             {
                 uint16_t *pk = &ctx->peak_r[i];
-                if (v >= (int32_t)(*pk)) {
+                const int32_t pv = (int32_t)(*pk);
+                if (v > pv + RING_PEAK_DEAD) {
                     /* 上升限速：不再"一帧到位"，避免逐帧抽搐 */
-                    const int32_t step = v - (int32_t)(*pk);
-                    *pk = (uint16_t)((int32_t)(*pk) + ((step > RING_PEAK_RISE) ? RING_PEAK_RISE : step));
-                } else {
+                    const int32_t step = v - pv;
+                    *pk = (uint16_t)(pv + ((step > RING_PEAK_RISE) ? RING_PEAK_RISE : step));
+                } else if (v < pv - RING_PEAK_DEAD) {
                     /* ★ 自适应下落：领先越多落越快。
                      *   固定 4px/帧 时满幅要 0.6 秒才落完 ⇒ 长柱在高位"挂"着（用户：
                      *   "长柱肉眼明显保持一小段时间"）。改成 4 + 领先量/5：
                      *   领先 70px ⇒ 每帧落 18px（0.13s 就离开高位），
                      *   领先 10px ⇒ 每帧落 6px（尾巴柔和，不会"啪"一下消失）。 */
-                    const int32_t lead = (int32_t)(*pk) - v;
+                    const int32_t lead = pv - v;
                     int32_t fall = RING_PEAK_FALL + lead / 5;
-                    int32_t np = (int32_t)(*pk) - fall;
+                    int32_t np = pv - fall;
                     if (np < v) {
                         np = v;                 /* 不能低于实时值 */
                     }
                     *pk = (uint16_t)np;
                 }
+                /* 差在死区内 ⇒ 什么都不做，柱子稳住 */
                 v = (int32_t)(*pk);
             }
 
