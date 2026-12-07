@@ -6,6 +6,7 @@
 import serial, sys, struct, zlib, time
 
 port, out = sys.argv[1], sys.argv[2]
+count = int(sys.argv[4]) if len(sys.argv) > 4 else 1
 limit = float(sys.argv[3]) if len(sys.argv) > 3 else 60.0
 
 def write_png(path, w, h, rgb):
@@ -20,6 +21,7 @@ s = serial.Serial(port, 1500000, timeout=1)
 buf = bytearray()
 t0 = time.time()
 w = h = idx = None
+n = 0
 while time.time() - t0 < limit:
     data = s.read(65536)
     if not data:
@@ -51,8 +53,15 @@ while time.time() - t0 < limit:
                 g = ((v >> 5) & 0x3F) * 255 // 63
                 b = (v & 0x1F) * 255 // 31
                 rgb[3*i:3*i+3] = bytes((r, g, b))
-            write_png(out, w, h, bytes(rgb))
-            print('saved', out)
-            sys.exit(0)
+            path = out if count == 1 else out.replace('.png', '_%d.png' % n)
+            write_png(path, w, h, bytes(rgb))
+            print('saved', path)
+            n += 1
+            if n >= count:
+                sys.exit(0)
+            # ★ 跳过 payload 后的 "\nFBEND\n"，否则下一帧会整体错位 8 字节（实测花屏）
+            k = buf.find(b'FBEND', need)
+            buf = bytearray(buf[k+5:] if k > 0 else buf[need:])
+            w = None
 print('超时，没收到完整帧')
 sys.exit(1)

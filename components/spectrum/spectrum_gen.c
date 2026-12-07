@@ -246,7 +246,11 @@ void spectrum_gen_reset(void)
 }
 
 /* 4 个频带的分界（Hz） */
-static const double s_band4_edges[5] = {50.0, 250.0, 1000.0, 4000.0, 16000.0};
+/* ★ 分界照例程的"角色"来定，不是按频谱习惯等分：
+ *   例程里 band0 铺满整圈（当底色）且**最弱**，band1 才是主干。
+ *   所以 band0 取 sub-bass（40-90Hz，通常能量小），让 band1（90-400）承担主贝斯。
+ *   之前把 50-250 放在 band0 ⇒ 整圈永远满格，看起来像"面具轮廓"。 */
+static const double s_band4_edges[5] = {40.0, 90.0, 400.0, 2500.0, 14000.0};
 
 bool spectrum_gen_step_bands4(uint8_t bands[4])
 {
@@ -296,42 +300,83 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         }
     }
 
-    /* ★ 全局归一 + 固定衰减阶梯（不是每带各自归一）。
-     *   每带各自归一会让四带全部顶到自己峰值 ⇒ 环被填平成"竖棱桶"（板上实测 255 223 234 222）。
-     *   全局归一保证低频最响时也 =255，再按"越低越强"的固定阶梯衰减，
-     *   既有例程那种分组结构，又能看出层次。阶梯系数可按喜好调。 */
-    static float s_peak_db = -140.0f;
-    if (db_max > s_peak_db) {
-        s_peak_db = db_max;
-    } else {
-        s_peak_db -= 0.5f;                 /* 峰值缓慢回落（约 2 dB/s） */
-        if (s_peak_db < -100.0f) {
-            s_peak_db = -100.0f;
-        }
-    }
+    /* ★★ 包络跟随（快起快落）——"弹跳感"的来源。
+     *   之前用"慢速峰值跟踪"（0.5 dB/帧回落）⇒ 每帧数值几乎不变 ⇒ 柱子像静止的面具。
+     *   现在：
+     *     target = 本帧 dB 在 [峰值-40dB, 峰值] 里的位置（0..1）
+     *     上升：立刻跟到 85%（鼓点一到就弹起来）
+     *     下降：每帧只回 35%（约 3~4 帧落回去，30fps 下 ≈ 120ms，有"回落"的手感）
+     */
+    static float s_env[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    /* ★ 鼓点脉冲：低频能量"突增"时打一记再衰减。
+     *   例程的环能塌到 21 是假数据里有空拍；真实音乐能量平稳，光靠包络永远"不跳"。
+     *   所有可视化器都靠 onset 检测制造这个"弹"。 */
+    static float s_avg_db0 = -80.0f;      /* 低频慢平均（约 200ms），用来判断"突增" */
+    static float s_punch = 0.0f;          /* 0..1，脉冲强度 */
 
-    /* 低 → 高的衰减阶梯：1.0 / 0.78 / 0.58 / 0.42（在 dB 域里减，视觉上是"阶梯"） */
+    /* ★★ 固定参考电平，**不追峰值**。
+     *   之前用自适应峰值：它一直追着最响处 ⇒ 每个频带长期贴着自己的顶 ⇒ 环不动（实测恒 240+）。
+     *   例程能"塌回 21"是它的假数据里有真空拍；真实音乐没空拍，但有真实强弱 ——
+     *   用固定参考就能照实反映，鼓点来了就弹、走了就落。 */
+    const float FLOOR_DB = -52.0f;             /* 低于它 = 静音 */
+    const float RANGE_DB = 40.0f;              /* -52..-12 dB 铺满 0..255 */
     static const float tilt_db[4] = {0.0f, -3.0f, -7.0f, -11.0f};
-    const float floor_db = s_peak_db - 42.0f;
+    /* ★ 视觉权重：照例程的振幅比例（band0 只有 0..17，是整圈的"底色"）。
+     *   band0 铺满 20 根柱 ⇒ 权重低一点，环才有"底色短、主柱长"的层次；
+     *   不这样做四个带数值接近，整圈会一样长、颜色也一色（板上实测 138/125/40/0）。 */
+    static const float weight[4] = {0.50f, 1.00f, 0.78f, 0.58f};
 
     for (int b = 0; b < 4; b++) {
-        if (s_peak_db < -95.0f) {
-            bands[b] = 0;
-            continue;
+        float target = (db[b] + tilt_db[b] - FLOOR_DB) / RANGE_DB;
+        if (target < 0.0f) {
+            target = 0.0f;
         }
-        float d = db[b] + tilt_db[b];
-        float t = (d - floor_db) / 42.0f;
-        if (t < 0.0f) {
-            t = 0.0f;
+        if (target > 1.0f) {
+            target = 1.0f;
         }
-        if (t > 1.0f) {
-            t = 1.0f;
+        target = powf(target, 1.2f) * weight[b];
+
+        /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
+        const float k = (target > s_env[b]) ? 0.90f : 0.45f;
+        s_env[b] += (target - s_env[b]) * k;
+        if (s_env[b] < 0.0f) {
+            s_env[b] = 0.0f;
         }
-        int v = (int)(255.0f * powf(t, 1.6f));
-        if (v < 22) {
+
+        int v = (int)(255.0f * s_env[b]);
+
+        /* 脉冲只加在低频带（b=0，铺满整圈 ⇒ 整环"呼吸"）与 band1（主干）上 */
+        if (b <= 1) {
+            v += (int)(s_punch * ((b == 0) ? 110.0f : 60.0f));
+            if (v > 255) {
+                v = 255;
+            }
+        }
+        if (v < 12) {
             v = 0;
         }
         bands[b] = (uint8_t)v;
     }
+
+    /* onset：低频 dB 比慢平均高 4dB 以上 = 一次鼓点；脉冲每帧衰减 12%（≈150ms） */
+    {
+        const float ba = db[0];
+        s_avg_db0 += (ba - s_avg_db0) * 0.15f;
+        const float onset = ba - s_avg_db0;
+        if (onset > 4.0f) {
+            float p = (onset - 4.0f) / 12.0f;
+            if (p > 1.0f) {
+                p = 1.0f;
+            }
+            if (p > s_punch) {
+                s_punch = p;
+            }
+        }
+        s_punch *= 0.88f;
+        if (s_punch < 0.03f) {
+            s_punch = 0.0f;
+        }
+    }
+
     return true;
 }

@@ -81,7 +81,7 @@ static void player_spec_tick(lv_timer_t *t)
     /* 遥测（临时）：每秒打一次 4 个频带，用来在看不到面板时确认"音频→FFT→环"真的在跑。
      * 数值在变 ⇒ 链路通；全是 0 ⇒ tap 没接上或没在放音。 */
     static int tick;
-    if ((tick++ % 30) == 0) {
+    if ((tick++ % 3) == 0) {   /* 10Hz：看"弹不弹"必须比 1Hz 密 */
         ESP_LOGI(TAG, "bands: %u %u %u %u", bands[0], bands[1], bands[2], bands[3]);
     }
 }
@@ -146,8 +146,11 @@ static void fb_dump_task(void *arg)
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(6000));
     for (;;) {
-        fb_dump_once(0);
-        vTaskDelay(pdMS_TO_TICKS(60000));   /* 60 秒一帧：够我抓，又不会淹掉串口日志 */
+        for (int i = 0; i < 5; i++) {       /* 连拍 5 帧，250ms 间隔：用来判断"动没动" */
+            fb_dump_once(i);
+            vTaskDelay(pdMS_TO_TICKS(250));
+        }
+        vTaskDelay(pdMS_TO_TICKS(30000));
     }
 }
 
