@@ -33,7 +33,15 @@ typedef struct {
     uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
     uint32_t bass_cnt;
     int32_t  last_bass;
+
+    /* ★ 峰值保持（peak-hold）：每格的"最高点"，弹起立刻跟上、落下按固定速度递减。
+     *   鼓点的"力度"来自弹起够快，"过程"来自落下够慢——两者本来冲突，
+     *   分开处理就不冲突了（用户："长的柱子是直接出来消失，没有节奏感的过程"）。 */
+    uint16_t peak_r[24];
 } ring_ctx_t;
+
+/* 峰值每帧下落多少像素。30fps 下 4px/帧 ⇒ 72px（满幅）约 0.6 秒落完。 */
+#define RING_PEAK_FALL   4
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
@@ -260,6 +268,23 @@ static void ring_render(lv_event_t *e)
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
                 v = v_limit;
+            }
+
+            /* ★ 峰值保持：弹起立即跟随（力度），落下每帧只降 RING_PEAK_FALL（过程）。
+             *   柱子按"峰值"画，于是鼓点的起跳依然瞬时，消失则被拉成可见的回落。 */
+            {
+                uint16_t *pk = &ctx->peak_r[i];
+                if (v >= (int32_t)(*pk)) {
+                    *pk = (uint16_t)v;
+                } else if ((int32_t)(*pk) > RING_PEAK_FALL) {
+                    *pk = (uint16_t)((int32_t)(*pk) - RING_PEAK_FALL);
+                    if ((int32_t)(*pk) < v) {
+                        *pk = (uint16_t)v;      /* 不能低于实时值 */
+                    }
+                } else {
+                    *pk = (uint16_t)v;
+                }
+                v = (int32_t)(*pk);
             }
 
             /* 柱长比例 0..1 → 两段渐变（浅色→中色→亮色） */
