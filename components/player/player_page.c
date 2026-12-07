@@ -74,7 +74,12 @@ LV_IMAGE_DECLARE(img_lv_demo_music_wave_bottom);
  *   72 时最长 153、伸出封面 50px，长柱过于抢眼（用户："矮点"）。 */
 #define D_MAX_AMP       55
 #define D_WEDGE_PM      778     /* deg_space=1 / DEG_STEP=9 ⇒ 7°/9° */
-#define D_SPECTRUM_H    250     /* 频谱那一行的高度 */
+/* ★★ 2026-12-08：250 → 290。容器高度必须容得下"最长柱"，否则柱子被父容器裁掉：
+ *   ring 对象高 176（半径 88），柱子最长 82+55=137 ⇒ 超出 ring 边界 49 像素；
+ *   容器 250 时上下只余 (250-176)/2 = 37 像素 < 49 ⇒ **最外面 12 像素被切**，
+ *   而鼓点弹跳的差值恰好就表现在那一段（用户推断正确）。
+ *   290 ⇒ 上下各余 57 > 49，柱子完整可见。 */
+#define D_SPECTRUM_H    290
 #define D_SLIDER_H      3
 #define D_KNOB_PAD      20
 
