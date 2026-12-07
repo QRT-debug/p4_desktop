@@ -393,7 +393,12 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
         static int s_quiet;                     /* 已连续安静的帧数（环只有一份，静态足够） */
         const int sum = bands[0] + bands[1] + bands[2] + bands[3];
 
-        if (sum < 90) {                         /* 阈值：全零是 0，有音乐通常 >200 */
+        /* ★ 必须同时满足两件事才转：
+         *   sum > 0  —— 说明**确实有音频在进来**（没放歌时频带全是 0，之前 sum=0 也满足 <90
+         *               ⇒ 静止界面自己转，用户反馈"不放音乐怎么也转"）；
+         *   sum < 90 —— 说明很弱（有音乐时通常 >200）。
+         *   完全没信号时静止不动，符合"界面不动才像待机"。 */
+        if (sum > 0 && sum < 90) {
             if (s_quiet < 1000) {
                 s_quiet++;
             }
