@@ -162,6 +162,25 @@ static void ring_render(lv_event_t *e)
         }
     }
 
+    /* ★★ 2026-12-08：没信号时**一颗柱都不画**。
+     *   原来 bands 全 0 时，24 个楔形仍按基座半径(base)照画 ⇒ 静止界面留下一圈矮柱
+     *   （用户："没放歌时还有柱子，但是静态的"）。环画的是 24 个从圆心到 r 的楔形，
+     *   所以 r=base 就是一圈实心盘，只要封面盖不住它就会被看见。
+     *   加 6 帧（≈0.2s）迟滞：歌曲里的瞬时静音不会让环闪一下消失。 */
+    {
+        static int s_silent;
+        if ((ctx->bands4[0] | ctx->bands4[1] | ctx->bands4[2] | ctx->bands4[3]) == 0) {
+            if (s_silent < 1000) {
+                s_silent++;
+            }
+        } else {
+            s_silent = 0;
+        }
+        if (s_silent >= 6) {
+            return;                 /* 不画 ⇒ 环区域透明，露出封面 */
+        }
+    }
+
     const ui_theme_t *th = ui_theme_get();
     const int32_t base = ctx->cfg.base_radius;
     const int32_t amp  = ctx->cfg.max_len;
