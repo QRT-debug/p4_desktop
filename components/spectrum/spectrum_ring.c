@@ -65,8 +65,10 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   ★ 这就是"均匀分布"的来源：4 组分别落在 0°/90°/180°/270°，再镜像一次。
  *   我们之前把 48 个频带沿圆周顺序铺开 ⇒ 低频全挤在一侧，成了扇子。
  * ------------------------------------------------------------------ */
-/* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄） */
-static const uint16_t s_rnd_array[30] = {
+/* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
+ * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
+ *     且本工程 -Werror 会把 unused-const-variable 直接当编译错误。 */
+static const uint16_t s_rnd_array[30] __attribute__((unused)) = {
     994, 285, 553, 11, 792, 707, 966, 641, 852, 827,
     44, 352, 146, 581, 490, 80, 729, 58, 695, 940,
     724, 561, 124, 653, 27, 292, 557, 506, 382, 199
@@ -229,8 +231,12 @@ static void ring_render(lv_event_t *e)
              *   改成 `i % nhalf` 后，相隔 180° 的两根用同一频带 ⇒ 对角等长，
              *   视觉上是"斜向对称"（用户要的那种：镜像后再颠倒）。 */
             const int idx = i % nhalf;
-            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
-            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+            /* ★ 2026-12-08（B 方案）：**关掉"位置重排"**。
+             *   原来 jj/kk 会在 bar_rot 和随机偏移上循环移位 ⇒ 中心对称下这一步读作
+             *   "整圈转一格"，用户觉得"一直在旋转"。现在 jj=kk=idx：
+             *   柱子长度直接跟随本格，只保留起落包络 + 低频脉冲 ⇒ 只有打点，不转、不换位。 */
+            const int jj = idx;
+            const int kk = idx;
             int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
