@@ -126,6 +126,7 @@ if(EXISTS "${PLAYER_DIR}/player_page.c")
         "${PLAYER_DIR}/player_page.c"
         "${THEME_DIR}/ui_theme.c"
         "${SPEC_DIR}/spectrum_ring.c"
+        "${SPEC_DIR}/spectrum_gen.c"
         ${PLAYER_ASSET_SRCS}
     )
     target_include_directories(p4_sim_player PRIVATE
@@ -162,6 +163,7 @@ if(EXISTS "${REF_GUI}/lv_demo_music.c")
         "${PLAYER_DIR}/player_page.c"
         "${THEME_DIR}/ui_theme.c"
         "${SPEC_DIR}/spectrum_ring.c"
+        "${SPEC_DIR}/spectrum_gen.c"
         ${REF_SRCS}
         ${REF_ASSETS}
     )

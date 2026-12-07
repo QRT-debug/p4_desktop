@@ -1,0 +1,213 @@
+/**
+ * @file spectrum_gen.c
+ * @brief PCM → 48 频带值的实现（环形缓冲 + Hann 窗 + radix-2 FFT + 对数分带 + 平滑）
+ */
+#include "spectrum_gen.h"
+
+#include <math.h>
+#include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+/* 环形缓冲：留 8 帧余量，防止 UI 卡一下就把数据冲掉 */
+#define RB_LEN  (SPEC_FFT_N * 8)
+
+static int16_t s_rb[RB_LEN];
+static volatile int s_rb_w;          /* 写入位置（只由音频线程推进） */
+static volatile int s_rb_count;      /* 已写入但未被消费的样本数 */
+
+static float    s_hann[SPEC_FFT_N];
+static float    s_re[SPEC_FFT_N];
+static float    s_im[SPEC_FFT_N];
+static float    s_tw_re[SPEC_FFT_N / 2];
+static float    s_tw_im[SPEC_FFT_N / 2];
+static int      s_bitrev[SPEC_FFT_N];
+
+/* 每个频带对应的 FFT bin 区间（对数分布，低频窄、高频宽） */
+static int      s_band_lo[SPEC_BINS];
+static int      s_band_hi[SPEC_BINS];
+
+static uint8_t  s_out[SPEC_BINS];
+static int      s_sample_rate = 48000;
+static bool     s_inited;
+
+static void fft_init_tables(void)
+{
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        s_hann[i] = 0.5f * (1.0f - cosf(2.0f * (float)M_PI * (float)i / (float)(SPEC_FFT_N - 1)));
+    }
+    for (int i = 0; i < SPEC_FFT_N / 2; i++) {
+        const float a = -2.0f * (float)M_PI * (float)i / (float)SPEC_FFT_N;
+        s_tw_re[i] = cosf(a);
+        s_tw_im[i] = sinf(a);
+    }
+    /* 位反转表 */
+    int bits = 0;
+    while ((1 << bits) < SPEC_FFT_N) {
+        bits++;
+    }
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        int r = 0;
+        for (int b = 0; b < bits; b++) {
+            if (i & (1 << b)) {
+                r |= 1 << (bits - 1 - b);
+            }
+        }
+        s_bitrev[i] = r;
+    }
+}
+
+/* 原地 radix-2 复数 FFT（输入已在 s_re/s_im） */
+static void fft_radix2(void)
+{
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        const int j = s_bitrev[i];
+        if (j > i) {
+            float t = s_re[i]; s_re[i] = s_re[j]; s_re[j] = t;
+            t = s_im[i];       s_im[i] = s_im[j]; s_im[j] = t;
+        }
+    }
+    for (int len = 2; len <= SPEC_FFT_N; len <<= 1) {
+        const int half = len >> 1;
+        const int step = SPEC_FFT_N / len;
+        for (int i = 0; i < SPEC_FFT_N; i += len) {
+            for (int k = 0; k < half; k++) {
+                const float wr = s_tw_re[k * step];
+                const float wi = s_tw_im[k * step];
+                const int   a = i + k;
+                const int   b = a + half;
+                const float tr = s_re[b] * wr - s_im[b] * wi;
+                const float ti = s_re[b] * wi + s_im[b] * wr;
+                s_re[b] = s_re[a] - tr;
+                s_im[b] = s_im[a] - ti;
+                s_re[a] += tr;
+                s_im[a] += ti;
+            }
+        }
+    }
+}
+
+void spectrum_gen_init(int sample_rate)
+{
+    s_sample_rate = (sample_rate > 8000) ? sample_rate : 48000;
+    if (!s_inited) {
+        fft_init_tables();
+        s_inited = true;
+    }
+    memset(s_rb, 0, sizeof(s_rb));
+    s_rb_w = 0;
+    s_rb_count = 0;
+    memset(s_out, 0, sizeof(s_out));
+
+    /* 对数分带：40 Hz .. 16 kHz（或到奈奎斯特），48 段 */
+    const double nyq = (double)s_sample_rate / 2.0;
+    double f_lo = 40.0;
+    double f_hi = (nyq < 16000.0) ? nyq : 16000.0;
+    const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
+    for (int i = 0; i < SPEC_BINS; i++) {
+        const double r0 = pow(f_hi / f_lo, (double)i / (double)SPEC_BINS);
+        const double r1 = pow(f_hi / f_lo, (double)(i + 1) / (double)SPEC_BINS);
+        int lo = (int)(f_lo * r0 / bin_hz);
+        int hi = (int)(f_lo * r1 / bin_hz);
+        if (hi <= lo) {
+            hi = lo + 1;
+        }
+        if (lo < 1) {
+            lo = 1;                        /* 跳过 DC */
+        }
+        if (hi > SPEC_FFT_N / 2 - 1) {
+            hi = SPEC_FFT_N / 2 - 1;
+        }
+        s_band_lo[i] = lo;
+        s_band_hi[i] = hi;
+    }
+}
+
+void spectrum_gen_push(const int16_t *pcm, int n)
+{
+    if (pcm == NULL || n <= 0) {
+        return;
+    }
+    if (n > RB_LEN) {
+        pcm += (n - RB_LEN);
+        n = RB_LEN;
+    }
+    for (int i = 0; i < n; i++) {
+        s_rb[s_rb_w] = pcm[i];
+        s_rb_w = (s_rb_w + 1) % RB_LEN;
+    }
+    /* 只有一写一读，计数可能短暂不准，够用即可 */
+    s_rb_count += n;
+    if (s_rb_count > RB_LEN) {
+        s_rb_count = RB_LEN;
+    }
+}
+
+bool spectrum_gen_ready(void)
+{
+    return s_rb_count >= SPEC_FFT_N;
+}
+
+bool spectrum_gen_step(uint8_t *out)
+{
+    if (out == NULL || s_rb_count < SPEC_FFT_N) {
+        /* 数据不够：让值缓慢回落，而不是突然归零 */
+        for (int i = 0; i < SPEC_BINS; i++) {
+            s_out[i] = (uint8_t)((s_out[i] * 7) / 8);
+        }
+        memcpy(out, s_out, SPEC_BINS);
+        return false;
+    }
+
+    /* 取最近 1024 个样本（不消费环形缓冲的写指针，只读快照） */
+    int start = s_rb_w - SPEC_FFT_N;
+    if (start < 0) {
+        start += RB_LEN;
+    }
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        const int idx = (start + i) % RB_LEN;
+        const float x = (float)s_rb[idx] / 32768.0f;
+        s_re[i] = x * s_hann[i];
+        s_im[i] = 0.0f;
+    }
+    s_rb_count = 0;      /* 这一帧已消费，等下一批 */
+
+    fft_radix2();
+
+    /* 每个频带取区间内最大幅度（峰值比均值更贴合"频谱柱"的观感） */
+    for (int i = 0; i < SPEC_BINS; i++) {
+        float peak = 0.0f;
+        for (int b = s_band_lo[i]; b < s_band_hi[i]; b++) {
+            const float mag = sqrtf(s_re[b] * s_re[b] + s_im[b] * s_im[b]);
+            if (mag > peak) {
+                peak = mag;
+            }
+        }
+        /* 转 dB 并映射到 0..255：-60 dB → 0，0 dB(满幅正弦 ≈ 0.5) → 255 */
+        float db = 20.0f * log10f(peak + 1e-9f);
+        if (db < -60.0f) {
+            db = -60.0f;
+        }
+        if (db > 0.0f) {
+            db = 0.0f;
+        }
+        const int v = (int)((db + 60.0f) * (255.0f / 60.0f));
+        /* 时间平滑：上升快、下降慢（视觉上像真的表头） */
+        if (v > s_out[i]) {
+            s_out[i] = (uint8_t)v;
+        } else {
+            s_out[i] = (uint8_t)((s_out[i] * 3 + v) / 4);
+        }
+    }
+
+    memcpy(out, s_out, SPEC_BINS);
+    return true;
+}
+
+void spectrum_gen_reset(void)
+{
+    memset(s_out, 0, sizeof(s_out));
+    s_rb_count = 0;
+}

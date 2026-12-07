@@ -7,21 +7,45 @@
 #include "lvgl.h"
 #include "player_page.h"
 #include "ui_theme.h"
+#include "spectrum_gen.h"
 #include <stdlib.h>
+#include <math.h>
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
 
-static void feed_demo_spectrum(lv_obj_t *page)
+/* ---- 合成音频：几个正弦 + 缓变包络，用来验证"真 FFT → 环"这条链路 ---- */
+#define SYN_N 1024
+static int16_t s_pcm[SYN_N];
+static double  s_phase[4];
+static uint32_t s_tick;
+
+static void synth_push(void)
 {
-    /* 一组静态的、像真频谱的占位值：只为看排版，不代表真实数据 */
-    static const uint8_t v[48] = {
-        150, 176, 196, 180, 158, 140, 126, 112, 100,  90,  82,  74,
-         66,  58,  50,  44,  38,  32,  26,  22,  18,  14,  10,   8,
-          8,  10,  14,  18,  24,  32,  44,  58,  70,  60,  50,  42,
-         36,  30,  26,  22,  18,  34,  46,  40,  32,  26,  20,  14,
-    };
-    player_page_set_spectrum(page, v, 48);
+    /* 4 个音，频率按 tick 缓慢切换，包络各自起伏：能看出柱子分组在动 */
+    static const double base[4] = {130.0, 520.0, 2100.0, 6800.0};
+    for (int i = 0; i < SYN_N; i++) {
+        double v = 0.0;
+        for (int k = 0; k < 4; k++) {
+            const double env = 0.35 + 0.65 * (0.5 + 0.5 * sin((double)s_tick * 0.06 + k * 1.7));
+            s_phase[k] += 2.0 * M_PI * base[k] / 48000.0;
+            v += env * sin(s_phase[k]) / 4.0;
+        }
+        s_pcm[i] = (int16_t)(v * 26000.0);
+    }
+    s_tick++;
+    spectrum_gen_push(s_pcm, SYN_N);
+}
+
+static lv_obj_t *s_page;
+
+static void spectrum_tick_cb(lv_timer_t *t)
+{
+    (void)t;
+    synth_push();
+    uint8_t bins[SPEC_BINS];
+    spectrum_gen_step(bins);
+    player_page_set_spectrum(s_page, bins, SPEC_BINS);
 }
 
 int main(int argc, char **argv)
@@ -48,7 +72,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "[player] page create failed\n");
         return 1;
     }
-    feed_demo_spectrum(page);
+    s_page = page;
+    spectrum_gen_init(48000);
+    lv_timer_create(spectrum_tick_cb, 33, NULL);   /* 30fps */
     printf("[player] page ready 1024x600\n");
     fflush(stdout);
 
