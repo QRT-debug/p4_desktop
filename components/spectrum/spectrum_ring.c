@@ -83,7 +83,15 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   1 = 开（默认）：有"动"的感觉，中心对称下读作整圈在转——用户认为关掉"好呆"；
  *   0 = 关：柱子只跟本格，打点最清楚，但整体看着很呆板。
  *   以后要切换只改这一个数。 */
-#define RING_RESHUFFLE   1
+/* ★★ 2026-12-08 定稿：**关掉**重排。
+ *   重排的本意是"每两拍换个位置"制造活气，但它做的是"把一个强频带换到某根柱子头上"：
+ *   那根柱子的长度不是"弹起来"，而是"接管一个强值然后握住" ⇒ 必然表现为
+ *   "突然变长（像直接出现）" + "长时间停在高位（明显保持）"。
+ *   用户的注意力正好集中在长柱上，这两个特征就格外刺眼。
+ *   关掉后：每根柱子只反映自己位置的频带 ⇒ 变化就是"鼓点弹起 + 回落"，
+ *   不会突然变成别的值，也就不会出现"握住"的状态。
+ *   想要活气，靠"起 55% / 落 20% 的包络 + 灵敏鼓点检测"已经够。 */
+#define RING_RESHUFFLE   0
 
 /* ★ 错位相关的两个参数必须**分开**（2026-12-08 踩过）：
  *   原来只有一个 amax，它同时是"错位间隔"和"长度混合时长" ⇒ 调大虽然让旋转变慢，
@@ -481,17 +489,6 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     ctx->demo_layout = true;
     memcpy(ctx->bands4, bands, 4);
 
-    /* 临时取证：5Hz 打出"上游四带"与"实际画出的柱长"，用来判断抽搐到底是
-     *   ① 上游数据本身在抖（bands 逐帧大幅跳）  还是
-     *   ② 环内部的平滑/错位在抖（bands 稳、peak 抖）。 */
-    {
-        static int s_lg;
-        if (((s_lg++ % 6) == 0) && ((bands[0] | bands[1] | bands[2] | bands[3]) != 0)) {
-            ESP_LOGW("probe", "bands %3d %3d %3d %3d | peak %3d %3d %3d %3d",
-                     bands[0], bands[1], bands[2], bands[3],
-                     ctx->peak_r[0], ctx->peak_r[1], ctx->peak_r[2], ctx->peak_r[3]);
-        }
-    }
 
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
