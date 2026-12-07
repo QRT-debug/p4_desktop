@@ -220,6 +220,12 @@ esp_err_t board_diag_player_init(void);
 /** 点播第 idx 首（0 起）。用于开机自动播放，省去手点按钮。 */
 void board_diag_player_play(int idx);
 
+/** 播放键当开关：在放就停，停着就从当前那首继续 */
+void board_diag_player_toggle(void);
+/** 上一首 / 下一首（SD 里的曲目循环） */
+void board_diag_player_prev(void);
+void board_diag_player_next(void);
+
 /** 只起音频任务、不建播放器按钮 UI（自绘界面时用） */
 esp_err_t board_diag_player_start_audio(int idx);
 

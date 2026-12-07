@@ -67,3 +67,10 @@ CONFIG_LV_USE_IMGFONT=y
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_CHECK_BOOT=y
 CONFIG_ESP_COREDUMP_LOGS=y
+
+# ---- PPA 硬件加速（2026-12-08 开）----
+# 用户指出的对：早先我按"当时那个静态界面"量收益（20~30%）就否决了，是短视。
+# 全屏动效（频谱/粒子）靠纯 C 软件渲染必卡，P4 的 2D DMA 引擎就是干这个的。
+# 前置条件都已满足：LV_DRAW_BUF_ALIGN=128、FAST_MEM_USE_IRAM 关闭。
+CONFIG_LV_USE_PPA=y
+CONFIG_LV_USE_PPA_IMG=y

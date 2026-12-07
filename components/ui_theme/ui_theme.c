@@ -42,8 +42,9 @@ const ui_theme_t UI_THEME_LIGHT = {
     .spec_base   = {.red = 0xE9, .green = 0xDB, .blue = 0xFC},
     .spec_mid    = {.red = 0x6F, .green = 0x8A, .blue = 0xF6},
     .spec_peak   = {.red = 0xFF, .green = 0xFF, .blue = 0xFF},
-    /* 照 demo 换算成比例：mid=(100-82)/53=0.34，peak=(135-82)/53=1.00 */
-    .spec_stop_mid  = 0.34f,
+    /* ★ 0.34 太低：矮柱（t≈0.24）已经混到 70% 蓝 ⇒ 整圈全是蓝柱，看不到浅紫。
+     *   抬到 0.72：只有较长的柱才转蓝，矮柱留在浅紫档（= 出厂的"淡紫底色"）。 */
+    .spec_stop_mid  = 0.72f,
     .spec_stop_peak = 1.00f,
 };
 

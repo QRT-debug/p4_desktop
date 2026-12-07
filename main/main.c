@@ -16,6 +16,7 @@
 #include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
 #include "spectrum_gen.h"     /* 真频谱：PCM → FFT → 4 频带 */
 #include "ui_theme.h"
+#include "spectrum_page.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_ek79007.h"
 #include "driver/usb_serial_jtag.h"
@@ -68,14 +69,57 @@ static void on_pcm_tap(const int16_t *pcm, int frames)
     spectrum_gen_push(pcm, frames);
 }
 
+/* 播放页按键 → 板级播放控制（上一首 / 播放暂停 / 下一首） */
+static void on_player_ctrl(int action)
+{
+    switch (action) {
+    case 0: board_diag_player_prev();   break;
+    case 1: board_diag_player_toggle(); break;
+    case 2: board_diag_player_next();   break;
+    default: break;
+    }
+}
+
+/* ★ FFT 单独跑在 core 1：LVGL 在 core 0 只管画。
+ *   实测两个挤一个核时 CPU 101%、帧率从 51 掉到 35。 */
+static volatile uint8_t g_bands4[4];
+static volatile uint8_t g_bins48[48];
+
+static void audio_fft_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        uint8_t b4[4] = {0};
+        uint8_t b48[48] = {0};
+        spectrum_gen_step_bands4(b4);
+        spectrum_gen_step(b48);
+        for (int i = 0; i < 4; i++) {
+            g_bands4[i] = b4[i];
+        }
+        for (int i = 0; i < 48; i++) {
+            g_bins48[i] = b48[i];
+        }
+        vTaskDelay(pdMS_TO_TICKS(16));     /* FFT 约 60Hz，足够跟手 */
+    }
+}
+
 static void player_spec_tick(lv_timer_t *t)
 {
     (void)t;
     if (!s_player_ready || s_player == NULL) {
         return;
     }
+    uint8_t bins48[48];
+    for (int i = 0; i < 48; i++) {
+        bins48[i] = g_bins48[i];
+    }
+    spectrum_page_set_bins(bins48);
+    spectrum_page_step();          /* 全屏频谱页（隐藏时自己跳过） */
+
     uint8_t bands[4];
-    spectrum_gen_step_bands4(bands);
+    for (int i = 0; i < 4; i++) {
+        bands[i] = g_bands4[i];
+    }
     player_page_set_bands4(s_player, bands);
 
     /* 遥测（临时）：每秒打一次 4 个频带，用来在看不到面板时确认"音频→FFT→环"真的在跑。
@@ -144,18 +188,63 @@ static void fb_dump_once(int idx)
 static void fb_dump_task(void *arg)
 {
     (void)arg;
-    vTaskDelay(pdMS_TO_TICKS(6000));
+    vTaskDelay(pdMS_TO_TICKS(15000));
     for (;;) {
-        for (int i = 0; i < 5; i++) {       /* 连拍 5 帧，250ms 间隔：用来判断"动没动" */
-            fb_dump_once(i);
-            vTaskDelay(pdMS_TO_TICKS(250));
-        }
-        vTaskDelay(pdMS_TO_TICKS(30000));
+        fb_dump_once(0);
+        vTaskDelay(pdMS_TO_TICKS(120000));  /* 373KB/120s ≈ 3KB/s，对播放几乎无影响，
+                                             * 但比 60 秒一次明显温和（之前会卡顿） */
     }
 }
 
 static inline bool ui_lock(void)   { return esp_lv_adapter_lock(-1) == ESP_OK; }
 static inline void ui_unlock(void) { esp_lv_adapter_unlock(); }
+
+/* 从频谱页返回：把播放页显示回来 */
+static void on_close_spectrum(void)
+{
+    if (ui_lock()) {
+        if (s_player != NULL) {
+            lv_obj_remove_flag(s_player, LV_OBJ_FLAG_HIDDEN);
+        }
+        ui_unlock();
+    }
+}
+
+/* 右上角按钮 → 全屏频谱页（必须在 ui_lock/ui_unlock 定义之后） */
+static void on_open_spectrum(void)
+{
+    if (ui_lock()) {
+        static bool created;
+        if (!created) {
+            spectrum_page_create(NULL);                 /* 首次点击才建（省内部 RAM） */
+            spectrum_page_set_close_cb(on_close_spectrum);
+            created = true;
+        }
+        if (s_player != NULL) {
+            lv_obj_add_flag(s_player, LV_OBJ_FLAG_HIDDEN);   /* 两层同时渲染 = 卡 */
+        }
+        spectrum_page_show(true);
+        ui_unlock();
+    }
+}
+
+/* 临时探针：开机 10 秒自动打开频谱页，8 秒后关（只为我复现"频谱没了"） */
+static void viz_probe(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(10000));
+    ESP_LOGW(TAG, "probe: open");
+    on_open_spectrum();
+    ESP_LOGW(TAG, "probe: visible=%d root=%p fb=%p",
+             (int)spectrum_page_visible(), (void *)0, (void *)0);
+    vTaskDelay(pdMS_TO_TICKS(8000));
+    if (ui_lock()) {
+        spectrum_page_show(false);
+        ui_unlock();
+    }
+    ESP_LOGW(TAG, "probe: closed");
+    vTaskDelete(NULL);
+}
 
 /* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
 static void net_status_task(void *arg)
@@ -306,7 +395,10 @@ void app_main(void)
     /* ---------------- 播放页（照出厂 demo 移植）+ 真频谱 ---------------- */
     /* 顺序很重要：先在 aidogui 屏上把 WAV 播放器 UI 建好（它用 lv_screen_active()），
      * 再新建一屏放播放页并切过去，这样两者互不干扰。 */
-    board_diag_player_start_audio(0);   /* 只放音，不建它那套按钮 */
+    /* 起播放任务，但**不自动播放**：由界面上的播放键控制（用户："改个开关"）。
+     * 想开机自动放，就加一句 board_diag_player_start_audio(0);
+     */
+    board_diag_player_start_audio(-1);   /* 不自动播放；用界面播放键控制 */
 
     if (ui_lock()) {
         ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 出厂是白卡片配色 */
@@ -314,6 +406,11 @@ void app_main(void)
          *   实测另建屏幕 + lv_screen_load 之后，aidogui 那屏的内容仍然透出来（界面叠在一起）。 */
         s_player = player_page_create(NULL);
         if (s_player != NULL) {
+            /* ★ 频谱页**不在启动时创建**：它要 84 个对象，会占内部 RAM，
+             *   而 SD 的 DMA 缓冲只能用内部 RAM（之前就是这样把读卡搞坏的）。
+             *   改成第一次按按钮时再建。 */
+            player_page_set_viz_cb(s_player, on_open_spectrum);
+            player_page_set_ctrl_cb(s_player, on_player_ctrl);
             s_player_ready = true;
         }
         ui_unlock();
@@ -322,7 +419,8 @@ void app_main(void)
     if (s_player_ready) {
         spectrum_gen_init(BOARD_AUDIO_SAMPLE_RATE);
         board_audio_set_tap(on_pcm_tap);
-        lv_timer_create(player_spec_tick, 33, NULL);   /* 30fps */
+        lv_timer_create(player_spec_tick, 20, NULL);
+        xTaskCreatePinnedToCore(audio_fft_task, "fft", 4096, NULL, 4, NULL, 1);   /* 50fps：渲染 16ms + FFT 在另一个核 */
 
         ESP_LOGI(TAG, "player page up, spectrum tap armed");
     } else {
@@ -337,8 +435,11 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
+    xTaskCreate(viz_probe, "vizprobe", 4096, NULL, 2, NULL);
 
-    xTaskCreate(fb_dump_task, "fbdump", 8192, NULL, 1, NULL);
+
+    /* 抓图任务**不启动**：400KB 走 USB 会抢带宽、拖住界面（用户："一直卡着不动"）。
+     * 需要看真面板时再临时打开。 */
 
     /* 诊断任务（fps / 触摸探针）——默认关闭，Kconfig 打开后才会真的起任务 */
     board_diag_start();

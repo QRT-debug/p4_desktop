@@ -43,6 +43,7 @@ static const track_t s_tracks[] = {
 static volatile int  s_req     = -1;     /* 待播放曲目号，-1 = 空闲 */
 static volatile bool s_stop    = false;  /* 请求停止当前播放 */
 static volatile bool s_playing = false;  /* 正在播（用于状态显示） */
+static int s_cur = 0;                   /* 当前曲目号（上一首/下一首用） */
 static lv_obj_t     *s_status  = NULL;
 
 static inline bool ui_lock(void)   { return esp_lv_adapter_lock(-1) == ESP_OK; }
@@ -76,17 +77,20 @@ static void stream_wav(const char *path, int idx)
 
     board_wav_info_t w = {0};
     if (!board_wav_read_info(f, &w)) {
+        ESP_LOGE(TAG, "不是可解析的 WAV: %s", path);
         set_status("bad wav");
         fclose(f);
         return;
     }
     if (w.ch != 1 || w.bits != 16) {
         ESP_LOGE(TAG, "只支持 mono/16bit（%u ch / %u bit）", w.ch, w.bits);
+        ESP_LOGE(TAG, "  ⇒ 这首会被跳过，先转换格式再用");
         set_status("unsupported");
         fclose(f);
         return;
     }
     if (board_audio_set_fs(w.rate) != ESP_OK) {
+        ESP_LOGE(TAG, "board_audio_set_fs(%u) 失败", (unsigned)w.rate);
         set_status("codec fail");
         fclose(f);
         return;
@@ -94,11 +98,12 @@ static void stream_wav(const char *path, int idx)
 
     fseek(f, w.data_off, SEEK_SET);
     const uint32_t bps   = w.rate * 2u;        /* 字节/秒（mono 16bit） */
-    const size_t   chunk = bps / 50u;          /* 20 ms */
+    const size_t   chunk = bps / 50u;          /* 20 ms（恢复原值：大块会让一次读坏就丢一大段） */
     const uint32_t total_sec = w.data_len / bps;
 
     int16_t *buf = malloc(chunk);
     if (buf == NULL) {
+        ESP_LOGE(TAG, "malloc(%u) 失败", (unsigned)chunk);
         set_status("no mem");
         fclose(f);
         return;
@@ -114,28 +119,43 @@ static void stream_wav(const char *path, int idx)
         if (s_stop) {
             break;
         }
-        const size_t n = fread(buf, 1, chunk, f);
+        size_t n = fread(buf, 1, chunk, f);
+        /* 读卡偶发错误：清标志 + 回到正确位置 + 稍等，最多重试 3 次 */
+        for (int tries = 0; n == 0 && ferror(f) && tries < 3; tries++) {
+            ESP_LOGW(TAG, "fread 出错(done=%u)，第 %d 次重试", (unsigned)done, tries + 1);
+            clearerr(f);
+            fseek(f, (long)(w.data_off + done), SEEK_SET);
+            vTaskDelay(pdMS_TO_TICKS(20));
+            n = fread(buf, 1, chunk, f);
+        }
         if (n == 0) {
+            ESP_LOGW(TAG, "fread=0  done=%u / data_len=%u  ftell=%ld  feof=%d  ferror=%d",
+                     (unsigned)done, (unsigned)w.data_len, (long)ftell(f),
+                     feof(f), ferror(f));
             break;
         }
         if (board_audio_write(buf, n) != n) {
+            ESP_LOGE(TAG, "write err: 只写进部分数据（播放卡顿/中断的原因）");
             set_status("write err");
             break;
         }
         done += n;
 
-        if (++tick >= 25) {                      /* 每 0.5 秒刷一次进度 */
+        if (++tick >= 20) {                      /* 每 2 秒（100ms×20）打一行进度日志 */
             tick = 0;
             char t[48];
             snprintf(t, sizeof(t), "playing %d  %us / %us",
                      idx + 1, (unsigned)(done / bps), (unsigned)total_sec);
             set_status(t);
+            ESP_LOGI(TAG, "%s  (done=%u 秒)", t, (unsigned)(done / bps));
         }
     }
 
     free(buf);
     fclose(f);
     s_playing = false;
+    ESP_LOGW(TAG, "stream 结束：done=%u / %u 字节，s_stop=%d",
+             (unsigned)done, (unsigned)w.data_len, (int)s_stop);
 
     char t[32];
     snprintf(t, sizeof(t), s_stop ? "stopped %d" : "done %d", idx + 1);
@@ -151,7 +171,11 @@ static void player_task(void *arg)
             s_req   = -1;
             s_stop  = false;
             ESP_LOGI(TAG, "request %d -> %s", idx + 1, s_tracks[idx].path);
+            s_cur = idx;
             stream_wav(s_tracks[idx].path, idx);
+            /* ★ 不做"播完自动接下一首"：stream_wav 出错会立刻返回，
+             *   自动接下一首就变成"反复切歌"（实测：用户说老是自动切歌）。
+             *   只在用户按 上一首/下一首 时切。 */
         }
         vTaskDelay(pdMS_TO_TICKS(50));
     }
@@ -213,13 +237,40 @@ static void build_ui(void)
 
 void board_diag_player_play(int idx)
 {
-    s_req = idx;
+    s_stop = true;
+    s_req  = idx;
+}
+
+
+void board_diag_player_toggle(void)
+{
+    if (s_playing) {
+        s_stop = true;          /* 正在放 → 停 */
+    } else {
+        s_req = s_cur;          /* 停着 → 从上次那首继续 */
+    }
+}
+
+void board_diag_player_next(void)
+{
+    s_cur = (s_cur + 1) % TRACK_N;
+    s_stop = true;
+    s_req  = s_cur;
+}
+
+void board_diag_player_prev(void)
+{
+    s_cur = (s_cur + TRACK_N - 1) % TRACK_N;
+    s_stop = true;
+    s_req  = s_cur;
 }
 
 /* 只起播放任务，**不建那套按钮 UI** —— 给"用自己界面"的场合 */
 esp_err_t board_diag_player_start_audio(int idx)
 {
-    xTaskCreate(player_task, "wavplay", 6144, NULL, 2, NULL);
+    /* ★ 优先级 3，别用 5：高于渲染会**把 LVGL 任务饿住**（实测界面完全停住）。
+     *   3 足以压过后台日志类任务，又不会抢渲染时间。 */
+    xTaskCreate(player_task, "wavplay", 8192, NULL, 3, NULL);
     s_req = idx;
     return ESP_OK;
 }
@@ -227,7 +278,7 @@ esp_err_t board_diag_player_start_audio(int idx)
 esp_err_t board_diag_player_init(void)
 {
     build_ui();
-    xTaskCreate(player_task, "wavplay", 6144, NULL, 2, NULL);
+    xTaskCreate(player_task, "wavplay", 8192, NULL, 5, NULL);
     return ESP_OK;
 }
 
@@ -235,6 +286,9 @@ esp_err_t board_diag_player_init(void)
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
 void board_diag_player_play(int idx) { (void)idx; }
+void board_diag_player_toggle(void) {}
+void board_diag_player_next(void) {}
+void board_diag_player_prev(void) {}
 esp_err_t board_diag_player_start_audio(int idx) { (void)idx; return ESP_OK; }
 
 #endif

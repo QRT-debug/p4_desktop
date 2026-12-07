@@ -159,11 +159,35 @@ bool spectrum_gen_ready(void)
     return s_rb_count >= SPEC_FFT_N;
 }
 
+/* 静音判据：累计写入量长时间不变 ⇒ 没有新样本（播放已停） */
+static bool data_idle(void)
+{
+    static uint32_t s_last;
+    static int s_idle;
+    if (s_rb_total == s_last) {
+        if (s_idle < 1000) {
+            s_idle++;
+        }
+    } else {
+        s_idle = 0;
+        s_last = s_rb_total;
+    }
+    return s_idle > 8;                 /* ≈260ms */
+}
+
 bool spectrum_gen_step(uint8_t *out)
 {
     if (out == NULL) {
         return false;
     }
+    if (data_idle()) {                 /* 播放已停 ⇒ 直接归零，别拿旧样本反复重算 */
+        for (int i = 0; i < SPEC_BINS; i++) {
+            s_out[i] = 0;
+        }
+        memcpy(out, s_out, SPEC_BINS);
+        return true;
+    }
+
     if (s_rb_total < SPEC_FFT_N) {
         /* 数据不够：让值缓慢回落，而不是突然归零 */
         for (int i = 0; i < SPEC_BINS; i++) {
@@ -250,10 +274,32 @@ void spectrum_gen_reset(void)
  *   例程里 band0 铺满整圈（当底色）且**最弱**，band1 才是主干。
  *   所以 band0 取 sub-bass（40-90Hz，通常能量小），让 band1（90-400）承担主贝斯。
  *   之前把 50-250 放在 band0 ⇒ 整圈永远满格，看起来像"面具轮廓"。 */
-static const double s_band4_edges[5] = {40.0, 90.0, 400.0, 2500.0, 14000.0};
+static const double s_band4_edges[5] = {40.0, 90.0, 300.0, 1200.0, 8000.0};
 
 bool spectrum_gen_step_bands4(uint8_t bands[4])
 {
+    /* ★ 静音检测：没有任何新样本进来时，不能继续用最后那 2048 个样本"重算"——
+     *   那样柱子会停在原值，而环的旋转逻辑照转，看起来就是"没放歌也在跳"（实测）。
+     *   判据用"累计写入量有没有变化"，不依赖定时器（模拟器也能用）。 */
+    {
+        static uint32_t s_last_total;
+        static int s_idle;
+        if (s_rb_total == s_last_total) {
+            if (s_idle < 1000) {
+                s_idle++;
+            }
+        } else {
+            s_idle = 0;
+            s_last_total = s_rb_total;
+        }
+        if (s_idle > 8) {                      /* ≈260ms 没新样本 ⇒ 判静音 */
+            for (int b = 0; b < 4; b++) {
+                bands[b] = 0;
+            }
+            return true;
+        }
+    }
+
     if (bands == NULL || s_rb_total < SPEC_FFT_N) {
         for (int i = 0; i < 4; i++) {
             bands[i] = 0;
@@ -337,7 +383,7 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         target = powf(target, 1.2f) * weight[b];
 
         /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
-        const float k = (target > s_env[b]) ? 0.90f : 0.45f;
+        const float k = (target > s_env[b]) ? 0.92f : 0.35f;   /* 落得更快：跟上快节奏 */
         s_env[b] += (target - s_env[b]) * k;
         if (s_env[b] < 0.0f) {
             s_env[b] = 0.0f;

@@ -27,6 +27,27 @@
 
 static const char *TAG = "player";
 
+/* 控制键回调（固件注册；模拟器为空 ⇒ 点击无副作用） */
+static void (*s_ctrl_cb)(int action);
+
+static void (*s_viz_cb)(void);
+
+static void viz_event_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_viz_cb != NULL) {
+        s_viz_cb();
+    }
+}
+
+static void ctrl_event_cb(lv_event_t *e)
+{
+    const int action = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_ctrl_cb != NULL) {
+        s_ctrl_cb(action);
+    }
+}
+
 /* ---- demo 的图像资源（从 gui_music/assets 搬来，见 components/player/assets/）---- */
 LV_IMAGE_DECLARE(img_lv_demo_music_cover_1);
 LV_IMAGE_DECLARE(img_lv_demo_music_btn_play);
@@ -190,6 +211,30 @@ lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
     lv_obj_set_flex_flow(icon_box, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(icon_box, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
+    /* 右上角"频谱"按钮：三个小矩形拼一个柱状图标（不依赖字体/素材） */
+    {
+        lv_obj_t *vb = lv_obj_create(card);
+        lv_obj_remove_style_all(vb);
+        lv_obj_set_size(vb, S(56), S(56));
+        lv_obj_align(vb, LV_ALIGN_TOP_RIGHT, -S(12), S(12));
+        lv_obj_set_style_radius(vb, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(vb, th->text_muted, 0);   /* 淡色底，不抢眼 */
+        lv_obj_set_style_bg_opa(vb, LV_OPA_50, 0);
+        lv_obj_add_flag(vb, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(vb, viz_event_cb, LV_EVENT_CLICKED, NULL);
+
+        for (int i = 0; i < 3; i++) {
+            lv_obj_t *bb = lv_obj_create(vb);
+            lv_obj_remove_style_all(bb);
+            const int hh[3] = {10, 18, 13};
+            lv_obj_set_size(bb, S(4), S(hh[i]));
+            lv_obj_align(bb, LV_ALIGN_CENTER, (i - 1) * S(8), S(3));
+            lv_obj_set_style_radius(bb, 1, 0);
+            lv_obj_set_style_bg_color(bb, th->accent, 0);
+            lv_obj_set_style_bg_opa(bb, LV_OPA_COVER, 0);
+        }
+    }
+
     const void *icons[4] = {&img_lv_demo_music_icon_1, &img_lv_demo_music_icon_2,
                             &img_lv_demo_music_icon_3, &img_lv_demo_music_icon_4};
     for (int i = 0; i < 4; i++) {
@@ -254,6 +299,10 @@ lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
         lv_image_set_src(o, ctrl_img[i]);
         lv_obj_set_grid_cell(o, LV_GRID_ALIGN_CENTER, i + 1, 1, LV_GRID_ALIGN_CENTER, 0, 1);
         lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        /* i=1 上一首 / i=2 播放 / i=3 下一首 */
+        if (i >= 1 && i <= 3) {
+            lv_obj_add_event_cb(o, ctrl_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(i - 1));
+        }
     }
 
     s_refs.bar = lv_slider_create(ctrl);
@@ -392,4 +441,16 @@ void player_page_set_cover_src(lv_obj_t *page, const void *src)
     }
     lv_image_set_src(s_refs.cover, (src != NULL) ? src : (const void *)&img_lv_demo_music_cover_1);
     lv_obj_center(s_refs.cover);
+}
+
+void player_page_set_ctrl_cb(lv_obj_t *page, void (*cb)(int action))
+{
+    (void)page;
+    s_ctrl_cb = cb;
+}
+
+void player_page_set_viz_cb(lv_obj_t *page, void (*cb)(void))
+{
+    (void)page;
+    s_viz_cb = cb;
 }

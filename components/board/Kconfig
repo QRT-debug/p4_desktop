@@ -70,6 +70,14 @@ menu "p4_desktop board"
         default 10
         range 1 600
 
+    config BOARD_DIAG_FB_DUMP
+        bool "把面板 framebuffer 从串口发出来（截图用）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            用 tools/fb_dump.py 在 PC 端还原成 PNG，用来"看"真面板。
+            **平时关掉**：一次 400KB+ 的 USB 写入会抢带宽，实测让喇叭播放出现卡顿。
+
     config BOARD_DIAG_WAV_PLAYER_UI
         bool "把 WAV 播放器面板画到屏幕上（3 首 + STOP）"
         depends on BOARD_DIAG_WAV_PLAYER

@@ -94,6 +94,29 @@ Refresh this file after substantial work. Treat work as substantial when at leas
     只给 lvgl 补 `esp_driver_ppa` 不够。回退见 `sdkconfig.bak.ppa` + 项目根 CMakeLists 已注释的补丁。
 19. RGB888 在 DSI 上链路够（250MB/s vs 107.6），真正代价是 LVGL 写内存 +50% ⇒ 压力场景 60 → 约 42fps。
 
+### ★★★ 多个小对象是全屏动效的最差场景（2026-12-08 实测，频谱页三版对比）
+
+同一页频谱，只改"怎么画"，差距 2.5 倍：
+
+| 做法 | 每帧渲染 | fps | 说明 |
+|---|---|---|---|
+| 96 个 `lv_obj`（每柱一个） | 35~40 ms | **20** | 每帧 96 个 draw task，光调度/裁剪就 6~12ms |
+| 同上 + **PPA 打开** | 40 ms | **20** | PPA 每次要先建立 DMA，**小任务反而更慢** |
+| `lv_canvas` 全屏直写像素 | — | **0**（屏幕不刷新） | 本工程的画布路径走不通，别再试 |
+| **`lv_chart` BAR 单对象** | **16.3 ms** | **50** | 96 根柱装在 1 个对象里，**每帧 1 个 draw task** |
+
+**结论（下次画任何"很多柱子/很多点"的界面直接照这个做）**
+1. **能用 `lv_chart` 就别用一堆对象**。柱状频谱 = `LV_CHART_TYPE_BAR` + `lv_chart_set_point_count(N)`，
+   刷值用 `lv_chart_set_value_by_id()` 循环 + **最后 `lv_chart_refresh()` 一次**。
+2. 省绘制的三件事：`lv_chart_set_div_line_count(chart, 0, 0)`（无网格）、`bg_opa=0`（无底）、
+   `LV_PART_ITEMS` 的 `line_width=0`（柱子无描边）。
+3. **PPA 只对大块搬运有用**：小图元每帧几十上百个时，PPA 的 DMA 建立开销会把收益吃光甚至变负。
+4. **FFT 必须离开 LVGL 核**：`xTaskCreatePinnedToCore(fft, ..., 1)`，算好放全局变量；
+   LVGL 核只读值+画。实测同核算：CPU 101%、帧率 51→35；分核后 **CPU 37%、稳定 50fps**。
+5. **30fps 是本板稳定点**。定时器 20ms（50fps）时 CPU 冲到 146%、帧率反掉到 34。
+6. 画布（`lv_canvas`）在本工程实测**数据在跑但屏幕不刷新**（fps=0），128 字节对齐也没救，
+   暂时不要用它做全屏动效。
+
 ### ★★★ 接时钟前必须先补字库（2026-12-07 01:35 从生成字体源码反查，实测）
 
 20. `net_status_task`（第 73 行）与 `clock_task`（第 93 行）已经把字符串算出来 / 已拿到 `HH:MM`，

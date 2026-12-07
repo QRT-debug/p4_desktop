@@ -35,7 +35,7 @@ esp_err_t board_sd_mount(void)
     };
 
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;   /* 40 MHz；不达标驱动会自动降频 */
+    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;   /* 40 MHz（恢复出厂值） */
     /* ★★ 必须显式指定 slot 0（2026-12-07 踩过）：
      *   `SDMMC_HOST_DEFAULT()` 里写死 `.slot = SDMMC_HOST_SLOT_1`，
      *   而 **esp_hosted 用 SDIO 接 C6 时占的正是 slot 1**（H_SDMMC_HOST_SLOT）。

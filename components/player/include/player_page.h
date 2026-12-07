@@ -64,6 +64,15 @@ void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4]);
  */
 void player_page_set_cover_src(lv_obj_t *page, const void *src);
 
+/** 控制键动作：0=上一首 1=播放/暂停 2=下一首 */
+typedef void (*player_ctrl_cb_t)(int action);
+
+/** 注册控制键回调（固件里接到 board_diag_player_*；模拟器不注册 = 点了没反应） */
+void player_page_set_ctrl_cb(lv_obj_t *page, player_ctrl_cb_t cb);
+
+/** 右上角"频谱"按钮的回调（固件里用来切到全屏频谱页） */
+void player_page_set_viz_cb(lv_obj_t *page, void (*cb)(void));
+
 /** 拿内部的环对象（调试用，可 NULL） */
 lv_obj_t *player_page_get_ring(lv_obj_t *page);
 
