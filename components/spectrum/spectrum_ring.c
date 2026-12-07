@@ -65,6 +65,12 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   ★ 这就是"均匀分布"的来源：4 组分别落在 0°/90°/180°/270°，再镜像一次。
  *   我们之前把 48 个频带沿圆周顺序铺开 ⇒ 低频全挤在一侧，成了扇子。
  * ------------------------------------------------------------------ */
+/* ★ 位置重排开关（每隔两拍把柱子长度错位一格）：
+ *   1 = 开（默认）：有"动"的感觉，中心对称下读作整圈在转——用户认为关掉"好呆"；
+ *   0 = 关：柱子只跟本格，打点最清楚，但整体看着很呆板。
+ *   以后要切换只改这一个数。 */
+#define RING_RESHUFFLE   1
+
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
  *     且本工程 -Werror 会把 unused-const-variable 直接当编译错误。 */
@@ -231,12 +237,16 @@ static void ring_render(lv_event_t *e)
              *   改成 `i % nhalf` 后，相隔 180° 的两根用同一频带 ⇒ 对角等长，
              *   视觉上是"斜向对称"（用户要的那种：镜像后再颠倒）。 */
             const int idx = i % nhalf;
-            /* ★ 2026-12-08（B 方案）：**关掉"位置重排"**。
-             *   原来 jj/kk 会在 bar_rot 和随机偏移上循环移位 ⇒ 中心对称下这一步读作
-             *   "整圈转一格"，用户觉得"一直在旋转"。现在 jj=kk=idx：
-             *   柱子长度直接跟随本格，只保留起落包络 + 低频脉冲 ⇒ 只有打点，不转、不换位。 */
+            /* 位置重排：jj/kk 是本格的"上一个/下一个"偏移位置，两者之间用 animv 插值 ⇒
+             * 每两拍错位一格。中心对称下这一移位读作"整圈转 15°"，就是用户喜欢的"旋转感"；
+             * 关掉（RING_RESHUFFLE=0）后柱子只跟本格，打点最清楚但观感很呆。 */
+#if RING_RESHUFFLE
+            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
+            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+#else
             const int jj = idx;
             const int kk = idx;
+#endif
             int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
