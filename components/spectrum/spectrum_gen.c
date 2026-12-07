@@ -388,7 +388,7 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         target = powf(target, 1.2f) * weight[b];
 
         /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
-        const float k = (target > s_env[b]) ? 0.92f : 0.35f;   /* 落得更快：跟上快节奏 */
+        const float k = (target > s_env[b]) ? 0.92f : 0.41f;   /* 用户定稿：这一档的打出效果可以 */
         s_env[b] += (target - s_env[b]) * k;
         if (s_env[b] < 0.0f) {
             s_env[b] = 0.0f;
@@ -398,7 +398,7 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
 
         /* 脉冲只加在低频带（b=0，铺满整圈 ⇒ 整环"呼吸"）与 band1（主干）上 */
         if (b <= 1) {
-            v += (int)(s_punch * ((b == 0) ? 110.0f : 60.0f));
+            v += (int)(s_punch * ((b == 0) ? 120.0f : 68.0f));
             if (v > 255) {
                 v = 255;
             }
