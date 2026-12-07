@@ -129,6 +129,13 @@ Refresh this file after substantial work. Treat work as substantial when at leas
    - 只补 `0123456789:` → 时钟能走，但 WiFi 名/歌名/城市等动态文字仍是方块；
    - 换全字库（≈1.2MB，app 分区余 82%，放得下）→ 一劳永逸。
 5. PPA 值不值得做（当前界面矢量为主，收益 20~30%；做壁纸轮播才 50%+）。
+6. **★ 画布工程丢失（2026-12-07 21:00 发现）**：`D:\Tools\AiDoGUIDesigner\Projects\` 整个目录消失，
+   `p4.aid` / `.ai-workspace` / `export/` 都没了（回收站 74168 条记录里 0 命中，是被直接删的）。
+   - **不影响固件**：`generated/ui_p4/` 的 35 个 C 文件完好且已进 git
+   - **恢复路径**：`ui_screen1.c` 是画布的忠实快照（含类型/坐标/尺寸/颜色/字体/文字/父子关系），
+     可写脚本反查成组件树，再用 `add_component_tree` 重建
+   - **也可能不必恢复**：界面内容（A/B）还没定稿，直接按新设计重画更省事
+   - **教训**：工程不要放程序安装目录下（任何重装/更新/清理都会带走），改放 `Documents\AiDoGUI\`
 
 ## Recommended Next Steps
 
@@ -165,6 +172,8 @@ If the skill is unavailable, use:
 cd C:/Users/Admin/Desktop/p4_desktop
 
 # 1) 画布/工程状态（能通说明 AiDoGUI 开着、MCP 桥可用）
+#    ⚠️ 2026-12-07 21:00 实测：D:\Tools\AiDoGUIDesigner\Projects\ 整个目录已消失，
+#       .aid 源文件丢失（回收站无记录），画布暂时不可用。见 Open Questions 第 6 条。
 python tools/aidogui.py call get_editor_state \
   '{"aiWorkspacePath":"D:\\Tools\\AiDoGUIDesigner\\Projects\\p4\\.ai-workspace"}'
 
@@ -174,6 +183,36 @@ idf.py build
 # 3) 板子在不在（当前 COM7 = USB-Serial-JTAG）
 #    powershell: Get-CimInstance Win32_PnPEntity | ? { $_.Name -match 'COM\d+' }
 ```
+
+## PC 模拟器（★ 另一个对话最容易漏的部分）
+
+`sim/` 是 SDL2 模拟器，用的是**和板子完全相同的 LVGL 9.6 + lv_conf.h**，
+所以模拟器上看到的排版/字体/颜色，基本等于板上看到的。
+
+| 目标 | 跑的是 | 何时用 |
+|---|---|---|
+| `p4_sim` | `components/ui/` 手写 UI | 旧界面（固件已不调用，只作对照） |
+| **`p4_sim_gen`** | **`generated/ui_p4/` 生成的 UI** | **验证 AiDoGUI 导出的结果** |
+
+```powershell
+$env:PATH = "C:\msys64\mingw64\bin;" + $env:PATH
+cd C:\Users\Admin\Desktop\p4_desktop\sim\build
+cmake --build . --target p4_sim_gen -j 8      # 编译
+.\p4_sim_gen.exe                               # 运行（窗口标题 "p4 generated ui (AiDoGUI export)"）
+python C:\Users\Admin\Desktop\p4_desktop\sim\shot.py --window "p4 generated ui" -o C:\Users\Admin\Desktop\p4_desktop\design\gen.png
+```
+
+- 依赖：**MSYS2 mingw64**（`C:\msys64\mingw64\bin` 必须在 PATH 里，否则找不到 gcc/SDL2）
+- `SDL2.dll` 由 CMake 的 POST_BUILD 自动拷到 build 目录
+- `sim/shot.py` 用 `PrintWindow` 截图，**不抢焦点**，可以后台截
+
+⚠️ **模拟器不能用来测性能**：
+- PSRAM 在模拟器里是普通内存，带宽和延迟完全不是一回事
+- 没有 DSI 扫描、没有 cache 争用
+- **帧率/CPU 占用必须在板子上测**（`fps_task` + `touch_probe_task` 就是为此加的）
+
+⚠️ **模拟器也不加载板级驱动**：`board_display_init()` / `board_touch_init()` 不会执行，
+所以背光、触摸、DSI 时序在模拟器里都验证不了。
 
 （2026-12-07 01:26 实跑：三条全通 —— 画布 `transaction: null`、build 成功 1.14MB / 余 82%、COM7 在。）
 
