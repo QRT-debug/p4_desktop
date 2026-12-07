@@ -268,9 +268,9 @@ void board_diag_player_prev(void)
 /* 只起播放任务，**不建那套按钮 UI** —— 给"用自己界面"的场合 */
 esp_err_t board_diag_player_start_audio(int idx)
 {
-    /* ★ 优先级 3，别用 5：高于渲染会**把 LVGL 任务饿住**（实测界面完全停住）。
-     *   3 足以压过后台日志类任务，又不会抢渲染时间。 */
-    xTaskCreate(player_task, "wavplay", 8192, NULL, 3, NULL);
+    /* ★ 钉在 core 0、优先级 4：高于 LVGL 的渲染任务但低于中断级；
+     *   与 FFT（core 1，优先级 1）分核，互不抢。 */
+    xTaskCreatePinnedToCore(player_task, "wavplay", 8192, NULL, 4, NULL, 0);
     s_req = idx;
     return ESP_OK;
 }

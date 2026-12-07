@@ -228,24 +228,6 @@ static void on_open_spectrum(void)
     }
 }
 
-/* 临时探针：开机 10 秒自动打开频谱页，8 秒后关（只为我复现"频谱没了"） */
-static void viz_probe(void *arg)
-{
-    (void)arg;
-    vTaskDelay(pdMS_TO_TICKS(10000));
-    ESP_LOGW(TAG, "probe: open");
-    on_open_spectrum();
-    ESP_LOGW(TAG, "probe: visible=%d root=%p fb=%p",
-             (int)spectrum_page_visible(), (void *)0, (void *)0);
-    vTaskDelay(pdMS_TO_TICKS(8000));
-    if (ui_lock()) {
-        spectrum_page_show(false);
-        ui_unlock();
-    }
-    ESP_LOGW(TAG, "probe: closed");
-    vTaskDelete(NULL);
-}
-
 /* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
 static void net_status_task(void *arg)
 {
@@ -420,7 +402,9 @@ void app_main(void)
         spectrum_gen_init(BOARD_AUDIO_SAMPLE_RATE);
         board_audio_set_tap(on_pcm_tap);
         lv_timer_create(player_spec_tick, 20, NULL);
-        xTaskCreatePinnedToCore(audio_fft_task, "fft", 4096, NULL, 4, NULL, 1);   /* 50fps：渲染 16ms + FFT 在另一个核 */
+        /* ★ 优先级 1（原 4）：FFT 高于播放任务时会把它饿死 ⇒ 进频谱页就停歌。
+         *   FFT 是"尽力而为"，晚一帧无所谓，音频不能。 */
+        xTaskCreatePinnedToCore(audio_fft_task, "fft", 4096, NULL, 1, NULL, 1);   /* 50fps：渲染 16ms + FFT 在另一个核 */
 
         ESP_LOGI(TAG, "player page up, spectrum tap armed");
     } else {
@@ -435,7 +419,6 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
-    xTaskCreate(viz_probe, "vizprobe", 4096, NULL, 2, NULL);
 
 
     /* 抓图任务**不启动**：400KB 走 USB 会抢带宽、拖住界面（用户："一直卡着不动"）。
