@@ -90,7 +90,12 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   RING_STEP  = 多久错位一次（大 = 旋转慢、不抢鼓点）
  *   RING_BLEND = 每次错位用几帧混合（小 = 跟手有力，大 = 发钝） */
 #define RING_STEP_FRAMES    15   /* 错位间隔：15 帧 ≈ 0.5s */
-#define RING_BLEND_FRAMES    2   /* 混合时长：2 帧 ≈ 66ms（快速切换，保住力度） */
+/* ★★ 2026-12-08 实测：重排会让柱子长度**一帧内跳 50~64 像素**（`bands` 平稳、`peak` 猛跳，
+ *   串口日志已抓到），BLEND=2 帧时 66ms 跳 50px ⇒ 肉眼就是"抽搐"。
+ *   拉到 8 帧（0.27s）后，同样的跳跃变成看得见的滑动。
+ *   注意：鼓点的"力度"来自 4 带包络（spectrum_gen），**与这个参数无关**，
+ *   所以这里拉长不会让打点变软（上次误以为有关，是因为同时把 STEP 也改了）。 */
+#define RING_BLEND_FRAMES    8
 
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
@@ -467,6 +472,18 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     }
     ctx->demo_layout = true;
     memcpy(ctx->bands4, bands, 4);
+
+    /* 临时取证：5Hz 打出"上游四带"与"实际画出的柱长"，用来判断抽搐到底是
+     *   ① 上游数据本身在抖（bands 逐帧大幅跳）  还是
+     *   ② 环内部的平滑/错位在抖（bands 稳、peak 抖）。 */
+    {
+        static int s_lg;
+        if (((s_lg++ % 6) == 0) && ((bands[0] | bands[1] | bands[2] | bands[3]) != 0)) {
+            ESP_LOGW("probe", "bands %3d %3d %3d %3d | peak %3d %3d %3d %3d",
+                     bands[0], bands[1], bands[2], bands[3],
+                     ctx->peak_r[0], ctx->peak_r[1], ctx->peak_r[2], ctx->peak_r[3]);
+        }
+    }
 
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
