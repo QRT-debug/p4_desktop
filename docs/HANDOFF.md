@@ -194,6 +194,29 @@ idf.py build
 | `p4_sim` | `components/ui/` 手写 UI | 旧界面（固件已不调用，只作对照） |
 | **`p4_sim_gen`** | **`generated/ui_p4/` 生成的 UI** | **验证 AiDoGUI 导出的结果** |
 | **`p4_sim_player`** | **`components/player/` 代码绘制的播放页**（2026-12-07 21:2x 新增） | 画布丢失后，界面改为代码写 ⇒ 用它迭代布局 |
+| **`p4_sim_compare`** | **出厂 demo（ref 原代码）+ 我们复刻版**，右上角按钮切换（2026-12-07 21:3x 新增） | **复刻时逐像素对看**，别靠文字描述和记忆 |
+
+### 对照器 `p4_sim_compare`（★ 复刻的正确做法）
+
+把 `ref/.../gui_music/` 的**原始三个 .c + 素材**直接编进模拟器，配 `sim/ref_stub/`（5 个桩：
+`board.h`、`audio_player.h`、`esp_err.h`、`esp_log.h`、`stub_impl.c` 里的假播放器状态机），
+再用 `sim/main_compare.c` 起一个窗口，**右上角按钮切换**出厂/复刻两版。
+
+```powershell
+$env:PATH = "C:\msys64\mingw64\bin;" + $env:PATH
+cd sim\build
+cmake --build . --target p4_sim_compare -j 8
+.\p4_sim_compare.exe        # 0=出厂，1=复刻
+python sim\shot.py --window "p4 compare" -o design\cmp_ref.png
+```
+
+**它已经抓出两条我自己编错的细节**：
+1. 出厂会按低音把封面放大 `lv_image_set_scale(cover, 256 + spectrum[i][0])`（1.00–1.30×）；
+   不缩放的话封面比圆盘小一圈，柱脚露出一圈白环。
+2. 我在圆盘上加的"唱片纹内圈"**源码里没有**——对照器一跑就露馅。
+
+⚠️ 两边都定义 `img_lv_demo_music_*`（我们那版素材是从 ref 拷的）⇒ **对照器只用 ref 的一份素材**，
+我们的 `player_page.c` 里保留 `LV_IMAGE_DECLARE` 声明即可。
 
 ```powershell
 $env:PATH = "C:\msys64\mingw64\bin;" + $env:PATH

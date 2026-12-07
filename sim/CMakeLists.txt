@@ -144,3 +144,41 @@ if(EXISTS "${PLAYER_DIR}/player_page.c")
                     "$<TARGET_FILE_DIR:p4_sim_player>")
     endif()
 endif()
+
+
+# ---------------- 对照器：出厂 demo（原代码） vs 我们复刻的版本 ----------------
+# 临时工具：右上角按钮切换，源码和画面直接对看。
+set(REF_GUI "${CMAKE_CURRENT_LIST_DIR}/../ref/waveshare-7b/firmware/brookesia/components/MusicPlayer/gui_music")
+if(EXISTS "${REF_GUI}/lv_demo_music.c")
+    file(GLOB REF_SRCS  "${REF_GUI}/lv_demo_music.c" "${REF_GUI}/lv_demo_music_main.c"
+                        "${REF_GUI}/lv_demo_music_list.c")
+    # 只要非 _large 素材（大屏版在本机被宏关掉，编进来也只是浪费时间）
+    file(GLOB REF_ASSETS "${REF_GUI}/assets/*.c")
+    list(FILTER REF_ASSETS EXCLUDE REGEX "_large\\.c$")
+
+    add_executable(p4_sim_compare
+        main_compare.c
+        "${CMAKE_CURRENT_LIST_DIR}/ref_stub/stub_impl.c"
+        "${PLAYER_DIR}/player_page.c"
+        "${THEME_DIR}/ui_theme.c"
+        "${SPEC_DIR}/spectrum_ring.c"
+        ${REF_SRCS}
+        ${REF_ASSETS}
+    )
+    target_include_directories(p4_sim_compare PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/shim"
+        "${CMAKE_CURRENT_LIST_DIR}/ref_stub"
+        "${REF_GUI}"
+        "${PLAYER_DIR}/include"
+        "${THEME_DIR}/include"
+        "${SPEC_DIR}/include"
+    )
+    target_compile_definitions(p4_sim_compare PRIVATE P4_SIM=1)
+    target_link_libraries(p4_sim_compare PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+    if(WIN32)
+        add_custom_command(TARGET p4_sim_compare POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                    "$<TARGET_FILE_DIR:p4_sim_compare>")
+    endif()
+endif()
