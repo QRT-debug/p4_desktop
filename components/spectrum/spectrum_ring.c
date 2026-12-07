@@ -33,6 +33,7 @@ typedef struct {
     uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
     uint32_t bass_cnt;
     int32_t  last_bass;
+    int32_t  rot_deg;           /* ★ 整体旋转角（度）：图案转，而不是值在位置上换 */
 
     /* ★ 峰值保持（peak-hold）：每格的"最高点"，弹起立刻跟上、落下按固定速度递减。
      *   鼓点的"力度"来自弹起够快，"过程"来自落下够慢——两者本来冲突，
@@ -276,21 +277,15 @@ static void ring_render(lv_event_t *e)
             /* 位置重排：jj/kk 是本格的"上一个/下一个"偏移位置，两者之间用 animv 插值 ⇒
              * 每两拍错位一格。中心对称下这一移位读作"整圈转 15°"，就是用户喜欢的"旋转感"；
              * 关掉（RING_RESHUFFLE=0）后柱子只跟本格，打点最清楚但观感很呆。 */
-#if RING_RESHUFFLE
-            /* ★★ 2026-12-08 定稿：错位改成**整圈同向平移一格**（原来每根柱子跳到随机的另一格）。
-             *   实测（串口数据）：随机错位会让单根柱子在 1 帧内跳 48~64px，四根同时跳、方向各异
-             *   ⇒ 视觉上是"抽搐"；把过渡拉长则"节奏感"消失。两者其实是同一个动作的两面。
-             *   改成同向平移后：每根柱子都是"接过隔壁的值"，位移量相同、方向相同
-             *   ⇒ 整圈图案整体挪一格（走字感），既干净又有节奏，不再抽搐。
-             *   相位用 bar_ofs（每次重排 +1）累加，保证一直是单向前进、不会回退。 */
-            const int ph = (int)(ctx->bar_ofs % (uint32_t)nhalf);
-            const int jj = (idx + ph) % nhalf;
-            const int kk = (idx + ph + 1) % nhalf;
-#else
+            /* ★★★ 2026-12-08 重排的正确实现：**转角度，不换值**。
+             *   以前的重排是"把强频带换给某根柱子" ⇒ 那根柱子长度突变（抽搐）、
+             *   然后握住别人的值不动（保持）。只要重排是"换值"，这两个毛病就不可能消除。
+             *   现在：每个扇区的值固定跟着自己的位置（idx = i），**整体旋转角 rot_deg**
+             *   让 24 个扇区一起转 ⇒ 图案整体在转（有动感、有节奏），
+             *   而每根柱子的长度始终只反映自己的频带 ⇒ 弹跳清楚、不抽、不保持。 */
             const int jj = idx;
             const int kk = idx;
-#endif
-            int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
+            int32_t v = (int32_t)radv[idx];
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
                 v = v_limit;
@@ -331,8 +326,8 @@ static void ring_render(lv_event_t *e)
             dsc.color = (t > stop_peak) ? th->spec_peak
                       : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
-            const int32_t deg0 = i * 15 - 90;
-            const int32_t deg1 = deg0 + 13;
+            const int32_t deg0 = (i * 15 - 90 + ctx->rot_deg + 720) % 360;
+            const int32_t deg1 = (deg0 + 13) % 360;
             dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
             dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
             dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
@@ -503,6 +498,16 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
 
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
+
+    /* ★ 整体旋转：把"重排"从"换值"改成"转角度"。
+     *   每帧 1°（≈30°/s，0.5 秒转一格），低频越强转得越快（1~3°/帧）
+     *   ⇒ 图案整体往前转，看起来有推进感和节奏，
+     *   但每根柱子的长度只跟自己的频带，不会突变、也不会去"握"别人的值。 */
+    {
+        int32_t sp = 1 + (int32_t)bands[0] / 120;    /* 1..3 °/帧 */
+        ctx->rot_deg = (ctx->rot_deg + sp) % 360;
+    }
+
     if (bands[0] > 12) {                            /* 有鼓点 */
         /* 错位间隔单独控制：15 帧一次（0.5s），慢于鼓点 ⇒ 不抢注意力 */
         if ((int32_t)ctx->frame_i - ctx->last_bass > RING_STEP_FRAMES) {
