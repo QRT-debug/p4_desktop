@@ -56,10 +56,11 @@ static void feed_frame(uint32_t frame)
         return;
     }
     /* 与出厂**完全同一份数据**：spectrum_1 的 4 个频带，按各自量纲归一到 0..255 */
-    static const float mx[4] = {17.0f, 58.0f, 76.0f, 56.0f};
+    /* ★ 统一按 76（全局最大值）归一化，不能各带各归一：
+     *   各带归一会把 band0（最大只有 17）放大 4.5 倍 ⇒ 柱长比出厂长 40px（实测 147 vs 104）。 */
     uint8_t b[4];
     for (int i = 0; i < 4; i++) {
-        int v = (int)((float)spectrum_1[frame][i] * 255.0f / mx[i]);
+        int v = (int)((float)spectrum_1[frame][i] * 255.0f / 76.0f);
         b[i] = (uint8_t)((v > 255) ? 255 : v);
     }
     player_page_set_bands4(s_ours, b);

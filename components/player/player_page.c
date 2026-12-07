@@ -67,6 +67,7 @@ typedef struct {
 static page_refs_t s_refs;      /* 只有一个播放页，单实例够用 */
 
 static float s_scale = 1.0f;
+extern float g_ring_scale_dbg;
 
 static int S(int v)
 {
@@ -110,6 +111,7 @@ static lv_obj_t *spacer(lv_obj_t *parent, int grow)
 lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
 {
     s_scale = (scale < 0.5f) ? 1.0f : scale;
+    g_ring_scale_dbg = s_scale;
 
     if (parent == NULL) {
         parent = lv_screen_active();
@@ -300,6 +302,21 @@ lv_obj_t *player_page_create_ex(lv_obj_t *parent, float scale)
     lv_obj_remove_style_all(pad_bottom);
     lv_obj_set_size(pad_bottom, 0, S(D_HANDLE));
 
+    /* 临时诊断：把环/封面的真实几何打出来（对照放大图看不出数值时用这个） */
+    if (s_refs.ring != NULL) {
+        lv_area_t a;
+        lv_obj_get_coords(s_refs.ring, &a);
+        ESP_LOGW("DBG", "ring %dx%d at (%d,%d) base=%d",
+                 (int)lv_obj_get_width(s_refs.ring), (int)lv_obj_get_height(s_refs.ring),
+                 (int)a.x1, (int)a.y1, (int)cfg.base_radius);
+        if (s_refs.cover != NULL) {
+            ESP_LOGW("DBG", "cover %dx%d scale=%d  img=%dx%d",
+                     (int)lv_obj_get_width(s_refs.cover), (int)lv_obj_get_height(s_refs.cover),
+                     (int)lv_image_get_scale(s_refs.cover),
+                     (int)img_lv_demo_music_cover_1.header.w,
+                     (int)img_lv_demo_music_cover_1.header.h);
+        }
+    }
     ESP_LOGI(TAG, "player page (demo layout) scale=%.2f", (double)s_scale);
     return card;
 }

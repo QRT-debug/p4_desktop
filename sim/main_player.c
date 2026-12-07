@@ -188,14 +188,14 @@ static void load_demo_frames(void)
 /* 例程数据的量纲：band0 max 17 / band1 58 / band2 76 / band3 56 ⇒ 归一到 0..255 */
 static void demo_bands(uint8_t out[4], uint32_t frame)
 {
-    static const float mx[4] = {17.0f, 58.0f, 76.0f, 56.0f};
+    /* 统一按 76 归一（各带归一会把 band0 放大 4.5 倍，柱长比出厂长一截） */
     if (s_demo_n <= 0) {
         out[0] = out[1] = out[2] = out[3] = 0;
         return;
     }
     const uint16_t *row = s_demo_frames[frame % (uint32_t)s_demo_n];
     for (int i = 0; i < 4; i++) {
-        int v = (int)((float)row[i] * 255.0f / mx[i]);
+        int v = (int)((float)row[i] * 255.0f / 76.0f);
         out[i] = (uint8_t)((v > 255) ? 255 : v);
     }
 }

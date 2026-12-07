@@ -124,6 +124,24 @@ static void ring_render(lv_event_t *e)
     const int32_t cx = coords.x1 + lv_area_get_width(&coords) / 2;
     const int32_t cy = coords.y1 + lv_area_get_height(&coords) / 2;
 
+    /* 一次性诊断：绘制时刻的几何（此时 coords 已布局，有效） */
+    static int dbg_once;
+    if (dbg_once++ == 0) {
+        lv_obj_t *cover0 = lv_obj_get_child(obj, 0);
+        ESP_LOGW(TAG, "DRAW obj=%dx%d coords=(%d,%d)-(%d,%d) base=%d children=%u",
+                 (int)lv_obj_get_width(obj), (int)lv_obj_get_height(obj),
+                 (int)coords.x1, (int)coords.y1, (int)coords.x2, (int)coords.y2,
+                 (int)ctx->cfg.base_radius, (unsigned)lv_obj_get_child_count(obj));
+        if (cover0 != NULL) {
+            lv_area_t ca;
+            lv_obj_get_coords(cover0, &ca);
+            ESP_LOGW(TAG, "DRAW cover=%dx%d coords=(%d,%d)-(%d,%d) scale=%d",
+                     (int)lv_obj_get_width(cover0), (int)lv_obj_get_height(cover0),
+                     (int)ca.x1, (int)ca.y1, (int)ca.x2, (int)ca.y2,
+                     (int)lv_image_get_scale(cover0));
+        }
+    }
+
     const ui_theme_t *th = ui_theme_get();
     const int32_t base = ctx->cfg.base_radius;
     const int32_t amp  = ctx->cfg.max_len;
@@ -208,6 +226,8 @@ static void ring_delete_cb(lv_event_t *e)
     }
 }
 
+float g_ring_scale_dbg = 1.0f;
+
 lv_obj_t *spectrum_ring_create(lv_obj_t *parent, const spectrum_ring_cfg_t *cfg)
 {
     if (parent == NULL) {
@@ -220,8 +240,11 @@ lv_obj_t *spectrum_ring_create(lv_obj_t *parent, const spectrum_ring_cfg_t *cfg)
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(obj, cfg->diameter, cfg->diameter);
     lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);          /* ★ 必须不透明 */
-    lv_obj_set_style_bg_color(obj, ui_theme_get()->card, 0);
+    /* ★ 必须**透明**：LVGL 的绘制顺序是 DRAW_MAIN_BEGIN(柱子) → 背景 → 子对象，
+     *   如果这里给不透明背景，柱子会被自己的背景盖住，只剩伸出对象外的那一段可见
+     *   ⇒ 看起来"稀疏、很粗、外面还有一圈白环"（实测放大对照一眼可见）。
+     *   例程的 spectrum 对象也是透明的，白色卡片从下面透上来。 */
+    lv_obj_set_style_bg_opa(obj, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(obj, 0, 0);
     lv_obj_set_style_pad_all(obj, 0, 0);
 
@@ -253,6 +276,9 @@ lv_obj_t *spectrum_ring_create(lv_obj_t *parent, const spectrum_ring_cfg_t *cfg)
 
     ESP_LOGI(TAG, "ring created: %d bins, diameter %d, base %d, max_len %d",
              bins, cfg->diameter, cfg->base_radius, cfg->max_len);
+    ESP_LOGW(TAG, "DBG create: obj=%dx%d (cfg.diameter=%d, s_scale=%.2f)",
+             (int)lv_obj_get_width(obj), (int)lv_obj_get_height(obj),
+             (int)cfg->diameter, (double)g_ring_scale_dbg);
     return obj;
 }
 
