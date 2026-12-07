@@ -388,10 +388,7 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         target = powf(target, 1.2f) * weight[b];
 
         /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
-        /* ★ 2026-12-08 定稿：回到 0.92 / 0.41 —— 这是用户认可的打点手感（"起得快、落得快"）。
-         *   更早试过 0.50 / 0.32（更平滑），结果弹跳感几乎消失，用户不接受。
-         *   ⇒ 打点手感优先，抖动靠"灵敏的 onset 检测 + 短促脉冲"来表现，而不是靠平滑。 */
-        const float k = (target > s_env[b]) ? 0.92f : 0.41f;
+        const float k = (target > s_env[b]) ? 0.92f : 0.41f;   /* 快落：打点的对比靠它 */
         s_env[b] += (target - s_env[b]) * k;
         if (s_env[b] < 0.0f) {
             s_env[b] = 0.0f;
@@ -419,11 +416,8 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         const float ba = db[0];
         s_avg_db0 += (ba - s_avg_db0) * 0.15f;
         const float onset = ba - s_avg_db0;
-        /* ★ 2026-12-08：阈值 4dB 太高 ⇒ 弱鼓点（2~3dB 突起）完全不触发，
-         *   表现就是"弹跳感有时候有有时候没有"。2.5dB 触发、9dB 到满，
-         *   让中等强度的鼓点也能弹出可见的一下。 */
-        if (onset > 2.5f) {
-            float p = (onset - 2.5f) / 9.0f;
+        if (onset > 4.0f) {
+            float p = (onset - 4.0f) / 12.0f;
             if (p > 1.0f) {
                 p = 1.0f;
             }
