@@ -53,6 +53,17 @@ void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n);
 /** 照出厂 demo 排布喂 4 个频带（20 根镜像 40 段） */
 void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4]);
 
+/**
+ * @brief 换封面图（专辑图）
+ * @param src 传给 lv_image_set_src 的东西：
+ *            - `&img_lv_demo_music_cover_1`（内置资源，编译期就有的 ARGB 图）
+ *            - `"S:/music/001.jpg"`（文件路径）—— 需要 ① 打开 LV_USE_FS_* 给盘符
+ *              ② 注册解码器（工程里已有 esp_lv_decoder + esp_new_jpeg）
+ *            - NULL → 回到内置默认图
+ * @note  只有这一个接口：LVGL 本来就能直接吃路径，不需要我们再包一层解码。
+ */
+void player_page_set_cover_src(lv_obj_t *page, const void *src);
+
 /** 拿内部的环对象（调试用，可 NULL） */
 lv_obj_t *player_page_get_ring(lv_obj_t *page);
 

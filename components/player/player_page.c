@@ -380,3 +380,13 @@ void player_page_set_bands4(lv_obj_t *page, const uint8_t bands[4])
         spectrum_ring_set_bands4(s_refs.ring, bands);
     }
 }
+
+void player_page_set_cover_src(lv_obj_t *page, const void *src)
+{
+    (void)page;
+    if (s_refs.cover == NULL) {
+        return;
+    }
+    lv_image_set_src(s_refs.cover, (src != NULL) ? src : (const void *)&img_lv_demo_music_cover_1);
+    lv_obj_center(s_refs.cover);
+}

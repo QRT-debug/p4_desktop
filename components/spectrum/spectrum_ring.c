@@ -155,16 +155,14 @@ static void ring_render(lv_event_t *e)
         uint16_t rad[20];
         demo_build_radii(ctx->bands4, rad, base);
 
-        /* ★ demo 的风采就在这里：r[] 的值**就是像素半径**，直接拿去画，
-         *   颜色也按这个半径的绝对值分档（80 / 100 / max(宽,高)/3）。
-         *   我上一版多了一层 `rad*amp/255+base` 的缩放，长度和颜色于是全错位。 */
-        const int32_t c1 = 80;
-        const int32_t c2 = 100;
-        /* demo: BAR_COLOR3_STOP = max(LV_HOR_RES, LV_VER_RES) / 3 */
-        const int32_t c3 = LV_MAX(lv_obj_get_width(lv_screen_active()),
-                                  lv_obj_get_height(lv_screen_active())) / 3;
+        /* ★ demo 的 r[] 值**就是像素半径**，直接拿去画。
+         *   但**颜色阈值不能照抄它的 80/100/241**：那组数是给"基座 82、最大 53"这套几何定制的，
+         *   换主题色或换圆盘尺寸立刻失效。这里改按**柱长比例**取，阈值与颜色全部来自主题。 */
+        const int32_t amp_span = (amp > 0) ? amp : 1;
+        const float stop_mid  = th->spec_stop_mid;
+        const float stop_peak = th->spec_stop_peak;
 
-        /* 插值：animv 在 20 帧内从 0→20，把上一组随机偏移的柱子过渡到下一组 */
+        /* 20 帧插值：把上一组随机偏移的柱子平滑过渡到下一组（照 demo 的 animv） */
         const int32_t amax = 20;
         int32_t animv = (int32_t)(ctx->frame_i - ctx->lane_ofs_start);
         if (animv > amax) {
@@ -182,14 +180,23 @@ static void ring_render(lv_event_t *e)
                 v = v_limit;
             }
 
-            if (v > c2) {
-                /* ★ 分母必须是 (BAR_COLOR3_STOP - BAR_COLOR2_STOP) = 341-100 = 241。
-                 *   写成 120 会让高柱过快变白（实测比出厂"淡一档"）。 */
+            /* 柱长比例 0..1 → 两段渐变（浅色→中色→亮色） */
+            float t = (float)(v - base) / (float)amp_span;
+            if (t < 0.0f) {
+                t = 0.0f;
+            }
+            if (t > 1.0f) {
+                t = 1.0f;
+            }
+            if (t > stop_mid) {
+                const float k = (stop_peak > stop_mid)
+                                ? (t - stop_mid) / (stop_peak - stop_mid) : 1.0f;
                 dsc.color = lv_color_mix(th->spec_peak, th->spec_mid,
-                                         (uint8_t)(((v - c2) * 255) / 241));
+                                         (uint8_t)(k * 255.0f));
             } else {
+                const float k = (stop_mid > 0.0f) ? (t / stop_mid) : 1.0f;
                 dsc.color = lv_color_mix(th->spec_mid, th->spec_base,
-                                         (uint8_t)(((v - c1) * 255) / 20));
+                                         (uint8_t)(k * 255.0f));
             }
 
             const int32_t deg0 = i * 9 - 90;

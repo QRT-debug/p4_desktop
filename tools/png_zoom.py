@@ -33,6 +33,6 @@ def combine(paths,cx,cy,half=150,scale=2,gap=8):
         xo+=w+gap
     return W,H,bytes(buf)
 
-W,H,d=combine(['design/REF_t2.png','design/mine_f233b.png'],514,300)
+W,H,d=combine(['design/REF_t2.png','design/mine_theme.png'],514,300)
 write_png('design/ring_zoom.png',W,H,d)
 print('design/ring_zoom.png',W,'x',H,'(左=出厂, 右=修正后)')

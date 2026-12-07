@@ -16,11 +16,13 @@ const ui_theme_t UI_THEME_DARK = {
     .text_muted  = {.red = 0x8A, .green = 0x94, .blue = 0xA3},
     .accent      = {.red = 0x4C, .green = 0x9E, .blue = 0xF5},
     .accent_alt  = {.red = 0xA6, .green = 0x66, .blue = 0xF1},
-    .spec_base   = {.red = 0x2A, .green = 0x3B, .blue = 0x5C},
+    /* 深底上不能沿用浅色主题的"浅粉紫起步"（会糊在背景里）：
+     * 改 青 → 蓝 → 白，起步就带一点自发光感 */
+    .spec_base   = {.red = 0x21, .green = 0x6E, .blue = 0x7E},
     .spec_mid    = {.red = 0x4C, .green = 0x9E, .blue = 0xF5},
-    .spec_peak   = {.red = 0xCF, .green = 0xE6, .blue = 0xFF},
-    .spec_stop_mid  = 1.10f,
-    .spec_stop_peak = 1.45f,
+    .spec_peak   = {.red = 0xD8, .green = 0xEC, .blue = 0xFF},
+    .spec_stop_mid  = 0.40f,   /* 深底：中档稍晚一点，让长柱更"跳" */
+    .spec_stop_peak = 0.95f,
 };
 
 /* ------------------------------------------------------------------
@@ -40,8 +42,9 @@ const ui_theme_t UI_THEME_LIGHT = {
     .spec_base   = {.red = 0xE9, .green = 0xDB, .blue = 0xFC},
     .spec_mid    = {.red = 0x6F, .green = 0x8A, .blue = 0xF6},
     .spec_peak   = {.red = 0xFF, .green = 0xFF, .blue = 0xFF},
-    .spec_stop_mid  = 1.22f,
-    .spec_stop_peak = 2.20f,
+    /* 照 demo 换算成比例：mid=(100-82)/53=0.34，peak=(135-82)/53=1.00 */
+    .spec_stop_mid  = 0.34f,
+    .spec_stop_peak = 1.00f,
 };
 
 static const ui_theme_t *s_cur = &UI_THEME_DARK;
