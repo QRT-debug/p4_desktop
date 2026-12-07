@@ -175,6 +175,37 @@ static bool data_idle(void)
     return s_idle > 8;                 /* ≈260ms */
 }
 
+
+/* ★ 同一批样本只算一次 FFT：
+ *   4 带和 48 bin 两个出口以前各算一遍（每 16ms 两次 2048 点 FFT），
+ *   数据完全相同 ⇒ 白白多一倍算力。这里按"累计写入量"做缓存。 */
+static uint32_t s_fft_stamp = 0xFFFFFFFFu;
+
+static bool fft_ensure(void)
+{
+    if (s_rb_total < SPEC_FFT_N) {
+        return false;
+    }
+    if (s_fft_stamp == s_rb_total) {
+        return true;                    /* 这批样本已经算过，直接复用 */
+    }
+
+    int start = s_rb_w - SPEC_FFT_N;
+    if (start < 0) {
+        start += RB_LEN;
+    }
+    for (int i = 0; i < SPEC_FFT_N; i++) {
+        const int idx = (start + i) % RB_LEN;
+        const float x = (float)s_rb[idx] / 32768.0f;
+        s_re[i] = x * s_hann[i];
+        s_im[i] = 0.0f;
+    }
+    s_rb_count = 0;
+    fft_radix2();
+    s_fft_stamp = s_rb_total;
+    return true;
+}
+
 bool spectrum_gen_step(uint8_t *out)
 {
     if (out == NULL) {
@@ -188,8 +219,7 @@ bool spectrum_gen_step(uint8_t *out)
         return true;
     }
 
-    if (s_rb_total < SPEC_FFT_N) {
-        /* 数据不够：让值缓慢回落，而不是突然归零 */
+    if (!fft_ensure()) {              /* 数据不够：让值缓慢回落，而不是突然归零 */
         for (int i = 0; i < SPEC_BINS; i++) {
             s_out[i] = (uint8_t)((s_out[i] * 7) / 8);
         }
@@ -197,23 +227,6 @@ bool spectrum_gen_step(uint8_t *out)
         return false;
     }
 
-    /* 取最近 1024 个样本（只读快照，不动写指针） */
-    int start = s_rb_w - SPEC_FFT_N;
-    if (start < 0) {
-        start += RB_LEN;
-    }
-    for (int i = 0; i < SPEC_FFT_N; i++) {
-        const int idx = (start + i) % RB_LEN;
-        const float x = (float)s_rb[idx] / 32768.0f;
-        s_re[i] = x * s_hann[i];
-        s_im[i] = 0.0f;
-    }
-    /* ★ 不要清 s_rb_count / 不要以"本次新增样本数"为判据：
-     *   33ms 在 44.1k 下只有约 1455 个样本 < 2048 ⇒ 每帧都判"不够" ⇒ 永远输出 0（板上实测）。
-     *   正确做法：只要**累计**够一帧，就一直从环形缓冲里取最近 2048 点来算。 */
-    s_rb_count = 0;
-
-    fft_radix2();
 
     /* 每带取**区间平均幅度**（峰值会把"低频长高频短"抹平成均匀一圈），
      * 并按 FFT 长度归一化：Hann 窗下 A 幅正弦的峰值 bin ≈ A·N/4。 */
@@ -300,25 +313,12 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         }
     }
 
-    if (bands == NULL || s_rb_total < SPEC_FFT_N) {
+    if (bands == NULL || !fft_ensure()) {
         for (int i = 0; i < 4; i++) {
             bands[i] = 0;
         }
         return false;
     }
-
-    int start = s_rb_w - SPEC_FFT_N;
-    if (start < 0) {
-        start += RB_LEN;
-    }
-    for (int i = 0; i < SPEC_FFT_N; i++) {
-        const int idx = (start + i) % RB_LEN;
-        const float x = (float)s_rb[idx] / 32768.0f;
-        s_re[i] = x * s_hann[i];
-        s_im[i] = 0.0f;
-    }
-    s_rb_count = 0;
-    fft_radix2();
 
     const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
     float db[4];

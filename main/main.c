@@ -113,19 +113,24 @@ static void player_spec_tick(lv_timer_t *t)
     for (int i = 0; i < 48; i++) {
         bins48[i] = g_bins48[i];
     }
-    spectrum_page_set_bins(bins48);
-    spectrum_page_step();          /* 全屏频谱页（隐藏时自己跳过） */
-
     uint8_t bands[4];
     for (int i = 0; i < 4; i++) {
         bands[i] = g_bands4[i];
     }
-    player_page_set_bands4(s_player, bands);
+
+    /* ★ 两个视图**互斥**：只算当前可见的那个。
+     *   以前每帧两个都算：全屏页开着时，播放器的环虽被隐藏，仍在算半径+刷样式 = 白烧 CPU。 */
+    if (spectrum_page_visible()) {
+        spectrum_page_set_bins(bins48);
+        spectrum_page_step();
+    } else {
+        player_page_set_bands4(s_player, bands);
+    }
 
     /* 遥测（临时）：每秒打一次 4 个频带，用来在看不到面板时确认"音频→FFT→环"真的在跑。
      * 数值在变 ⇒ 链路通；全是 0 ⇒ tap 没接上或没在放音。 */
     static int tick;
-    if ((tick++ % 3) == 0) {   /* 10Hz：看"弹不弹"必须比 1Hz 密 */
+    if ((tick++ % 30) == 0) {  /* 1Hz：正常使用别刷屏 */
         ESP_LOGI(TAG, "bands: %u %u %u %u", bands[0], bands[1], bands[2], bands[3]);
     }
 }
