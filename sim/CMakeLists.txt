@@ -112,3 +112,34 @@ if(EXISTS "${GEN_DIR}/ui.c")
 else()
     message(STATUS "generated/ui_p4/ui.c 不存在，跳过 p4_sim_gen")
 endif()
+
+
+# ---------------- 代码绘制的播放页（不走画布导出） ----------------
+# 目的：在 PC 上迭代布局/配色/环的观感；性能仍然只能上板量。
+set(PLAYER_DIR "${CMAKE_CURRENT_LIST_DIR}/../components/player")
+set(THEME_DIR  "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme")
+set(SPEC_DIR   "${CMAKE_CURRENT_LIST_DIR}/../components/spectrum")
+if(EXISTS "${PLAYER_DIR}/player_page.c")
+    add_executable(p4_sim_player
+        main_player.c
+        "${PLAYER_DIR}/player_page.c"
+        "${THEME_DIR}/ui_theme.c"
+        "${SPEC_DIR}/spectrum_ring.c"
+    )
+    target_include_directories(p4_sim_player PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/shim"
+        "${CMAKE_CURRENT_LIST_DIR}"
+        "${PLAYER_DIR}/include"
+        "${THEME_DIR}/include"
+        "${SPEC_DIR}/include"
+    )
+    # 板子上的 esp_log 在 PC 侧退化成一个空实现
+    target_compile_definitions(p4_sim_player PRIVATE P4_SIM=1)
+    target_link_libraries(p4_sim_player PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+    if(WIN32)
+        add_custom_command(TARGET p4_sim_player POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                    "$<TARGET_FILE_DIR:p4_sim_player>")
+    endif()
+endif()

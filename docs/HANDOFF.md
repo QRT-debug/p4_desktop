@@ -193,6 +193,7 @@ idf.py build
 |---|---|---|
 | `p4_sim` | `components/ui/` 手写 UI | 旧界面（固件已不调用，只作对照） |
 | **`p4_sim_gen`** | **`generated/ui_p4/` 生成的 UI** | **验证 AiDoGUI 导出的结果** |
+| **`p4_sim_player`** | **`components/player/` 代码绘制的播放页**（2026-12-07 21:2x 新增） | 画布丢失后，界面改为代码写 ⇒ 用它迭代布局 |
 
 ```powershell
 $env:PATH = "C:\msys64\mingw64\bin;" + $env:PATH
@@ -200,6 +201,10 @@ cd C:\Users\Admin\Desktop\p4_desktop\sim\build
 cmake --build . --target p4_sim_gen -j 8      # 编译
 .\p4_sim_gen.exe                               # 运行（窗口标题 "p4 generated ui (AiDoGUI export)"）
 python C:\Users\Admin\Desktop\p4_desktop\sim\shot.py --window "p4 generated ui" -o C:\Users\Admin\Desktop\p4_desktop\design\gen.png
+
+# 代码绘制的播放页（窗口标题 "p4 player page (code)"）
+cmake --build . --target p4_sim_player -j 8
+python C:\Users\Admin\Desktop\p4_desktop\sim\shot.py --window "p4 player page" -o C:\Users\Admin\Desktop\p4_desktop\design\player.png
 ```
 
 - 依赖：**MSYS2 mingw64**（`C:\msys64\mingw64\bin` 必须在 PATH 里，否则找不到 gcc/SDL2）

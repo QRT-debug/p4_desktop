@@ -137,15 +137,15 @@ lv_obj_t *spectrum_ring_create(lv_obj_t *parent, const spectrum_ring_cfg_t *cfg)
 
     const uint16_t wedge = (cfg->wedge_permille > 1000U) ? 1000U : cfg->wedge_permille;
     for (int i = 0; i < bins; i++) {
-        /* 从正上方（-90°）顺时针铺满 360°；楔形占角宽的一部分，其余是缝 */
-        const int32_t a0_x10 = (i * 3600) / bins - 900;
-        const int32_t a1_x10 = a0_x10 + (int32_t)((3600 / bins) * wedge / 1000);
-        const int16_t d0 = (int16_t)LV_CLAMP(a0_x10, -3600, 3600);
-        const int16_t d1 = (int16_t)LV_CLAMP(a1_x10, -3600, 3600);
-        ctx->cos_a0[i] = (int16_t)lv_trigo_cos(d0);
-        ctx->sin_a0[i] = (int16_t)lv_trigo_sin(d0);
-        ctx->cos_a1[i] = (int16_t)lv_trigo_cos(d1);
-        ctx->sin_a1[i] = (int16_t)lv_trigo_sin(d1);
+        /* ★ 角度单位是 **度**（官方注释：lv_trigo_sin(90) = 32767）。
+         *   曾经写成 0.1°（i*3600/bins）⇒ 每个楔形宽了 10 倍，屏幕上是一圈大碎片。 */
+        const int32_t step = 360 / bins;
+        const int32_t a0 = i * step - 90;                      /* 从正上方顺时针 */
+        const int32_t a1 = a0 + (step * (int32_t)wedge) / 1000; /* 楔形占角宽的一部分，其余是缝 */
+        ctx->cos_a0[i] = (int16_t)lv_trigo_cos((int16_t)a0);
+        ctx->sin_a0[i] = (int16_t)lv_trigo_sin((int16_t)a0);
+        ctx->cos_a1[i] = (int16_t)lv_trigo_cos((int16_t)a1);
+        ctx->sin_a1[i] = (int16_t)lv_trigo_sin((int16_t)a1);
     }
 
     lv_obj_add_event_cb(obj, ring_render, LV_EVENT_ALL, ctx);
@@ -161,9 +161,10 @@ lv_obj_t *spectrum_ring_create_default(lv_obj_t *parent)
 {
     spectrum_ring_cfg_t cfg = {
         .diameter       = 300,
-        .base_radius    = 140,      /* 直径/2 × 0.93 ⇒ 柱子从封面底下冒出，无缝 */
-        .max_len        = 90,       /* 半径 × 0.60，照 demo 53/88 的比例 */
-        .wedge_permille = 780,      /* demo: 7° / 9° = 778‰ */
+        /* 基座 = 半径 150 - 4：只藏 4px 进盘内，保证"从盘边冒出"且不浪费可见长度 */
+        .base_radius    = 146,
+        .max_len        = 120,      /* 峰值 120px：盘边到柱尖的比例在 1024 宽屏上才看得清 */
+        .wedge_permille = 860,      /* 缝隙收窄到 14%：48 段时太宽的缝会显得稀疏 */
     };
     return spectrum_ring_create(parent, &cfg);
 }

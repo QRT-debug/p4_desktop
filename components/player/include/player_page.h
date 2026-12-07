@@ -1,0 +1,51 @@
+/**
+ * @file player_page.h
+ * @brief 播放页（纯代码绘制的 LVGL 页面，不走 AiDoGUI 画布）
+ *
+ * 为什么不走画布：
+ *   1) 画布工程已丢失（HANDOFF Open Questions §6），暂时无法编辑；
+ *   2) 环形频谱是自定义 draw 回调，画布本来就表达不了。
+ *
+ * 布局（1024×600，横屏）：
+ *   ┌──────────────────────────────────────────┐
+ *   │ Music                          23:47     │  56px 顶栏
+ *   │        ╭───────╮   NOW PLAYING           │
+ *   │       │  圆封面  │   REMEMBER (48px)      │
+ *   │       │ +环绕环  │   SawanoHiroyuki[nZk]  │
+ *   │        ╰───────╯   ▓▓▓▓░░░░░ 01:58/05:09 │
+ *   │                     ◁   ▶   ▷   vol ──   │
+ *   ├──────────────────────────────────────────┤
+ *   │   Music    Clock    Weather   Settings   │  底部导航
+ *   └──────────────────────────────────────────┘
+ */
+#pragma once
+
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief 在当前活动屏幕上创建播放页
+ * @param parent 父对象；传 NULL 用 lv_screen_active()
+ * @return 页面根对象
+ */
+lv_obj_t *player_page_create(lv_obj_t *parent);
+
+/** 更新曲目信息（ASCII 安全：字库缺字会变方块，所以只传库里有的字符） */
+void player_page_set_track(lv_obj_t *page, const char *title, const char *artist,
+                           uint32_t pos_sec, uint32_t total_sec);
+
+/** 进度条（0..1000，千分比） */
+void player_page_set_progress(lv_obj_t *page, uint32_t permille);
+
+/** 喂频谱数据（0..255 × n），转发给内部环 */
+void player_page_set_spectrum(lv_obj_t *page, const uint8_t *vals, int n);
+
+/** 拿内部的环对象（调试用，可 NULL） */
+lv_obj_t *player_page_get_ring(lv_obj_t *page);
+
+#ifdef __cplusplus
+}
+#endif
