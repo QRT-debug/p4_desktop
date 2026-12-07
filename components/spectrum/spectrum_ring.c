@@ -65,8 +65,10 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   ★ 这就是"均匀分布"的来源：4 组分别落在 0°/90°/180°/270°，再镜像一次。
  *   我们之前把 48 个频带沿圆周顺序铺开 ⇒ 低频全挤在一侧，成了扇子。
  * ------------------------------------------------------------------ */
-/* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄） */
-static const uint16_t s_rnd_array[30] = {
+/* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
+ * 注：45° 斜轴镜像下"位置重排"已停用，这张表暂时没人用；加 unused 保住它，
+ *     因为换回竖轴镜像/中心对称时需要它（本工程 -Werror，不留标记会编译失败）。 */
+static const uint16_t s_rnd_array[30] __attribute__((unused)) = {
     994, 285, 553, 11, 792, 707, 966, 641, 852, 827,
     44, 352, 146, 581, 490, 80, 729, 58, 695, 940,
     724, 561, 124, 653, 27, 292, 557, 506, 382, 199
@@ -213,21 +215,33 @@ static void ring_render(lv_event_t *e)
         /* ★ 2026-12-08：段数 40 → 24（12 根镜像）。
          *   实测环在放歌时 17~66ms（40 个三角形 × 分块重画）⇒ 帧率掉到 15~38。
          *   减到 24 段能把三角形数减 40%，整屏刷新时的乘法效应也跟着降。 */
-        uint16_t rad24[12];
-        for (int j = 0; j < 12; j++) {
-            rad24[j] = rad[(j * 20) / 12];          /* 从 20 根重采样到 12 根，保留整体包络 */
+        /* ★ 2026-12-08：对称方式 = **斜轴 45° 镜像**（1点半–4点半 那条斜线对折）。
+         *   做法：先把 20 根重采样到 24 格，再让第 i 格与第 (18-i) 格取同一个值。
+         *   注意斜轴会把 24 格折成 **13 组**（不是 12），所以不能像中心对称那样
+         *   只保留一半再取模；这里保留完整的 24 格，重排也随之停用（见下）。 */
+        static uint16_t g24[24];
+        static uint16_t m24[24];
+        for (int i = 0; i < 24; i++) {
+            g24[i] = rad[(i * 20) / 24];
         }
-        const uint16_t *radv = rad24;
-        const int nhalf = 12;
+        for (int i = 0; i < 24; i++) {
+            const int j = (18 - i + 24) % 24;
+            m24[i] = (i <= j) ? g24[i] : g24[j];
+        }
+        const uint16_t *radv = m24;
+        const int nhalf = 24;
 
         for (int i = 0; i < 24; i++) {
             /* ★ 2026-12-08：对称方式改成**中心对称（旋转 180°）**。
              *   原来 `23 - i` 是"关于竖直轴镜像"（左半 = 右半的倒序）；
              *   改成 `i % nhalf` 后，相隔 180° 的两根用同一频带 ⇒ 对角等长，
              *   视觉上是"斜向对称"（用户要的那种：镜像后再颠倒）。 */
-            const int idx = i % nhalf;
-            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
-            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+            const int idx = i;
+            /* ★ 斜轴镜像下必须停用"位置重排"：重排是"按 bar_rot 循环移位"，
+             *   而 45° 斜轴的配对不是循环移位能保持的 ⇒ 一移位对称就散了。
+             *   所以 jj=kk=idx：长度直接跟随本格，只保留起落包络与脉冲。 */
+            const int jj = idx;
+            const int kk = idx;
             int32_t v = (int32_t)((radv[kk] * animv + radv[jj] * (amax - animv)) / amax);
             const int32_t v_limit = LV_MAX(lv_obj_get_width(obj), lv_obj_get_height(obj));
             if (v > v_limit) {
