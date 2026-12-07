@@ -388,7 +388,11 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         target = powf(target, 1.2f) * weight[b];
 
         /* 快起快落：鼓点 1 帧弹起，3~4 帧落回（30fps ≈ 100ms） */
-        const float k = (target > s_env[b]) ? 0.92f : 0.41f;   /* 快落：打点的对比靠它 */
+        /* ★★ 2026-12-08：0.92 → **0.50**。0.92 等于"一帧就跟到位"，FFT 每帧的随机起伏
+         *   会被原样传给柱子 ⇒ 环层怎么平滑都只是在跟随一个抖动的输入（这就是
+         *   "一直抽搐"反复修不掉的原因）。0.50 是 2 帧到 75%、3 帧到 88%，仍然很快，
+         *   但足以把逐帧噪声平均掉。release 0.41 → 0.32，回落稍缓、不会一帧掉一半。 */
+        const float k = (target > s_env[b]) ? 0.50f : 0.32f;
         s_env[b] += (target - s_env[b]) * k;
         if (s_env[b] < 0.0f) {
             s_env[b] = 0.0f;

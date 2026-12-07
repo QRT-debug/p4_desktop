@@ -489,6 +489,17 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
     ctx->demo_layout = true;
     memcpy(ctx->bands4, bands, 4);
 
+    /* 临时取证（30Hz，只记满 90 帧=3 秒就自动停，不刷屏）：
+     *   看"上游四带"逐帧的变化幅度，判断抽搐到底来自输入抖动还是环内处理。 */
+    {
+        static int s_dbg;
+        if (s_dbg < 90 && ((bands[0] | bands[1] | bands[2] | bands[3]) != 0)) {
+            ESP_LOGW("probe", "b0=%3d b1=%3d peak0=%3d peak1=%3d",
+                     bands[0], bands[1], ctx->peak_r[0], ctx->peak_r[1]);
+            s_dbg++;
+        }
+    }
+
 
     /* ---- 照抄 spectrum_anim_cb 里的运动推进（每帧 30fps 调用一次）---- */
     ctx->frame_i++;
