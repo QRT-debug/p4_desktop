@@ -13,6 +13,9 @@
 #include "aidogui_ui.h"      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "net_wifi.h"
 #include "net_time.h"
+#include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
+#include "spectrum_gen.h"     /* 真频谱：PCM → FFT → 4 频带 */
+#include "ui_theme.h"
 
 #include <string.h>
 
@@ -46,6 +49,37 @@ static const char *reset_reason_str(esp_reset_reason_t r)
     case ESP_RST_SDIO:     return "SDIO 复位";
     case ESP_RST_USB:      return "USB 串口复位（烧录 / 工具抓日志）";
     default:               return "UNKNOWN 未识别";
+    }
+}
+
+/* ---------------- 播放页 + 真频谱（2026-12-07 上板验证）----------------
+ * 数据链：WAV 解码 → board_audio_write() ─┬→ codec 放音
+ *                                        └→ board_audio_set_tap() → spectrum_gen_push()
+ *        30fps LVGL 定时器：spectrum_gen_step_bands4() → player_page_set_bands4()
+ * ⇒ 音频线程只做 memcpy，FFT 在 UI 定时器里做（不阻塞放音）。 */
+static lv_obj_t *s_player;
+static bool s_player_ready;
+
+static void on_pcm_tap(const int16_t *pcm, int frames)
+{
+    spectrum_gen_push(pcm, frames);
+}
+
+static void player_spec_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (!s_player_ready || s_player == NULL) {
+        return;
+    }
+    uint8_t bands[4];
+    spectrum_gen_step_bands4(bands);
+    player_page_set_bands4(s_player, bands);
+
+    /* 遥测（临时）：每秒打一次 4 个频带，用来在看不到面板时确认"音频→FFT→环"真的在跑。
+     * 数值在变 ⇒ 链路通；全是 0 ⇒ tap 没接上或没在放音。 */
+    static int tick;
+    if ((tick++ % 30) == 0) {
+        ESP_LOGI(TAG, "bands: %u %u %u %u", bands[0], bands[1], bands[2], bands[3]);
     }
 }
 
@@ -197,6 +231,32 @@ void app_main(void)
         ui_unlock();
     }
     ESP_LOGI(TAG, "aidogui_init done (generated/ui_p4)");
+
+    /* ---------------- 播放页（照出厂 demo 移植）+ 真频谱 ---------------- */
+    /* 顺序很重要：先在 aidogui 屏上把 WAV 播放器 UI 建好（它用 lv_screen_active()），
+     * 再新建一屏放播放页并切过去，这样两者互不干扰。 */
+    board_diag_player_init();
+
+    if (ui_lock()) {
+        ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 出厂是白卡片配色 */
+        lv_obj_t *pscr = lv_obj_create(NULL);
+        s_player = player_page_create(pscr);
+        if (s_player != NULL) {
+            lv_screen_load(pscr);
+            s_player_ready = true;
+        }
+        ui_unlock();
+    }
+
+    if (s_player_ready) {
+        spectrum_gen_init(BOARD_AUDIO_SAMPLE_RATE);
+        board_audio_set_tap(on_pcm_tap);
+        lv_timer_create(player_spec_tick, 33, NULL);   /* 30fps */
+        board_diag_player_play(0);                     /* 开机自动放第 1 首 */
+        ESP_LOGI(TAG, "player page up, spectrum tap armed");
+    } else {
+        ESP_LOGE(TAG, "player page create failed");
+    }
 
     /* 动画压力测试：board_diag_stress_boxes()，用 CONFIG_BOARD_DIAG_STRESS_BOXES 打开 */
 

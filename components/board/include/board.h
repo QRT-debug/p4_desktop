@@ -105,6 +105,9 @@ esp_codec_dev_handle_t board_audio_speaker(void);
 /** @brief 直接写 PCM（16bit / mono / 48kHz）。返回实际写入字节数 */
 size_t board_audio_write(const void *pcm, size_t bytes);
 
+/** 注册 PCM 旁路（写出之前会回调一次，用于频谱/电平表）。传 NULL 取消。 */
+void board_audio_set_tap(void (*fn)(const int16_t *pcm, int frames));
+
 /** @brief 音量 0–100 */
 void board_audio_set_volume(uint8_t vol_0_100);
 
@@ -210,6 +213,9 @@ void board_diag_fullscreen_load(void);   /**< 全屏重绘压力（测全屏一�
  *        必须在 aidogui_init() 之后调用（要往已有界面上叠面板）。
  */
 esp_err_t board_diag_player_init(void);
+
+/** 点播第 idx 首（0 起）。用于开机自动播放，省去手点按钮。 */
+void board_diag_player_play(int idx);
 
 #ifdef __cplusplus
 }

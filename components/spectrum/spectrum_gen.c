@@ -17,6 +17,7 @@
 static int16_t s_rb[RB_LEN];
 static volatile int s_rb_w;          /* 写入位置（只由音频线程推进） */
 static volatile int s_rb_count;      /* 已写入但未被消费的样本数 */
+static volatile uint32_t s_rb_total; /* 累计写入总量（用于判断"缓冲动里够不够一帧"） */
 
 static float    s_hann[SPEC_FFT_N];
 static float    s_re[SPEC_FFT_N];
@@ -150,6 +151,7 @@ void spectrum_gen_push(const int16_t *pcm, int n)
     if (s_rb_count > RB_LEN) {
         s_rb_count = RB_LEN;
     }
+    s_rb_total += (uint32_t)n;
 }
 
 bool spectrum_gen_ready(void)
@@ -162,7 +164,7 @@ bool spectrum_gen_step(uint8_t *out)
     if (out == NULL) {
         return false;
     }
-    if (s_rb_count < SPEC_FFT_N) {
+    if (s_rb_total < SPEC_FFT_N) {
         /* 数据不够：让值缓慢回落，而不是突然归零 */
         for (int i = 0; i < SPEC_BINS; i++) {
             s_out[i] = (uint8_t)((s_out[i] * 7) / 8);
@@ -182,6 +184,9 @@ bool spectrum_gen_step(uint8_t *out)
         s_re[i] = x * s_hann[i];
         s_im[i] = 0.0f;
     }
+    /* ★ 不要清 s_rb_count / 不要以"本次新增样本数"为判据：
+     *   33ms 在 44.1k 下只有约 1455 个样本 < 2048 ⇒ 每帧都判"不够" ⇒ 永远输出 0（板上实测）。
+     *   正确做法：只要**累计**够一帧，就一直从环形缓冲里取最近 2048 点来算。 */
     s_rb_count = 0;
 
     fft_radix2();
@@ -245,7 +250,7 @@ static const double s_band4_edges[5] = {50.0, 250.0, 1000.0, 4000.0, 16000.0};
 
 bool spectrum_gen_step_bands4(uint8_t bands[4])
 {
-    if (bands == NULL || s_rb_count < SPEC_FFT_N) {
+    if (bands == NULL || s_rb_total < SPEC_FFT_N) {
         for (int i = 0; i < 4; i++) {
             bands[i] = 0;
         }
@@ -291,36 +296,38 @@ bool spectrum_gen_step_bands4(uint8_t bands[4])
         }
     }
 
-    /* ★ 每带各自归一化（各自跟踪峰值），而不是共用本帧最大值。
-     *   共用时：低频在真实音乐里永远最强 ⇒ band0 恒为 255 ⇒ 而 band0 在 demo 的排布里
-     *   作用于**全部 20 根柱子** ⇒ 整圈被填平，看起来像个竖棱的垃圾桶。
-     *   各自归一化后，4 个频带各有各的起伏，才是 dembe 那种"4 组、组内有长短"的样子。 */
-    static float s_peak_db[4] = {-140.0f, -140.0f, -140.0f, -140.0f};
-    const float frame_floor = db_max - 45.0f;      /* 太弱的带直接判静音，别把底噪放大 */
+    /* ★ 全局归一 + 固定衰减阶梯（不是每带各自归一）。
+     *   每带各自归一会让四带全部顶到自己峰值 ⇒ 环被填平成"竖棱桶"（板上实测 255 223 234 222）。
+     *   全局归一保证低频最响时也 =255，再按"越低越强"的固定阶梯衰减，
+     *   既有例程那种分组结构，又能看出层次。阶梯系数可按喜好调。 */
+    static float s_peak_db = -140.0f;
+    if (db_max > s_peak_db) {
+        s_peak_db = db_max;
+    } else {
+        s_peak_db -= 0.5f;                 /* 峰值缓慢回落（约 2 dB/s） */
+        if (s_peak_db < -100.0f) {
+            s_peak_db = -100.0f;
+        }
+    }
+
+    /* 低 → 高的衰减阶梯：1.0 / 0.78 / 0.58 / 0.42（在 dB 域里减，视觉上是"阶梯"） */
+    static const float tilt_db[4] = {0.0f, -3.0f, -7.0f, -11.0f};
+    const float floor_db = s_peak_db - 42.0f;
 
     for (int b = 0; b < 4; b++) {
-        if (db[b] > s_peak_db[b]) {
-            s_peak_db[b] = db[b];
-        } else {
-            s_peak_db[b] -= 0.35f;                 /* 峰值缓慢回落（约 1.5 dB/s） */
-            if (s_peak_db[b] < -100.0f) {
-                s_peak_db[b] = -100.0f;
-            }
-        }
-
-        if (db[b] < frame_floor || s_peak_db[b] < -95.0f) {
+        if (s_peak_db < -95.0f) {
             bands[b] = 0;
             continue;
         }
-
-        float t = (db[b] - (s_peak_db[b] - 35.0f)) / 35.0f;   /* 相对自己的峰值，向下 35dB */
+        float d = db[b] + tilt_db[b];
+        float t = (d - floor_db) / 42.0f;
         if (t < 0.0f) {
             t = 0.0f;
         }
         if (t > 1.0f) {
             t = 1.0f;
         }
-        int v = (int)(255.0f * powf(t, 1.4f));
+        int v = (int)(255.0f * powf(t, 1.6f));
         if (v < 22) {
             v = 0;
         }

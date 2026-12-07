@@ -1,6 +1,6 @@
 idf_component_register(SRCS "main.c"
                     INCLUDE_DIRS "."
-                    REQUIRES board ui_gen net
+                    REQUIRES board ui_gen net player spectrum ui_theme
                     PRIV_REQUIRES esp_wifi esp_driver_sdmmc nvs_flash espcoredump)
 
 # ---- IDF 6 + esp_hosted 1.4 兼容补丁（照抄微雪 05_wifistation）----

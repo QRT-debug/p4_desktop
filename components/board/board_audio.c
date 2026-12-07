@@ -151,10 +151,21 @@ esp_codec_dev_handle_t board_audio_speaker(void)
     return s_spk;
 }
 
+/* ★ PCM 旁路：频谱等"看音频"的功能在这里挂，硬件层不依赖 UI/频谱组件 */
+static void (*s_pcm_tap)(const int16_t *pcm, int frames);
+
+void board_audio_set_tap(void (*fn)(const int16_t *pcm, int frames))
+{
+    s_pcm_tap = fn;
+}
+
 size_t board_audio_write(const void *pcm, size_t bytes)
 {
     if (s_spk == NULL || pcm == NULL) {
         return 0;
+    }
+    if (s_pcm_tap != NULL) {
+        s_pcm_tap((const int16_t *)pcm, (int)(bytes / 2));   /* mono 16bit */
     }
     int ret = esp_codec_dev_write(s_spk, (void *)pcm, (int)bytes);
     return ret == ESP_CODEC_DEV_OK ? bytes : 0;

@@ -211,6 +211,11 @@ static void build_ui(void)
     ESP_LOGI(TAG, "WAV player UI ready (3 tracks + STOP, ASCII labels only)");
 }
 
+void board_diag_player_play(int idx)
+{
+    s_req = idx;
+}
+
 esp_err_t board_diag_player_init(void)
 {
     build_ui();
@@ -221,5 +226,6 @@ esp_err_t board_diag_player_init(void)
 #else  /* 未启用：空实现，调用方不用 #ifdef */
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
+void board_diag_player_play(int idx) { (void)idx; }
 
 #endif
