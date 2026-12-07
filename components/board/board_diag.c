@@ -405,6 +405,7 @@ void board_diag_start(void)
     board_diag_stress_boxes();
 #endif
 
+
 #if CONFIG_BOARD_DIAG_AUDIO_TONE
     /* 放独立任务：写 I2S 会阻塞，不能挡住启动 */
     xTaskCreate(audio_tone_task, "tone", 4096, NULL, 2, NULL);
@@ -422,12 +423,51 @@ void board_diag_start(void)
     /* 临时播放界面（3 首 + STOP）。必须在 aidogui_init() 之后，本函数正是那时被调用。 */
     board_diag_player_init();
 #endif
+
+#if CONFIG_BOARD_DIAG_FULLSCREEN_LOAD
+    vTaskDelay(pdMS_TO_TICKS(300));
+    board_diag_fullscreen_load();
+#endif
 }
 
+#if CONFIG_BOARD_DIAG_FULLSCREEN_LOAD
+/* 全屏重绘负载：一块 100% 大小、30% 不透明度的矩形缓慢移动。
+ * 每帧都会让整屏失效 ⇒ 测出"全屏一帧"的真实代价，用来推算局部刷新的收益。 */
+void board_diag_fullscreen_load(void)
+{
+    if (!ui_lock()) {
+        return;
+    }
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_t *b = lv_obj_create(scr);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(b, lv_color_hsv_to_rgb(200, 60, 40), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_30, 0);       /* 半透明 ⇒ 走混合路径 */
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, b);
+    lv_anim_set_values(&a, 0, 8);
+    lv_anim_set_duration(&a, 120);
+    lv_anim_set_playback_duration(&a, 120);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_y);
+    lv_anim_start(&a);
+    ui_unlock();
+    ESP_LOGI(TAG, "fullscreen load ON (100%% area, opa 30%%, whole-screen redraw)");
+}
+#endif
 #else /* !CONFIG_BOARD_DIAG_ENABLE —— 三个 API 退化为空，调用方不用 #ifdef */
 
 void board_diag_start(void) {}
 void board_diag_color_flash(uint32_t hex, uint32_t ms) { (void)hex; (void)ms; }
+
+
+
 void board_diag_stress_boxes(void) {}
+void board_diag_fullscreen_load(void) {}
 
 #endif

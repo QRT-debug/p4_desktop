@@ -84,6 +84,15 @@ menu "p4_desktop board"
 
             注意：它和"触摸任意位置播一次"（WAV_TEST）会抢触摸，两个别同时开。
 
+    config BOARD_DIAG_FULLSCREEN_LOAD
+        bool "全屏重绘压力（测全屏一帧的代价）"
+        depends on BOARD_DIAG_ENABLE
+        default n
+        help
+            往屏幕上放一块 100% 大小、30% 不透明度的矩形并让它缓慢移动。
+            每帧都会让整屏失效，用来量"全屏一帧多少钱"，
+            从而推算"只刷局部区域"能省多少。
+
     config BOARD_DIAG_CRASH_TEST
         bool "故意崩溃一次，验证 core dump（只崩一次）"
         depends on BOARD_DIAG_ENABLE

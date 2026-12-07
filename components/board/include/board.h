@@ -201,7 +201,8 @@ lv_display_t *board_display(void);
  */
 void board_diag_start(void);                              /**< 起 FPS 统计 + 触摸坐标探针任务 */
 void board_diag_color_flash(uint32_t hex, uint32_t ms);   /**< 全屏纯色（查时序/颜色） */
-void board_diag_stress_boxes(void);                       /**< 8 方块来回移动（测压力帧数） */
+void board_diag_stress_boxes(void);
+void board_diag_fullscreen_load(void);   /**< 全屏重绘压力（测全屏一帧代价） */                       /**< 8 方块来回移动（测压力帧数） */
 
 /**
  * @brief 临时 WAV 播放界面：3 首 + STOP，点选完整播放
