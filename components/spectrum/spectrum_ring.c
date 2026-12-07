@@ -40,18 +40,13 @@ typedef struct {
     uint16_t peak_r[24];
 } ring_ctx_t;
 
-/* 峰值每帧下落多少像素。30fps 下 4px/帧 ⇒ 72px（满幅）约 0.6 秒落完。 */
-#define RING_PEAK_FALL   4
-/* ★ 峰值每帧最多上升多少像素。不加限制时，上游一帧从 30 跳到 90 就是"抽搐"：
- *   4 带包络是"起 0.95 / 落 0.41"，遇到强弱交替的节奏，低频值会一帧上去、一帧掉一半、
- *   又一帧上去 ⇒ 柱子逐帧上下弹（用户："特定节奏里长柱像抽搐"）。
- *   18px/帧 ⇒ 满幅 72px 约 4 帧（0.13s）冲到顶：依然有冲击力，但不会一格跳半屏。 */
-#define RING_PEAK_RISE   18
-/* ★ 死区：v 与峰值差在这个范围内时**完全不动**。
- *   不加死区时，v 每帧小幅波动（±10px）都会让 peak 跟着升/落一次 ⇒ 柱子在高位
- *   来回小抖（用户："长的蓝柱在高处来回保持抽搐"）。有了死区，小幅波动被无视，
- *   只有真正的大跳变（鼓点）才推动柱子。 */
-#define RING_PEAK_DEAD    7
+/* ★ 运动平滑：每帧向目标逼近的百分比（一阶平滑 / attack-release）。
+ *   ★★ 不要用"死区"：死区让差值小于阈值时**完全不动**，于是柱子运动变成阶梯
+ *      （差 3px 不动、差 8px 跳 18px）⇒ 用户直接反馈"更卡了"。
+ *      一阶平滑每帧都走一点点，没有台阶，同时把数值的小抖动平均掉。
+ *   RING_RISE_PCT 大 ⇒ 鼓点更冲；RING_FALL_PCT 小 ⇒ 回落更有过程（大 = 落更快）。 */
+#define RING_RISE_PCT    55
+#define RING_FALL_PCT    12
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
 static inline int32_t trig_scale(int32_t v, int32_t r)
@@ -280,30 +275,26 @@ static void ring_render(lv_event_t *e)
                 v = v_limit;
             }
 
-            /* ★ 峰值保持：弹起立即跟随（力度），落下每帧只降 RING_PEAK_FALL（过程）。
-             *   柱子按"峰值"画，于是鼓点的起跳依然瞬时，消失则被拉成可见的回落。 */
+            /* ★ 一阶平滑（attack / release）：上升按 55%/帧逼近，下降按 12%/帧。
+             *   上升快 ⇒ 鼓点有力度；下降慢 ⇒ 消失有过程；每帧都动 ⇒ 没有阶梯感。
+             *   这就是把"抽搐 / 保持 / 卡顿"三个毛病一次解决的办法。 */
             {
                 uint16_t *pk = &ctx->peak_r[i];
                 const int32_t pv = (int32_t)(*pk);
-                if (v > pv + RING_PEAK_DEAD) {
-                    /* 上升限速：不再"一帧到位"，避免逐帧抽搐 */
-                    const int32_t step = v - pv;
-                    *pk = (uint16_t)(pv + ((step > RING_PEAK_RISE) ? RING_PEAK_RISE : step));
-                } else if (v < pv - RING_PEAK_DEAD) {
-                    /* ★ 自适应下落：领先越多落越快。
-                     *   固定 4px/帧 时满幅要 0.6 秒才落完 ⇒ 长柱在高位"挂"着（用户：
-                     *   "长柱肉眼明显保持一小段时间"）。改成 4 + 领先量/5：
-                     *   领先 70px ⇒ 每帧落 18px（0.13s 就离开高位），
-                     *   领先 10px ⇒ 每帧落 6px（尾巴柔和，不会"啪"一下消失）。 */
-                    const int32_t lead = pv - v;
-                    int32_t fall = RING_PEAK_FALL + lead / 5;
-                    int32_t np = pv - fall;
-                    if (np < v) {
-                        np = v;                 /* 不能低于实时值 */
+                const int32_t d = v - pv;
+                if (d > 0) {
+                    int32_t step = (d * RING_RISE_PCT) / 100;
+                    if (step < 1) {
+                        step = 1;
                     }
-                    *pk = (uint16_t)np;
+                    *pk = (uint16_t)(pv + step);
+                } else if (d < 0) {
+                    int32_t step = ((-d) * RING_FALL_PCT) / 100;
+                    if (step < 1) {
+                        step = 1;
+                    }
+                    *pk = (uint16_t)(pv - step);
                 }
-                /* 差在死区内 ⇒ 什么都不做，柱子稳住 */
                 v = (int32_t)(*pk);
             }
 
