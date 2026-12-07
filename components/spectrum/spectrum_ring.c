@@ -95,7 +95,7 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   拉到 8 帧（0.27s）后，同样的跳跃变成看得见的滑动。
  *   注意：鼓点的"力度"来自 4 带包络（spectrum_gen），**与这个参数无关**，
  *   所以这里拉长不会让打点变软（上次误以为有关，是因为同时把 STEP 也改了）。 */
-#define RING_BLEND_FRAMES    8
+#define RING_BLEND_FRAMES    4
 
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
@@ -268,8 +268,15 @@ static void ring_render(lv_event_t *e)
              * 每两拍错位一格。中心对称下这一移位读作"整圈转 15°"，就是用户喜欢的"旋转感"；
              * 关掉（RING_RESHUFFLE=0）后柱子只跟本格，打点最清楚但观感很呆。 */
 #if RING_RESHUFFLE
-            const int jj = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + ro) % 10]) % nhalf);
-            const int kk = (int)((idx + ctx->bar_rot + s_rnd_array[(ctx->bar_ofs + 1 + ro) % 10]) % nhalf);
+            /* ★★ 2026-12-08 定稿：错位改成**整圈同向平移一格**（原来每根柱子跳到随机的另一格）。
+             *   实测（串口数据）：随机错位会让单根柱子在 1 帧内跳 48~64px，四根同时跳、方向各异
+             *   ⇒ 视觉上是"抽搐"；把过渡拉长则"节奏感"消失。两者其实是同一个动作的两面。
+             *   改成同向平移后：每根柱子都是"接过隔壁的值"，位移量相同、方向相同
+             *   ⇒ 整圈图案整体挪一格（走字感），既干净又有节奏，不再抽搐。
+             *   相位用 bar_ofs（每次重排 +1）累加，保证一直是单向前进、不会回退。 */
+            const int ph = (int)(ctx->bar_ofs % (uint32_t)nhalf);
+            const int jj = (idx + ph) % nhalf;
+            const int kk = (idx + ph + 1) % nhalf;
 #else
             const int jj = idx;
             const int kk = idx;
