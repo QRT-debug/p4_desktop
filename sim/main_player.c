@@ -152,9 +152,9 @@ static void spectrum_tick_cb(lv_timer_t *t)
             if (bins[i] > mx) mx = bins[i];
             sum += bins[i];
         }
-        printf("[spec] min=%u max=%u mean=%.1f  f0..f5=%u,%u,%u,%u,%u,%u\n",
-               mn, mx, sum / (double)SPEC_BINS,
-               bins[0], bins[1], bins[2], bins[3], bins[4], bins[5]);
+        printf("[spec] min=%u max=%u mean=%.1f |", mn, mx, sum / (double)SPEC_BINS);
+        for (int i = 0; i < SPEC_BINS; i++) printf(" %u", bins[i]);
+        printf("\n");
         fflush(stdout);
     }
 }

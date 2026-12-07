@@ -1,0 +1,15 @@
+I spectrum: ring created: 48 bins, diameter 176, base 82, max_len 53
+I player: player page (demo layout) scale=1.00
+[wav] loaded 193522 frames, ch=2 rate=48000 bits=16
+[player] page ready 1024x600
+[spec] min=51 max=255 mean=201.8  f0..f5=197,197,197,255,255,255
+[spec] min=0 max=255 mean=117.4  f0..f5=255,255,255,246,246,246
+[spec] min=0 max=255 mean=137.7  f0..f5=246,246,246,244,244,244
+[spec] min=0 max=255 mean=130.6  f0..f5=241,241,241,246,246,246
+[spec] min=0 max=255 mean=121.5  f0..f5=250,250,250,228,228,228
+[spec] min=0 max=255 mean=118.2  f0..f5=197,197,197,188,188,188
+[spec] min=0 max=255 mean=140.7  f0..f5=244,244,244,251,251,251
+[spec] min=0 max=255 mean=123.8  f0..f5=255,255,255,249,249,249
+[spec] min=0 max=255 mean=116.9  f0..f5=229,229,229,218,218,218
+[spec] min=0 max=255 mean=129.9  f0..f5=253,253,253,255,255,255
+[spec] min=6 max=255 mean=125.6  f0..f5=252,252,252,255,255,255

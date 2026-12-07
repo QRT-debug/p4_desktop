@@ -101,27 +101,34 @@ void spectrum_gen_init(int sample_rate)
     s_rb_count = 0;
     memset(s_out, 0, sizeof(s_out));
 
-    /* 对数分带：40 Hz .. 16 kHz（或到奈奎斯特），48 段 */
+    /* 对数分带：50 Hz .. 16 kHz，48 段，**严格递进不重叠**。
+     * 之前相邻频带会落进同一个 FFT bin ⇒ 出现 237,237,237 这种重复值，
+     * 画出来像一根特别粗的柱子（低频段尤其明显）。 */
     const double nyq = (double)s_sample_rate / 2.0;
     double f_lo = 50.0;
     double f_hi = (nyq < 16000.0) ? nyq : 16000.0;
     const double bin_hz = (double)s_sample_rate / (double)SPEC_FFT_N;
+    int prev_hi = 1;
     for (int i = 0; i < SPEC_BINS; i++) {
         const double r0 = pow(f_hi / f_lo, (double)i / (double)SPEC_BINS);
         const double r1 = pow(f_hi / f_lo, (double)(i + 1) / (double)SPEC_BINS);
         int lo = (int)(f_lo * r0 / bin_hz);
         int hi = (int)(f_lo * r1 / bin_hz);
+        if (lo < prev_hi) {
+            lo = prev_hi;                 /* 关键：至少比上一段高 */
+        }
         if (hi <= lo) {
             hi = lo + 1;
-        }
-        if (lo < 1) {
-            lo = 1;                        /* 跳过 DC */
         }
         if (hi > SPEC_FFT_N / 2 - 1) {
             hi = SPEC_FFT_N / 2 - 1;
         }
+        if (lo >= hi) {
+            lo = hi - 1;                  /* 到顶了就退一格，避免空段 */
+        }
         s_band_lo[i] = lo;
         s_band_hi[i] = hi;
+        prev_hi = hi;
     }
 }
 
@@ -198,18 +205,24 @@ bool spectrum_gen_step(uint8_t *out)
         }
     }
 
-    /* 自动增益：以本帧最强频带为参考，向下 45 dB 铺满 0..255。
-     * 这样小音量/大音量都好看，不用为"每首歌电平不同"再调常数。 */
-    const float floor_db = db_max - 45.0f;
+    /* 自动增益：以本帧最强频带为参考，向下 50 dB 铺满 0..255。
+     * ★ 曲线用 gamma 2.0（**压向短柱**），不是 0.75：
+     *   0.75 会把中间值抬到 200+，整圈变成"全是蓝长柱"；
+     *   出厂那种观感是"多数柱只有 20% 长（淡紫），少数顶到 100%（蓝）"，
+     *   也就是分布严重偏斜 —— gamma > 1 才有这个效果。 */
+    const float floor_db = db_max - 50.0f;
     for (int i = 0; i < SPEC_BINS; i++) {
-        float t = (db[i] - floor_db) / 45.0f;
+        float t = (db[i] - floor_db) / 50.0f;
         if (t < 0.0f) {
             t = 0.0f;
         }
         if (t > 1.0f) {
             t = 1.0f;
         }
-        const int v = (int)(255.0f * powf(t, 0.75f));
+        int v = (int)(255.0f * powf(t, 2.0f));
+        if (v < 22) {
+            v = 0;      /* 低于 9% 直接灭掉：否则每根只露几个像素，看着像"细毛边" */
+        }
         if (v > s_out[i]) {
             s_out[i] = (uint8_t)v;                      /* 上升快 */
         } else {
