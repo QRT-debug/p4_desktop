@@ -10,6 +10,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <SDL2/SDL.h>
 
@@ -43,8 +44,19 @@ static void tick_cb(lv_timer_t *t)
 
 int main(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    int mode = 0;                       /* 0 bars / 1 line / 2 mirror / 3 rta */
+    int palette = 0;
+    if (argc > 1) {
+        if (strcmp(argv[1], "line") == 0) {
+            mode = 1;
+        } else if (strcmp(argv[1], "mirror") == 0) {
+            mode = 2;
+        } else if (strcmp(argv[1], "rta") == 0) {
+            mode = 3;
+        }
+    }
+
+    palette = (argc > 2) ? atoi(argv[2]) : 0;
 
     lv_init();
     lv_display_t *disp = lv_sdl_window_create(1024, 600);
@@ -61,10 +73,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "[spec] page create failed\n");
         return 1;
     }
+    spectrum_page_set_mode(mode);
+    if (argc > 2) {
+        spectrum_page_set_palette(palette);     /* 0 冷→暖 · 1 彩虹 · 2 青粉 · 3 粉玫瑰 */
+    }
     spectrum_page_show(true);
     lv_timer_create(tick_cb, 33, NULL);
 
-    printf("[spec] page ready 1024x600\n");
+    printf("[spec] page ready 1024x600, mode=%d\n", mode);
     fflush(stdout);
 
     while (1) {
