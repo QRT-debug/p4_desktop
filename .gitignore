@@ -88,3 +88,12 @@ sim/shot.bmp
 
 # 外部参考代码（微雪官方仓库，稀疏克隆，不参与构建）
 ref/
+
+# sdkconfig 备份（改配置前的临时快照，不必入库）
+sdkconfig.bak.*
+sdkconfig.old
+
+# 调试截图：只留少量关键验证图，新截图默认不入库
+# （已入库的历史截图保留，避免改写历史）
+design/*.png
+!design/verify48.png
