@@ -156,7 +156,35 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 
 ## Open Questions
 
-### ★ 2026-12-08 丢失清单与救援状态（另一对话回滚导致）
+### ✅ 2026-12-08 丢失 → 已全部恢复（含救援路径，以后遇到同样情况照这个做）
+
+> **结果**：4 种模式 + 5 种配色 + NVS 持久化 + 触摸切换**已全部找回**，编译烧板验证通过，
+> 已提交 `d1c4a58` 并打 tag **`v0.9-spectrum-restored`**（tag 不会被 reset 带走）。
+> 上游参考项目名：**SpectraLab-P4**（代码注释第 70 行提到，原版 8 种视图，用户删到 4 种）。
+
+#### ★★ 救援路径（重要：WorkBuddy 自己存了文件快照）
+
+回滚只影响 git 与工作区，**WorkBuddy 的会话目录里保留了每次文件修改的快照**：
+
+```
+C://Users//Admin//.workbuddy//workspace//sessions//<会话id>//modify_backup_v2//commits//<编号>//snapshots//
+```
+
+- 会话 id 可从 `C://Users//Admin//.workbuddy//workbuddy.db` 的 `sessions` 表按 `cwd` / `title` 查到
+- 每个 `commits/<N>/` 有 `commit.json`（记录本次涉及的文件）+ `snapshots/`（**文件内容本体**）
+- 文件名形如 `<N>.d.<hash>.<原文件名>`，`.c` / `.h` 是**源码明文**，可直接读、可直接 `cp` 回去
+- 本次就是按时间倒序比对 `spectrum_page.c` 的各版本，取 **commit 441（22:45，25902 B）** 恢复的
+
+⇒ **以后遇到"回滚导致丢失"，先去这里翻，不要急着重写。**
+
+#### 恢复时补的两个构建缺口（原来就缺，不是恢复引入的）
+
+1. `components/player/CMakeLists.txt`：`spectrum_page.c` 用了 `nvs.h`，但 `PRIV_REQUIRES` 没有 `nvs_flash`
+2. `components/spectrum/CMakeLists.txt`：`spectrum_palette.c` 文件存在，但 **SRCS 里从没列过它** ⇒ 链接期 `undefined reference`
+
+---
+
+### 原始丢失清单（已解决，留作记录）
 
 **丢失（从没提交过，git 里查不到）**
 
