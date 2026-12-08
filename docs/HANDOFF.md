@@ -2,6 +2,9 @@
 
 ## Current Status
 
+> ⚠️ **2026-12-08 有一次回滚事故**：全屏频谱的「4 风格切换 + 5 种配色预设」逻辑丢失（从未提交）。
+> 详细丢失清单、可恢复资产、以及一条可能救回 50fps 的假设，见 `Open Questions` 开头那节。
+
 P4 桌面屏（1024×600）。**AiDoGUI 可视化设计器 → 导出 C → 本工程 LVGL 9.6 编译 → 烧板** 这条链路已经打通，
 画布与板上渲染基本 1:1，帧数 65fps（静止）/ 60fps（8 方块压力）。
 
@@ -152,6 +155,54 @@ Refresh this file after substantial work. Treat work as substantial when at leas
     CH343P 没插就不枚举；两路都能烧、都能看日志（IDF 6.1 默认开 USB-JTAG 次级 console）。
 
 ## Open Questions
+
+### ★ 2026-12-08 丢失清单与救援状态（另一对话回滚导致）
+
+**丢失（从没提交过，git 里查不到）**
+
+- 全屏频谱的「**4 个风格切换**」+「**点按循环 5 种颜色预设**」的接线逻辑
+- `05:46`（`c754eff`）之后的后续微调
+- **判据**：`git log --all -S "spec_palette_set_current"` 只命中 `f3ec8f4`（删掉它的那次）
+  ⇒ 调用逻辑从未入库；`spectrum_page.h` 里也没有 `set_style` / `next_palette` 这类接口
+
+**保住的**
+
+| 资产 | 位置 |
+|---|---|
+| 6 套配色（含从用户两张爱心图逐像素采样的青粉 / 玫瑰） | `components/spectrum/spectrum_palette.c/h` |
+| **48 段真频谱 + 全部调参**（release 20%、blend 8 帧、peak-hold、防抖、裁切修复） | `c754eff`（12-08 05:46，reflog 可取） |
+| 暗色主题 + 进度条 | `f3ec8f4`（当前 HEAD，23:12） |
+| 环的定稿参数与对称方式 | 本文「环形频谱的定稿参数与对称方式」一节 |
+
+**恢复组合（建议）**
+
+1. `git checkout c754eff -- .` → 拿回 48 段 + 全部调参，**先 commit 锁住**
+2. 把 `f3ec8f4` 的暗色主题（`ui_theme_set(&UI_THEME_DARK)`）与进度条（`player_page_set_progress`）手工搬过去
+3. 4 风格 + 5 预设需重做——**配色值都在**，只缺切换逻辑（约 30~50 行）
+
+**★ 一条可能救回 50fps 的假设（未实测，验证成本 30 秒）**
+
+`7b716ed` 回退 `lv_chart` 的理由是「BAR 模式画不出柱子，只有轴线」。查 LVGL 9.6 源码：
+
+```c
+// lv_chart.c:971
+else if(chart->type == LV_CHART_TYPE_BAR) draw_series_bar(obj, layer);
+// lv_chart.c:1534
+lv_obj_init_draw_rect_dsc(obj, LV_PART_ITEMS, &col_dsc);   // 柱子是"矩形"，可见性取决于 bg_opa
+```
+
+原代码设了 `set_type` / `set_point_count` / `set_range` / `set_div_line_count` / `line_width=0`，
+**唯独没设 `LV_PART_ITEMS` 的 `bg_opa`**，而 `lv_chart_constructor` 也没给它默认值（只设 `pad_column`）。
+
+⇒ 试：`lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, LV_PART_ITEMS);`
+⇒ 若成立：`20 fps → 50 fps`（`1246b9a` 实测 lv_chart 是 16.3 ms / 50 fps，是对象柱的 2.4 倍）
+
+**三条教训**
+
+1. **每改完一小块就 commit** —— 今晚的坑就是「一口气做完再提交」，一次回滚全带走
+2. **回滚/重做前先确认基线是哪个 commit** —— 23:12 那次写成「基于 985e54c 重做」，就把 05:46 的 48 段覆盖了
+3. **上下文回滚会让对话模型退化**（陷入「好。做。止。」复读），发现复读立即停用那个对话，避免它乱写文件
+
 
 1. **★ 这屏显示什么还没定**：A 桌面时钟屏（时间/日期/天气/日程/音乐）还是 B 设备监控面板（网络/内存/存储/帧率）。
    不定这个，后面做啥都可能返工。
