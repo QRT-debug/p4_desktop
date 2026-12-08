@@ -33,6 +33,7 @@ typedef struct {
     uint32_t bar_ofs;           /* 随机偏移组号（鼓点时 ++）*/
     uint32_t bass_cnt;
     int32_t  last_bass;
+    int32_t  rot_deg;           /* 连续旋转角（度）：安静时平滑转，不是 15° 一跳 */
 } ring_ctx_t;
 
 /* lv_trigo_cos(deg) 返回 -32768..32767 */
@@ -77,7 +78,11 @@ static lv_color_t pick_color(const ui_theme_t *th, int32_t r, int32_t base)
  *   RING_STEP  = 多久错位一次（大 = 旋转慢、不抢鼓点）
  *   RING_BLEND = 每次错位用几帧混合（小 = 跟手有力，大 = 发钝） */
 #define RING_STEP_FRAMES    15   /* 错位间隔：15 帧 ≈ 0.5s */
-#define RING_BLEND_FRAMES    2   /* 混合时长：2 帧 ≈ 66ms（快速切换，保住力度） */
+#define RING_BLEND_FRAMES    2   /* 每次错位用几帧完成（小=跟手有力，大=发钝） */
+
+/* 每个扇区细分成几片。1 = 外缘是直线弦（长度差大时变尖菱形，视觉仍碎）；
+ * 3 = 足够连成平滑曲线（24 段 × 3 = 72 个三角形）。 */
+#define RING_SUB             3
 
 /* 例程的随机偏移表（lv_demo_music_main.c 第 105 行，原样照抄）
  * 注：B 方案（关掉重排）下暂时没人用；加 unused 保住它 —— 一旦恢复重排就要用，
@@ -274,15 +279,34 @@ static void ring_render(lv_event_t *e)
             dsc.color = (t > stop_peak) ? th->spec_peak
                       : ((t > stop_mid) ? th->spec_mid : th->spec_base);
 
-            const int32_t deg0 = i * 15 - 90;
-            const int32_t deg1 = deg0 + 13;
-            dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)deg0), v);
-            dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)deg0), v);
-            dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)deg1), v);
-            dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)deg1), v);
-            dsc.p[2].x = cx;
-            dsc.p[2].y = cy;
-            lv_draw_triangle(layer, &dsc);
+            /* ★★★ 2026-12-08（用户反复说的"阶梯"）：24 个扇形各自等半径、段间还留 2° 缝，
+             *   相邻柱长一断一断地变化 ⇒ 视觉上是**楼梯**（"两个颁奖台中间高两边低"）。
+             *   两处改动消除阶梯：
+             *     ① 扇区铺满 15°（不留缝）⇒ 相邻扇区边缘贴合；
+             *     ② 每个扇区两个外顶点的半径取"与本段相邻段的中值"⇒ 相邻扇区在边界处
+             *        用的是同一个值 ⇒ 外缘连成一条折线（山丘），不再是 24 个台阶。 */
+            const int32_t deg0 = (i * 15 - 90 + ctx->rot_deg + 720) % 360;
+            const int32_t v_prev = (int32_t)radv[(idx + nhalf - 1) % nhalf];
+            const int32_t v_next = (int32_t)radv[(idx + 1) % nhalf];
+            const int32_t v_a = (v + v_prev) / 2;       /* 左边界：与左邻取中 */
+            const int32_t v_b = (v + v_next) / 2;       /* 右边界：与右邻取中 */
+
+            /* ★★ 每个扇区再分成 RING_SUB 片，外缘在 v_a→v_b 之间线性过渡。
+             *   只用一个三角形时，外缘是"两点之间的直线弦"，长度差大时整段变成一个尖菱形，
+             *   视觉上还是碎的（模拟器已验证）。细分后外缘才真正连成一条平滑曲线。 */
+            for (int k = 0; k < RING_SUB; k++) {
+                const int32_t a0 = (deg0 + (15 * k) / RING_SUB) % 360;
+                const int32_t a1 = (deg0 + (15 * (k + 1)) / RING_SUB) % 360;
+                const int32_t r0 = v_a + (v_b - v_a) * k / RING_SUB;
+                const int32_t r1 = v_a + (v_b - v_a) * (k + 1) / RING_SUB;
+                dsc.p[0].x = cx + trig_scale(lv_trigo_cos((int16_t)a0), r0);
+                dsc.p[0].y = cy + trig_scale(lv_trigo_sin((int16_t)a0), r0);
+                dsc.p[1].x = cx + trig_scale(lv_trigo_cos((int16_t)a1), r1);
+                dsc.p[1].y = cy + trig_scale(lv_trigo_sin((int16_t)a1), r1);
+                dsc.p[2].x = cx;
+                dsc.p[2].y = cy;
+                lv_draw_triangle(layer, &dsc);
+            }
         }
         return;
     }
@@ -393,6 +417,10 @@ void spectrum_ring_set_values(lv_obj_t *ring, const uint8_t *vals, int n)
         return;
     }
 
+    /* ★ 走"48 段独立"这条绘制路径：demo_layout 的下标映射只接受 4 个频带，
+     *   用它就会退回"4 级台阶"。 */
+    ctx->demo_layout = false;
+
     if (vals == NULL || n <= 0) {
         memset(ctx->vals, 0, sizeof(ctx->vals));
     } else {
@@ -463,7 +491,13 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
          *               ⇒ 静止界面自己转，用户反馈"不放音乐怎么也转"）；
          *   sum < 90 —— 说明很弱（有音乐时通常 >200）。
          *   完全没信号时静止不动，符合"界面不动才像待机"。 */
-        if (sum > 0 && sum < 90) {
+        /* ★ 2026-12-08（用户要求）：**没节奏就快速转**。
+         *   原来条件是 `sum > 0 && sum < 90`（必须"有信号但很弱"），没节奏时往往是真安静
+         *   （sum == 0）⇒ 被排除在外 ⇒ 安静时不转。现在只看"弱不弱"，sum=0 也算。 */
+        /* ★ 2026-12-08：阈值 90 → **130**。90 太严：安静段的底噪让 sum 在 90 上下反复越界，
+         *   s_quiet 刚攒到 4 就归零 ⇒ 只转了一小格就停（用户："就转一小格呀"）。
+         *   130 仍然远低于有音乐时的 200~500。 */
+        if (sum < 130) {
             if (s_quiet < 1000) {
                 s_quiet++;
             }
@@ -471,9 +505,13 @@ void spectrum_ring_set_bands4(lv_obj_t *ring, const uint8_t bands[4])
             s_quiet = 0;
         }
 
-        if (s_quiet >= 12) {                    /* 连续 ~0.4s 安静才转（1 帧 ≈ 33ms） */
-            if ((ctx->frame_i % 2) == 0) {       /* 每 2 帧一格 ≈ 135°/s */
-                ctx->bar_rot++;
+        /* ★ 2026-12-08（用户澄清）：要**连续平滑旋转**，不是"跳一格 15°"。
+         *   原来 `bar_rot++` 是"整圈值错位一格"，视觉上是 15° 一阶梯地挪；
+         *   现在改累加 rot_deg（度），每帧 +3° ⇒ 90°/s、4 秒一圈，视觉上连续。 */
+        if (s_quiet >= 4) {                     /* 约 0.13s 没节奏就开始转 */
+            ctx->rot_deg += 3;
+            if (ctx->rot_deg >= 360) {
+                ctx->rot_deg -= 360;
             }
         }
     }
