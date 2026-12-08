@@ -1,0 +1,173 @@
+[
+ {
+  "tool": "add_component_tree",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 32,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "sym2-symMusic",
+   "tree": {
+    "componentType": "label",
+    "name": "symMusic",
+    "x": 323,
+    "y": 361,
+    "width": 86,
+    "height": 48,
+    "text": "\uf001",
+    "styles": [
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFont",
+      "value": "custom:ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_44"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFontSize",
+      "value": 44
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textColor",
+      "value": "#FFFFFFFF"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textAlign",
+      "value": "CENTER"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "bgOpa",
+      "value": 0
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "borderWidth",
+      "value": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "tool": "add_component_tree",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 33,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "sym2-symSpec",
+   "tree": {
+    "componentType": "label",
+    "name": "symSpec",
+    "x": 469,
+    "y": 361,
+    "width": 86,
+    "height": 48,
+    "text": "\uf00b",
+    "styles": [
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFont",
+      "value": "custom:ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_44"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFontSize",
+      "value": 44
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textColor",
+      "value": "#FFFFFFFF"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textAlign",
+      "value": "CENTER"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "bgOpa",
+      "value": 0
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "borderWidth",
+      "value": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "tool": "add_component_tree",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 34,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "sym2-symSet",
+   "tree": {
+    "componentType": "label",
+    "name": "symSet",
+    "x": 615,
+    "y": 361,
+    "width": 86,
+    "height": 48,
+    "text": "\uf013",
+    "styles": [
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFont",
+      "value": "custom:ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_44"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textFontSize",
+      "value": 44
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textColor",
+      "value": "#FFFFFFFF"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "textAlign",
+      "value": "CENTER"
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "bgOpa",
+      "value": 0
+     },
+     {
+      "part": "MAIN",
+      "state": "DEFAULT",
+      "property": "borderWidth",
+      "value": 0
+     }
+    ]
+   }
+  }
+ }
+]

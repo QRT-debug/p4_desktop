@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "update_component",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symMusic",
+   "expectedRevision": 39,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "pos2-Screen1_symMusic",
+   "patch": {
+    "y": 353,
+    "height": 62
+   }
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symSpec",
+   "expectedRevision": 40,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "pos2-Screen1_symSpec",
+   "patch": {
+    "y": 353,
+    "height": 62
+   }
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symSet",
+   "expectedRevision": 41,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "pos2-Screen1_symSet",
+   "patch": {
+    "y": 353,
+    "height": 62
+   }
+  }
+ }
+]

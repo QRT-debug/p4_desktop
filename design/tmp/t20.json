@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symMusic",
+   "expectedRevision": 60,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "fa44-Screen1_symMusic",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "textFont",
+     "value": "custom:ai_ai_font_daa92774861a14e9ccbccc5e_otf_44"
+    },
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "textFontSize",
+     "value": 44
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symSet",
+   "expectedRevision": 61,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "fa44-Screen1_symSet",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "textFont",
+     "value": "custom:ai_ai_font_daa92774861a14e9ccbccc5e_otf_44"
+    },
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "textFontSize",
+     "value": 44
+    }
+   ]
+  }
+ }
+]

@@ -1,0 +1,119 @@
+[
+ {
+  "tool": "delete_component",
+  "input": {
+   "componentId": "Screen1_symSpec",
+   "idempotencyKey": "del-Screen1_symSpec",
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 42,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "delete_component",
+  "input": {
+   "componentId": "Screen1_lblSpec",
+   "idempotencyKey": "del-Screen1_lblSpec",
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 43,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "delete_component",
+  "input": {
+   "componentId": "Screen1_blkSpec",
+   "idempotencyKey": "del-Screen1_blkSpec",
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 44,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_blkMusic",
+   "idempotencyKey": "mv-b1",
+   "patch": {
+    "x": 381
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 45,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_lblMusic",
+   "idempotencyKey": "mv-n1",
+   "patch": {
+    "x": 381
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 46,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_symMusic",
+   "idempotencyKey": "mv-s1",
+   "patch": {
+    "x": 381
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 47,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_blkSet",
+   "idempotencyKey": "mv-b2",
+   "patch": {
+    "x": 557
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 48,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_lblSet",
+   "idempotencyKey": "mv-n2",
+   "patch": {
+    "x": 557
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 49,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "componentId": "Screen1_symSet",
+   "idempotencyKey": "mv-s2",
+   "patch": {
+    "x": 557
+   },
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "expectedRevision": 50,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a"
+  }
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "prepare_font_assets",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "sourceId": "8cc625f2675a882a304e1a5e",
+   "sizes": [
+    44
+   ],
+   "characters": "\uf001\uf00b\uf013",
+   "expectedRevision": 31,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "font-symbols-44"
+  }
+ }
+]

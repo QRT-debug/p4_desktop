@@ -1,0 +1,116 @@
+[
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_bg",
+   "expectedRevision": 25,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_bg",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_blkMusic",
+   "expectedRevision": 26,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_blkMusic",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_blkSpec",
+   "expectedRevision": 27,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_blkSpec",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_blkSet",
+   "expectedRevision": 28,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_blkSet",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_dot1",
+   "expectedRevision": 29,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_dot1",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ },
+ {
+  "tool": "update_component_style",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_dot2",
+   "expectedRevision": 30,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "opa-Screen1_dot2",
+   "styles": [
+    {
+     "part": "MAIN",
+     "state": "DEFAULT",
+     "property": "bgOpa",
+     "value": 255
+    }
+   ]
+  }
+ }
+]

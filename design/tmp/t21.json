@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "update_component",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symMusic",
+   "expectedRevision": 62,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "cy-mus",
+   "patch": {
+    "y": 352,
+    "height": 86
+   }
+  }
+ },
+ {
+  "tool": "update_component",
+  "input": {
+   "aiWorkspacePath": "D:/p4/ui/.ai-workspace",
+   "screenId": "Screen1",
+   "componentId": "Screen1_symSet",
+   "expectedRevision": 63,
+   "expectedTransactionId": "154e3b49-71d3-4a99-a332-0bbe007a7b6a",
+   "idempotencyKey": "cy-set",
+   "patch": {
+    "y": 347,
+    "height": 86
+   }
+  }
+ }
+]

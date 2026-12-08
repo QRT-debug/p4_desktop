@@ -125,8 +125,15 @@ static void player_spec_tick(lv_timer_t *t)
         spectrum_page_set_bins(bins48);
         spectrum_page_step();
     } else {
-        /* ★ 环改用 48 个真实频带（4 带只有 4 级台阶，是"阶梯"感的根源） */
-        player_page_set_bins48(s_player, bins48, 48);
+        player_page_set_bands4(s_player, bands);
+    }
+
+    /* ★ 播放进度（2026-12-08）：player_page_set_progress 存在但一直没人调用，
+     *   板子上进度条是死的。还没有播放器，先用模拟进度（每 tick +0.3%，循环）。 */
+    {
+        static uint32_t prog;
+        prog = (prog + 3) % 1000;
+        player_page_set_progress(s_player, prog);
     }
 }
 
@@ -379,7 +386,7 @@ void app_main(void)
     board_diag_player_start_audio(-1);   /* 不自动播放；用界面播放键控制 */
 
     if (ui_lock()) {
-        ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 出厂是白卡片配色 */
+        ui_theme_set(&UI_THEME_DARK, NULL);   /* 暗色主题（环的配色会跟着主题自动变） */
         /* ★ 不另建屏幕：直接画在当前屏的最上层。
          *   实测另建屏幕 + lv_screen_load 之后，aidogui 那屏的内容仍然透出来（界面叠在一起）。 */
         s_player = player_page_create(NULL);
