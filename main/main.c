@@ -386,7 +386,7 @@ void app_main(void)
     board_diag_player_start_audio(-1);   /* 不自动播放；用界面播放键控制 */
 
     if (ui_lock()) {
-        ui_theme_set(&UI_THEME_DARK, NULL);   /* 暗色主题（环的配色会跟着主题自动变） */
+        ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 白色主题（2026-12-09 用户要求从暗色换回） */
         /* ★ 不另建屏幕：直接画在当前屏的最上层。
          *   实测另建屏幕 + lv_screen_load 之后，aidogui 那屏的内容仍然透出来（界面叠在一起）。 */
         s_player = player_page_create(NULL);
