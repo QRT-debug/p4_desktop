@@ -31,8 +31,12 @@ except ImportError:
 
 
 def convert(src, dst, rate, channels):
-    dec = miniaudio.decode_file(
-        src,
+    # ★ 先读进内存再解码：miniaudio 的 decode_file 在 Windows 上**打不开中文路径**
+    #   （实测返回 -7 failed to decode file），Python 自己读就没这个问题。
+    with open(src, "rb") as f:
+        raw = f.read()
+    dec = miniaudio.decode(
+        raw,
         output_format=miniaudio.SampleFormat.SIGNED16,
         nchannels=channels,
         sample_rate=rate,
