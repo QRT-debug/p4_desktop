@@ -266,7 +266,7 @@ static void fb_dump_once(int idx)
     {
         /* ★ 只发环形区域（x 304..720 / y 96..512），1/4 的数据量；
          *   小块 64B 写 —— 大块写会直接返回 0（实测只吐出表头）。 */
-        const uint8_t *base = (const uint8_t *)fb[0];
+        const uint8_t *base = (const uint8_t *)fb[idx % 3];   /* ★ 双/三缓冲：当前显示的不是 fb[0] */
         const size_t stride = (size_t)1024 * 2;
         for (int yy = 0; yy < rh; yy++) {
             const uint8_t *row = base + (size_t)(ry0 + yy) * stride + (size_t)rx0 * 2;
@@ -292,7 +292,10 @@ static void fb_dump_task(void *arg)
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(15000));
     for (;;) {
-        fb_dump_once(0);
+        for (int i = 0; i < 3; i++) {
+            fb_dump_once(i);          /* 三个缓冲都吐一遍，挑有画面的那张 */
+            vTaskDelay(pdMS_TO_TICKS(300));
+        }
         vTaskDelay(pdMS_TO_TICKS(120000));  /* 373KB/120s ≈ 3KB/s，对播放几乎无影响，
                                              * 但比 60 秒一次明显温和（之前会卡顿） */
     }
@@ -373,6 +376,17 @@ static void wifi_icon_update(int wifi_state)
         src = (rssi >= -60) ? &ui_icon_wifi_l3
             : (rssi >= -70) ? &ui_icon_wifi_l2
                             : &ui_icon_wifi_l1;
+    }
+    /* ★★ 2026-12-10 01:5x：**必须清 padding**。lv_obj 默认 padAll=18，
+     *   图片会被推到控件外 20 多像素处露出一小块（真机 framebuffer 实测：
+     *   控件 x=899，可 x=876 处多出一个孤立的点）。 */
+    lv_obj_set_style_pad_all(img, 0, 0);
+    lv_obj_set_size(img, 26, 26);
+    /* ★★ 2026-12-10 01:5x：画布上残留了我早前自绘 WiFi 时建的 `wifiDot`（4×4 圆点，
+     *   坐标 876,45）——真机 framebuffer 里那个"左边多出来的点"就是它。
+     *   这里先隐藏；正式清理要在画布上删掉这个控件。 */
+    if (aidogui_ui.screen1.wifiDot_1 != NULL) {
+        lv_obj_add_flag(aidogui_ui.screen1.wifiDot_1, LV_OBJ_FLAG_HIDDEN);
     }
     if (lv_image_get_src(img) != src) {
         lv_image_set_src(img, src);
@@ -636,6 +650,11 @@ void app_main(void)
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);
+    /* ★ 临时诊断（2026-12-10）：让板子把 framebuffer 通过 USB 串口吐出来，
+     *   这样我能看到**真机渲染**，不用再靠模拟器/画布截图猜。看完删掉这行。 */
+    /* ★ 真机截图：临时打开（每次开机 15s 后把 3 个 framebuffer 各吐一遍，约 3.6MB）。
+     *   平时关掉，需要看真机画面时取消注释、烧一版，用 tools/fb_capture.py 接收。 */
+    // xTaskCreate(fb_dump_task, "fbdump", 4096, NULL, 1, NULL);
 
 
     /* 抓图任务**不启动**：400KB 走 USB 会抢带宽、拖住界面（用户："一直卡着不动"）。
