@@ -357,13 +357,32 @@ static void on_set_tap(lv_event_t *e)
 
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
+/* WiFi 强度 → 4 根信号条点几根（RSSI 分级，参考手机：-50 以上 4 格） */
+static int wifi_bars(int wifi_state)
+{
+    if (wifi_state != NET_WIFI_CONNECTED) {
+        return 0;                     /* 没连上：一根都不亮 */
+    }
+    net_wifi_info_t info;
+    if (!net_wifi_get_info(&info)) {
+        return 1;
+    }
+    int r = info.rssi;                /* dBm，负值，越接近 0 越强 */
+    if (r >= -50) return 4;
+    if (r >= -60) return 3;
+    if (r >= -70) return 2;
+    return 1;
+}
+
 static void status_icons_update(int wifi_state)
 {
     static int last_wifi = -2;
     static int last_sd = -2;
-    int sd = board_sd_mounted() ? 1 : 0;
+    static int last_bars = -1;
+    int sd   = board_sd_mounted() ? 1 : 0;
+    int bars = wifi_bars(wifi_state);
 
-    if (wifi_state == last_wifi && sd == last_sd) {
+    if (wifi_state == last_wifi && sd == last_sd && bars == last_bars) {
         return;                       /* 没变化就不碰，省一次重绘 */
     }
 
@@ -371,22 +390,30 @@ static void status_icons_update(int wifi_state)
         return;                       /* ★ 拿不到锁**不要**记 last_*：否则这一版状态永远不生效 */
     }
     last_wifi = wifi_state;
-    last_sd = sd;
+    last_sd   = sd;
+    last_bars = bars;
 
     lv_color_t on  = lv_color_hex(0x3ECF8E);   /* 正常 */
-    lv_color_t off = lv_color_hex(0x4A5058);   /* 断开 / 没插卡 */
-    if (aidogui_ui.screen1.lblWifi) {
-        lv_obj_set_style_text_color(aidogui_ui.screen1.lblWifi,
-                                    wifi_state == NET_WIFI_CONNECTED ? on : off, 0);
+    lv_color_t off = lv_color_hex(0x3A4050);   /* 断开 / 信号弱 / 没插卡 */
+
+    /* ★ WiFi 改成 4 根竖条后，强度就是"点几根"，不再是一个图标两种颜色 */
+    lv_obj_t *bar[4] = {
+        aidogui_ui.screen1.wifiBar1, aidogui_ui.screen1.wifiBar2,
+        aidogui_ui.screen1.wifiBar3, aidogui_ui.screen1.wifiBar4,
+    };
+    for (int i = 0; i < 4; i++) {
+        if (bar[i] != NULL) {
+            lv_obj_set_style_bg_color(bar[i], (i < bars) ? on : off, 0);
+        }
     }
     if (aidogui_ui.screen1.lblSd) {
         lv_obj_set_style_text_color(aidogui_ui.screen1.lblSd, sd ? on : off, 0);
     }
     ui_unlock();
 
-    ESP_LOGI(TAG, "status icons: wifi=%d(%s) sd=%s",
+    ESP_LOGI(TAG, "status icons: wifi=%d(%s) bars=%d sd=%s",
              wifi_state, wifi_state == NET_WIFI_CONNECTED ? "on" : "off",
-             sd ? "mounted" : "no-card");
+             bars, sd ? "mounted" : "no-card");
 }
 
 static void net_status_task(void *arg)
