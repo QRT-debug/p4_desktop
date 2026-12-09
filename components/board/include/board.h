@@ -77,6 +77,10 @@ extern "C" {
 #define BOARD_SD_D2_GPIO        41
 #define BOARD_SD_D3_GPIO        42
 #define BOARD_SD_MOUNT_POINT    "/sdcard"
+/* ★ SD 卡电源开关（原理图 MicroSD Card 段）：GPIO45 → R24 → Q1(AO3401 P-MOS) 栅极，
+ *   源极 ESP_3V3、漏极 SD1_VDD。P-MOS 低电平导通 ⇒ 拉高=断电、拉低=上电。
+ *   R29(10K) 是下拉，所以上电默认导通；但冷启动需要**主动断电复位**才稳。 */
+#define BOARD_SD_POWER_GPIO     45
 
 /**
  * @brief 屏幕旋转 + 触摸镜像（本板实测值，别照抄例程）

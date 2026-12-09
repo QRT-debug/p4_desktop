@@ -15,18 +15,72 @@
 
 #include <stdio.h>
 #include "esp_vfs_fat.h"
+#include "esp_timer.h"
 #include "sdmmc_cmd.h"
 #include "driver/sdmmc_host.h"
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static const char *TAG = "board.sd";
 
 static sdmmc_card_t *s_card = NULL;
+
+/* 后台重试：卡座触点偶发接触不良时，靠重试把卡救回来（见 board_sd_mount 里的说明） */
+static void sd_retry_task(void *arg)
+{
+    (void)arg;
+    for (int i = 1; i <= 10; i++) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        if (s_card != NULL) {
+            break;                                  /* 别的地方已经挂上了 */
+        }
+        if (board_sd_mount() == ESP_OK) {
+            ESP_LOGI(TAG, "retry %d/10: mounted", i);
+            break;
+        }
+        ESP_LOGW(TAG, "retry %d/10 failed", i);
+    }
+    vTaskDelete(NULL);
+}
 
 esp_err_t board_sd_mount(void)
 {
     if (s_card != NULL) {
         return ESP_OK;                      /* 幂等 */
     }
+
+    /* ★★★ 2026-12-09：失败冷却。播放器（wavui）每 200ms 就会调一次本函数，
+     *   而一次失败的挂载要等 sdmmc 超时（几百 ms）⇒ 主任务被反复卡住，
+     *   表现为"屏幕像死了一样"。失败后 5 秒内直接返回，不再重试。 */
+    static int64_t s_fail_at_us = 0;
+    const int64_t now_us = esp_timer_get_time();
+    if (s_fail_at_us != 0 && (now_us - s_fail_at_us) < 5 * 1000 * 1000) {
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    /* ★★★ 2026-12-08（原理图核对后修，第二版）：**先给卡做一次完整的断电→上电，再握手**。
+     *   卡座 VDD 由 Q1(AO3401, P-MOS) 开关：源极 ESP_3V3、漏极 SD1_VDD、栅极 GPIO45 + R29 10K 下拉。
+     *   P-MOS 栅极低电平才导通 ⇒ GPIO45 必须显式控制。
+     *
+     *   ★ 为什么不能只"拉低 + 等 200ms"：实测冷启动 3 次里失败 1 次。
+     *     上电时 3.3V 是缓慢上升的，卡可能在上电沿中间就启动了，处于**半初始化**状态；
+     *     这时再等 200ms 也没用，它不会自己重来。用户手动插拔"几次就好"，
+     *     本质就是给卡做了一次断电复位。
+     *   ⇒ 固件主动 power cycle：先拉高（P-MOS 关断）等 100ms 让卡彻底掉电，
+     *     再拉低上电、等 200ms 完成上电复位。这样每次都是确定的冷启动。 */
+    gpio_config_t pwr = {
+        .pin_bit_mask = (1ULL << BOARD_SD_POWER_GPIO),
+        .mode         = GPIO_MODE_OUTPUT,
+        .pull_up_en   = GPIO_PULLUP_DISABLE,   /* 开着会被拉到半导通，必须关 */
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&pwr);
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);    /* 断电：P-MOS 关断 */
+    vTaskDelay(pdMS_TO_TICKS(100));
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);    /* 上电：P-MOS 导通 */
+    vTaskDelay(pdMS_TO_TICKS(200));                        /* 等卡内部上电复位 */
 
     esp_vfs_fat_sdmmc_mount_config_t mcfg = {
         .format_if_mount_failed = false,    /* ★ 绝不自动格式化用户的卡 */
@@ -35,7 +89,10 @@ esp_err_t board_sd_mount(void)
     };
 
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;   /* 40 MHz（恢复出厂值） */
+    /* ★★★ 2026-12-08：诊断结束，从 400kHz/1 线 调回可用值。
+     *   400kHz 只有 ~50KB/s，wav 播放必然卡顿（用户实测"能播放但是很卡"）。
+     *   先取 20MHz（4 线带宽约 10MB/s，音频实测只需 0.2MB/s），稳了再考虑上 40MHz。 */
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;     /* 20 MHz */
     /* ★★ 必须显式指定 slot 0（2026-12-07 踩过）：
      *   `SDMMC_HOST_DEFAULT()` 里写死 `.slot = SDMMC_HOST_SLOT_1`，
      *   而 **esp_hosted 用 SDIO 接 C6 时占的正是 slot 1**（H_SDMMC_HOST_SLOT）。
@@ -59,7 +116,16 @@ esp_err_t board_sd_mount(void)
     esp_err_t ret = esp_vfs_fat_sdmmc_mount(BOARD_SD_MOUNT_POINT, &host, &slot, &mcfg, &s_card);
     if (ret != ESP_OK) {
         s_card = NULL;
+        s_fail_at_us = esp_timer_get_time();   /* ★ 记下失败时刻，5 秒内不再重试 */
         ESP_LOGE(TAG, "挂载失败 (%s) —— 检查是否插卡 / 卡是否为 FAT32", esp_err_to_name(ret));
+        /* ★★★ 2026-12-08：卡座触点接触不良（用户实测"放着再开就认不到，要插拔几次"）。
+         *   这里不再一次失败就放弃，改为后台每 2 秒重试一次，最多 10 次（约 20 秒）。
+         *   触点轻微回弹时，第二次握手多半就过了 ⇒ 用户不用拆机插拔，只是晚两秒。 */
+        static bool s_retry_started = false;
+        if (!s_retry_started) {
+            s_retry_started = true;
+            xTaskCreate(sd_retry_task, "sd_retry", 3072, NULL, 3, NULL);
+        }
         return ret;
     }
 
