@@ -35,6 +35,15 @@
 static const char *TAG = "board.sd";
 
 static sdmmc_card_t *s_card = NULL;
+static sdmmc_host_t  s_host_cfg;              /* 挂载时用的 host 配置，重握手要用 */
+/* ★★ 2026-12-09：热插拔**不卸载**。原因见 board_sd_unmount 的注释：
+ *   esp_vfs_fat_sdcard_unmount 会把整个 SDMMC 控制器 deinit，而 C6 的 SDIO 在同一个
+ *   控制器的 slot1 上；deinit 之后 slot0 重新 init 会处在半残状态 ⇒ 实测每次重挂都
+ *   ESP_ERR_TIMEOUT（连报 7 次）。改成"卡掉了只打标记，插回来重新 CMD0/ACMD41 握手"，
+ *   host/slot 一直活着，完全不碰 C6 那条路。 */
+static volatile bool s_lost = false;           /* 卡掉了（VFS 还挂着，但不可用） */
+static volatile bool s_hotplug_on  = false;   /* 热插拔任务已接管重试 */
+static volatile bool s_retry_running = false; /* sd_retry 任务在跑 */
 
 /* 后台重试：卡座触点偶发接触不良时，靠重试把卡救回来（见 board_sd_mount 里的说明） */
 static void sd_retry_task(void *arg)
@@ -51,13 +60,46 @@ static void sd_retry_task(void *arg)
         }
         ESP_LOGW(TAG, "retry %d/10 failed", i);
     }
+    s_retry_running = false;
     vTaskDelete(NULL);
+}
+
+/* 断电→上电→重新握手（不碰 host/slot，所以不会影响 C6 的 SDIO） */
+static esp_err_t sd_rehandshake(void)
+{
+    if (s_card == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    gpio_config_t pwr = {
+        .pin_bit_mask = (1ULL << BOARD_SD_POWER_GPIO),
+        .mode         = GPIO_MODE_OUTPUT,
+        .pull_up_en   = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&pwr);
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);   /* 断电 */
+    vTaskDelay(pdMS_TO_TICKS(100));
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);   /* 上电 */
+    vTaskDelay(pdMS_TO_TICKS(200));
+    return sdmmc_card_init(&s_host_cfg, s_card);
 }
 
 esp_err_t board_sd_mount(void)
 {
     if (s_card != NULL) {
-        return ESP_OK;                      /* 幂等 */
+        if (!s_lost) {
+            return ESP_OK;                  /* 幂等 */
+        }
+        /* 卡掉过，插回来：只重新握手，不重新挂 VFS */
+        esp_err_t e = sd_rehandshake();
+        if (e == ESP_OK) {
+            s_lost = false;
+            ESP_LOGI(TAG, "re-handshake ok (card back)");
+        } else {
+            ESP_LOGW(TAG, "re-handshake failed (%s)", esp_err_to_name(e));
+        }
+        return e;
     }
 
     /* ★★★ 2026-12-09：失败冷却。播放器（wavui）每 200ms 就会调一次本函数，
@@ -65,7 +107,9 @@ esp_err_t board_sd_mount(void)
      *   表现为"屏幕像死了一样"。失败后 5 秒内直接返回，不再重试。 */
     static int64_t s_fail_at_us = 0;
     const int64_t now_us = esp_timer_get_time();
-    if (s_fail_at_us != 0 && (now_us - s_fail_at_us) < 5 * 1000 * 1000) {
+    /* ★ 2026-12-09：冷却从 5s 缩到 1.2s。热插拔场景下用户把卡插回去，
+     *   等 5 秒才重试显然"像没反应"（实测用户反馈"插了不回来"）。 */
+    if (s_fail_at_us != 0 && (now_us - s_fail_at_us) < 1200 * 1000) {
         return ESP_ERR_NOT_FOUND;
     }
 
@@ -88,6 +132,9 @@ esp_err_t board_sd_mount(void)
     };
     gpio_config(&pwr);
     gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);    /* 断电：P-MOS 关断 */
+    /* ★ 2026-12-09 实测：断电 100ms 是调过的值。我先试过 400ms（想给卡更彻底复位），
+     *   结果**开机都挂不上了** —— 断电越久，上电后的浪涌/充电过程越长，200ms 等不够。
+     *   ⇒ 回滚 100ms。热插拔的问题不在断电时长，见下面的"不卸载、只重握手"方案。 */
     vTaskDelay(pdMS_TO_TICKS(100));
     gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);    /* 上电：P-MOS 导通 */
     vTaskDelay(pdMS_TO_TICKS(200));                        /* 等卡内部上电复位 */
@@ -123,17 +170,19 @@ esp_err_t board_sd_mount(void)
     slot.d3    = (gpio_num_t)BOARD_SD_D3_GPIO;
     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
+    s_host_cfg = host;                          /* 重握手要用同一份配置 */
     esp_err_t ret = esp_vfs_fat_sdmmc_mount(BOARD_SD_MOUNT_POINT, &host, &slot, &mcfg, &s_card);
     if (ret != ESP_OK) {
         s_card = NULL;
-        s_fail_at_us = esp_timer_get_time();   /* ★ 记下失败时刻，5 秒内不再重试 */
+        s_fail_at_us = esp_timer_get_time();   /* ★ 记下失败时刻，1.2 秒内不再重试 */
         ESP_LOGE(TAG, "挂载失败 (%s) —— 检查是否插卡 / 卡是否为 FAT32", esp_err_to_name(ret));
         /* ★★★ 2026-12-08：卡座触点接触不良（用户实测"放着再开就认不到，要插拔几次"）。
          *   这里不再一次失败就放弃，改为后台每 2 秒重试一次，最多 10 次（约 20 秒）。
          *   触点轻微回弹时，第二次握手多半就过了 ⇒ 用户不用拆机插拔，只是晚两秒。 */
-        static bool s_retry_started = false;
-        if (!s_retry_started) {
-            s_retry_started = true;
+        /* ★ 2026-12-09：hotplug 任务接管重试后，这里不再另起一路
+         *   （两路同时 power-cycle + mount 会互相打架），见 s_hotplug_on。 */
+        if (!s_hotplug_on && !s_retry_running) {
+            s_retry_running = true;
             xTaskCreate(sd_retry_task, "sd_retry", 3072, NULL, 3, NULL);
         }
         return ret;
@@ -146,7 +195,7 @@ esp_err_t board_sd_mount(void)
 
 bool board_sd_mounted(void)
 {
-    return s_card != NULL;
+    return (s_card != NULL) && !s_lost;
 }
 
 /* ★★★ 2026-12-09：异步挂载。SD 冷启动（隔夜、电容全放空）时第一次握手常常失败，
@@ -231,15 +280,17 @@ static void sd_hotplug_task(void *arg)
 
         if (!alive) {
             if (s_card != NULL) {
-                esp_err_t err = board_sd_unmount();
-                ESP_LOGW(TAG, "card removed -> unmount (%s)", esp_err_to_name(err));
-                retry_wait = 6;               /* 约 9 秒内不重挂，避开卡座触点抖动 */
+                if (!s_lost) {
+                    s_lost = true;            /* ★ 只打标记，不卸载（卸载会 deinit 整个控制器） */
+                    ESP_LOGW(TAG, "card removed -> marked lost (VFS kept)");
+                    retry_wait = 2;
+                }
             } else if (retry_wait <= 0) {
                 if (board_sd_mount() == ESP_OK) {
                     ESP_LOGI(TAG, "card inserted -> mounted");
                     last = true;
                 } else {
-                    retry_wait = 2;           /* 约 3 秒后再试 */
+                    retry_wait = 1;           /* 1.5 秒后再试；mount 内部自己有 1.2s 冷却 */
                 }
             }
         }
@@ -252,7 +303,9 @@ static void sd_hotplug_task(void *arg)
 
 esp_err_t board_sd_hotplug_start(void)
 {
+    s_hotplug_on = true;               /* 重试由本任务统一负责 */
     if (xTaskCreate(sd_hotplug_task, "sd_hot", 4096, NULL, 2, NULL) != pdPASS) {
+        s_hotplug_on = false;
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
