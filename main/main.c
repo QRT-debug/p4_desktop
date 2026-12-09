@@ -325,7 +325,29 @@ static void on_open_spectrum(void)
     spectrum_page_show(true);
 }
 
-/* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
+/* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） *//* ---- 主界面 ⇄ 播放页 导航 ------------------------------------------------
+ * ★ 事件回调都在 LVGL 线程里 ⇒ **不要加锁**（见 on_open_spectrum 上面那条教训）。
+ * ★ 让 label/图标都能点：LVGL 只把点击派给 CLICKABLE 的对象，图标 label 默认不可点，
+ *   所以要么给 block 加（父级接得住），要么把 label 也设成可点。
+ */
+static void nav_to_player(lv_event_t *e)
+{
+    (void)e;
+    if (aidogui_ui.player.root == NULL) {
+        return;
+    }
+    lv_screen_load(aidogui_ui.player.root);
+}
+
+static void nav_to_home(lv_event_t *e)
+{
+    (void)e;
+    if (aidogui_ui.screen1.root == NULL) {
+        return;
+    }
+    lv_screen_load(aidogui_ui.screen1.root);
+}
+
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
 static void status_icons_update(int wifi_state)
@@ -506,10 +528,12 @@ void app_main(void)
          *   旧的手写界面 components/player/player_page.c **保留不删**，需要时把下面
          *   两段对调即可切回（宏 UI_USE_AIDO_PLAYER 控制）。 */
 #if UI_USE_AIDO_PLAYER
-        ui_player_bind_init();                         /* 创建导出界面（只建不加载） */
+        ui_player_bind_init();                         /* 界面已由 aidogui_init 建好 */
         s_player = ui_player_bind_root();
         if (s_player != NULL) {
-            lv_scr_load(s_player);                     /* 切到这个屏幕 */
+            /* ★ 2026-12-09：**开机停在主界面**（Screen1 是 aidogui_init 的默认屏）。
+             *   以前的 lv_scr_load(s_player) 会让开机直接进播放页 —— 用户反馈
+             *   "主界面还是播放器的界面"。现在改成：点主界面的音乐图标才进播放页。 */
             /* 三个控制键 + SPECTRUM 入口，回调走板级播放控制 */
             ui_player_bind_ctrl(aido_ctrl_prev, aido_ctrl_play, aido_ctrl_next, on_open_spectrum);
             /* 音量：拖条 → codec + NVS；开机把上次的值恢复到界面和 codec */
@@ -519,6 +543,23 @@ void app_main(void)
             board_audio_set_volume((uint8_t)vol);
             ESP_LOGI(TAG, "volume restored: %d%%", vol);
             s_player_ready = true;
+
+            /* 主界面「音乐」→ 播放页（block / 文字 / 图标三个都绑，点哪都算） */
+            lv_obj_t *home_music[3] = {
+                aidogui_ui.screen1.blkMusic,
+                aidogui_ui.screen1.lblMusic,
+                aidogui_ui.screen1.symMusic,
+            };
+            for (int i = 0; i < 3; i++) {
+                if (home_music[i] == NULL) continue;
+                lv_obj_add_flag(home_music[i], LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_add_event_cb(home_music[i], nav_to_player, LV_EVENT_CLICKED, NULL);
+            }
+            /* 播放页左上角「< Back」→ 回主界面 */
+            if (aidogui_ui.player.back != NULL) {
+                lv_obj_add_flag(aidogui_ui.player.back, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_add_event_cb(aidogui_ui.player.back, nav_to_home, LV_EVENT_CLICKED, NULL);
+            }
         }
 #else
         s_player = player_page_create(NULL);
