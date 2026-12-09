@@ -1,0 +1,36 @@
+0.2 I (2809) board.sd: mounted at /sdcard
+0.2 I (2812) board.sd: mounted on attempt 1
+0.3 I (2904) board.sd: hotplug: card present
+1.1 I (3757) app: status icons: wifi=1(off) sd=mounted
+6.1 I (8757) app: status icons: wifi=2(on) sd=mounted
+19.8 I (22454) board.sd: hotplug: card removed
+19.8 W (22454) board.sd: card removed -> marked lost (VFS kept)
+20.2 I (22767) app: status icons: wifi=2(on) sd=no-card
+21.4 W (24004) board.sd: card lost -> forced remount attempt
+22.0 E (24648) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32
+25.0 W (27656) board.sd: card lost -> forced remount attempt
+25.4 E (27998) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32
+28.4 W (31006) board.sd: card lost -> forced remount attempt
+28.7 E (31348) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32
+30.2 I (32856) board.sd: hotplug alive: card=no lost=1
+31.7 W (34356) board.sd: card lost -> forced remount attempt
+32.1 I (34717) board.sd: mounted at /sdcard
+32.1 I (34720) board.sd: card back -> remount ok
+32.2 I (34767) app: status icons: wifi=2(on) sd=mounted
+54.7 I (57274) board.sd: hotplug: card removed
+54.7 W (57274) board.sd: card removed -> marked lost (VFS kept)
+55.2 I (57767) app: status icons: wifi=2(on) sd=no-card
+56.2 W (58824) board.sd: card lost -> forced remount attempt
+56.9 E (59468) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32
+59.9 W (62476) board.sd: card lost -> forced remount attempt
+60.2 E (62822) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32
+61.7 I (64330) board.sd: hotplug alive: card=no lost=1
+63.2 W (65830) board.sd: card lost -> forced remount attempt
+63.6 I (66191) board.sd: mounted at /sdcard
+63.6 I (66194) board.sd: card back -> remount ok
+64.2 I (66767) app: status icons: wifi=2(on) sd=mounted
+71.1 I (73748) board.sd: hotplug: card removed
+71.1 W (73748) board.sd: card removed -> marked lost (VFS kept)
+71.2 I (73767) app: status icons: wifi=2(on) sd=no-card
+72.7 W (75298) board.sd: card lost -> forced remount attempt
+73.3 E (75942) board.sd: 挂载失败 (ESP_ERR_TIMEOUT) —— 检查是否插卡 / 卡是否为 FAT32

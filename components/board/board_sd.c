@@ -292,41 +292,40 @@ static void sd_hotplug_task(void *arg)
             last = alive;
         }
 
-        if (alive && s_card != NULL && s_lost) {
-            /* ★★★ 2026-12-10 00:05：补上这个分支。之前只写了"卡不在→标记"和
-             *   "从没挂过→去挂载"，漏了"卡回来了、而且之前标记过 lost"这一路，
-             *   于是探到 card present 也不会重握手 ⇒ 拔插后永远回不来（自检实测）。 */
-            /* ★★★ 2026-12-10 00:09：实测 `sdmmc_card_init` 单独重握手**行不通**
-             *   （直连、断电 200/600ms 两种都 TIMEOUT）。卡掉线后 SDMMC 的 **slot 需要重新 init**。
-             *   所以走"卸载 → 完整重挂"：unmount 内部会 deinit host，mount 再 init slot0。
-             *   风险是 deinit 会连带 C6 的 slot1（同一控制器），自检里会看到 WiFi 有没有断。 */
-            ESP_LOGW(TAG, "card back -> full remount");
-            board_sd_unmount();
-            vTaskDelay(pdMS_TO_TICKS(300));
+        /* ★★★ 2026-12-10 00:23 真拔卡实测：卡拔掉后 **CMD13 永远失败**（控制器跟卡失联），
+         *   而原来的恢复分支要求"探到 alive 才重挂" ⇒ 探活既然一直 false，就永远等不到，
+         *   形成死锁（日志：`card=yes lost=1` 连续 3 次、80 秒都不恢复，只能复位）。
+         *   自检能过是因为断电是固件自己做的、控制器状态干净，掩盖了这个死锁。
+         *   ⇒ 改法：**不看探活结果**，只要 s_lost 就周期性强制"卸载 + 完整重挂"。
+         *     重挂内部会 power-cycle 卡并重新 init slot，这才是能让控制器复活的路径。 */
+        if (s_lost && retry_wait <= 0) {
+            ESP_LOGW(TAG, "card lost -> forced remount attempt");
+            if (s_card != NULL) {
+                board_sd_unmount();
+                vTaskDelay(pdMS_TO_TICKS(300));
+            }
             if (board_sd_mount() == ESP_OK) {
                 ESP_LOGI(TAG, "card back -> remount ok");
+                s_lost = false;
+                last = true;
             } else {
-                ESP_LOGW(TAG, "card back but remount failed, will retry");
+                retry_wait = 2;           /* 3 秒后再来一次 */
             }
-            last = true;
+        } else if (!alive && s_card != NULL && !s_lost) {
+            /* 只在"第一次发现没卡"时打标记 */
+            s_lost = true;
+            ESP_LOGW(TAG, "card removed -> marked lost (VFS kept)");
+            retry_wait = 0;               /* 让下面的强制重挂马上开始 */
+        } else if (!s_lost && s_card == NULL && retry_wait <= 0) {
+            /* 开机就没卡：正常走挂载（★ 必须判 !s_lost，否则 lost 期间会每 1.5 秒插一脚） */
+            if (board_sd_mount() == ESP_OK) {
+                ESP_LOGI(TAG, "card inserted -> mounted");
+                last = true;
+            } else {
+                retry_wait = 1;
+            }
         }
 
-        if (!alive) {
-            if (s_card != NULL) {
-                if (!s_lost) {
-                    s_lost = true;            /* ★ 只打标记，不卸载（卸载会 deinit 整个控制器） */
-                    ESP_LOGW(TAG, "card removed -> marked lost (VFS kept)");
-                    retry_wait = 2;
-                }
-            } else if (retry_wait <= 0) {
-                if (board_sd_mount() == ESP_OK) {
-                    ESP_LOGI(TAG, "card inserted -> mounted");
-                    last = true;
-                } else {
-                    retry_wait = 1;           /* 1.5 秒后再试；mount 内部自己有 1.2s 冷却 */
-                }
-            }
-        }
         if (retry_wait > 0) {
             retry_wait--;
         }

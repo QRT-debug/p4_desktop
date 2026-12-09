@@ -1,0 +1,6 @@
+15.2 I (28505) board.sd: hotplug: card removed
+15.2 W (28505) board.sd: card removed -> marked lost (VFS kept)
+15.5 I (28818) app: status icons: wifi=2(on) sd=no-card
+18.3 I (31605) board.sd: hotplug alive: card=yes lost=1
+49.3 I (62605) board.sd: hotplug alive: card=yes lost=1
+80.3 I (93605) board.sd: hotplug alive: card=yes lost=1
