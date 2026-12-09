@@ -438,6 +438,7 @@ void board_diag_start(void)
 
     xTaskCreate(cpu_stat_task, "cpustat", 4096, NULL, 1, NULL);
 
+
     /* 渲染耗时计：挂到 display 上（LVGL 9 把这两个事件发给 display） */
     if (ui_lock()) {
         lv_display_t *disp = lv_display_get_default();
