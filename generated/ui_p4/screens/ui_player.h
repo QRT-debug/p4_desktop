@@ -11,30 +11,26 @@
 * GitHub:       https://github.com/aidogui/aidogui-designer
 * Developed by: AiDoGUI Designer Team
 *****************************************************************************************************************************************************************************************************************************************************************************************************************************/
-#ifndef AIDOGUI_FONTS_H
-#define AIDOGUI_FONTS_H
+#ifndef UI_PLAYER_H
+#define UI_PLAYER_H
 
-#include <stdbool.h>
 #include "lvgl.h"
+#include "../aidogui_objects.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* 点阵 C 数组为只读资源；动态字体与 BIN 字体由本模块创建和释放。 */
-LV_FONT_DECLARE(ui_font_ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_96);
-LV_FONT_DECLARE(ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_24);
-LV_FONT_DECLARE(ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16);
-LV_FONT_DECLARE(ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60);
-LV_FONT_DECLARE(ui_font_ai_ai_font_1885f78940c02f57aca72620_ttf_16);
-LV_FONT_DECLARE(ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_40);
-LV_FONT_DECLARE(ui_font_ai_ai_font_1885f78940c02f57aca72620_ttf_20);
-
-/* 创建屏幕前加载字体；失败会回收已加载资源。点阵 C 数组直接返回 true。 */
-bool aidogui_p_fonts_init(void);
-/* 删除全部屏幕后释放字体，避免控件样式继续引用已释放的资源。 */
-void aidogui_p_fonts_destroy(void);
+/* 创建或重建本屏幕，不负责切换到本屏幕；对象通过 aidogui_ui.player 访问。 */
+void ui_player_screen_init(void);
+/* 删除本屏幕及其子控件；已经删除时为空操作。 */
+void ui_player_screen_destroy(void);
+/* 清理本屏幕子控件并保留根对象，下次 init 恢复内容。 */
+void ui_player_screen_clean(void);
+void ui_player_refresh_i18n(void);
 
 #ifdef __cplusplus
 }
 #endif
+
 #endif

@@ -326,6 +326,35 @@ static void on_open_spectrum(void)
 }
 
 /* WiFi 状态 → 顶栏（每秒查一次，状态变化才改 UI，避免无谓重绘） */
+/* 右上角两个状态图标：连上/插卡就绿，否则灰。
+ * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
+static void status_icons_update(int wifi_state)
+{
+    static int last_wifi = -2;
+    static int last_sd = -2;
+    int sd = board_sd_mounted() ? 1 : 0;
+
+    if (wifi_state == last_wifi && sd == last_sd) {
+        return;                       /* 没变化就不碰，省一次重绘 */
+    }
+    last_wifi = wifi_state;
+    last_sd = sd;
+
+    if (!ui_lock()) {
+        return;
+    }
+    lv_color_t on  = lv_color_hex(0x3ECF8E);   /* 正常 */
+    lv_color_t off = lv_color_hex(0x4A5058);   /* 断开 / 没插卡 */
+    if (aidogui_ui.screen1.lblWifi) {
+        lv_obj_set_style_text_color(aidogui_ui.screen1.lblWifi,
+                                    wifi_state == NET_WIFI_CONNECTED ? on : off, 0);
+    }
+    if (aidogui_ui.screen1.lblSd) {
+        lv_obj_set_style_text_color(aidogui_ui.screen1.lblSd, sd ? on : off, 0);
+    }
+    ui_unlock();
+}
+
 static void net_status_task(void *arg)
 {
     (void)arg;
@@ -334,6 +363,8 @@ static void net_status_task(void *arg)
 
     while (1) {
         int st = (int)net_wifi_state();
+
+        status_icons_update(st);
 
         /* 第一次拿到 IP → 启动 SNTP 校时（必须有网才能用） */
         if (!sntp_started && st == NET_WIFI_CONNECTED) {
@@ -380,11 +411,12 @@ static void clock_task(void *arg)
         if (net_time_get_hhmm(buf, sizeof(buf)) && strcmp(buf, last) != 0) {
             snprintf(last, sizeof(last), "%s", buf);
             if (ui_lock()) {
-                /* ★ 接时钟的位置（现在故意留空）：
-                 *   目标：aidogui_ui.screen1.lblClockTop / lblTime
-                 *   但**现在接必出方块** —— 导出的字体只含画布上那几个数字
-                 *   （64px 只有 2/3/5/:，18px 缺 7 和 9）。
-                 *   顺序必须是：画布补 0123456789: → 导出 → 再在这里 set_text。 */
+                /* ★ 2026-12-09：现在可以接了 —— 新画布里放了字库银行
+                 *   （glyphBank96 含 `0123456789:`、glyphBank24 含日期用字），
+                 *   所以 96px 的 lblTime / 24px 的 lblDate 写任意数字都不会出方块。 */
+                if (aidogui_ui.screen1.lblTime) {
+                    lv_label_set_text(aidogui_ui.screen1.lblTime, buf);
+                }
                 ui_unlock();
             }
             ESP_LOGI(TAG, "clock: %s", buf);
@@ -443,20 +475,9 @@ void app_main(void)
     if (ui_lock()) {
         aidogui_init();
 
-        /* ★ 运行期修补（生成代码不能改，重新导出会覆盖）：
-         *   1) lv_led 的径向渐变在 RGB565 + 局部重绘下会累积误差，连点/拖动时"化"掉 ⇒ 直接隐藏
-         *   2) 表格第 1 行状态改用文字，不再依赖那个孤立圆点
-         *   3) 表格 4 行需 220px，容器 196 会裁掉第 4 行 ⇒ 加到 232
-         * 画布侧正式调整好之后，这三条可以删。 */
-        if (aidogui_ui.screen1.ledNet) {
-            lv_obj_add_flag(aidogui_ui.screen1.ledNet, LV_OBJ_FLAG_HIDDEN);
-        }
-        if (aidogui_ui.screen1.tblParam) {
-            lv_obj_set_height(aidogui_ui.screen1.tblParam, 232);
-            /* ★ 不要在这里改中文！字库只含"画布里出现过的字"，
-             * 运行时写画布没有的词（如「已连接」「在线」）会渲染成方块。
-             * 要改文字必须在 AiDoGUI 画布里改，再重新导出。 */
-        }
+        /* ★ 2026-12-09：旧首页（调试表格 + 温度弧 + ledNet）已被新画布取代，
+         *   那几条运行期修补（隐藏 ledNet / 加高 tblParam）随之作废，删掉。
+         *   新首页 = 大时钟 + 音乐/设置 + 右上 WiFi/SD 图标。 */
 
         /* ★ 必须在初始化之后关掉 screen 的滚动：
          *   生成的代码把 screen 建成默认可滚动对象，手指拖动会让整个画面偏移，

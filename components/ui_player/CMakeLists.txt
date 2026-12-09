@@ -1,16 +1,13 @@
-# AiDoGUI 导出的播放器界面（源文件在 generated/ui_player）
+# AiDoGUI 播放器的绑定层（界面代码已并入 generated/ui_p4 的单一导出）
 #
-# ★ 关键：生成的代码里有 aidogui_objects.h / ui.h，和 generated/ui_p4（时钟首页）
-#   同名。所以这里用 **PRIV_INCLUDE_DIRS** 把生成目录设为私有，
-#   只对外暴露本组件自己的 ui_player_bind.h，避免和 ui_gen 组件撞头文件。
+# ★ 2026-12-09：以前这里是"第二份导出"（generated/ui_player），靠 PRIV_INCLUDE_DIRS
+#   和 aidogui_p_ 前缀躲开和首页的符号冲突。现在画布工程只剩一个（Screen1 + Player），
+#   一次导出同时生成两个屏 ⇒ 这里**不再编任何生成代码**，只编 ui_player_bind.c，
+#   通过 REQUIRES ui_gen 拿到 aidogui_ui.h / aidogui_ui.player。
 #
-# ★ 重新导出后若新增/删除 .c ⇒ idf.py reconfigure（GLOB 不会自动重扫）
-set(GEN_DIR "${CMAKE_CURRENT_LIST_DIR}/../../generated/ui_player")
-file(GLOB_RECURSE GEN_SRCS "${GEN_DIR}/*.c")
-
+# ★ 重新导出后若新增/删除 .c ⇒ idf.py reconfigure（ui_gen 用 GLOB，不会自动重扫）
 idf_component_register(
-    SRCS ${GEN_SRCS} "ui_player_bind.c"
+    SRCS "ui_player_bind.c"
     INCLUDE_DIRS "."
-    PRIV_INCLUDE_DIRS "${GEN_DIR}"
-    REQUIRES lvgl
+    REQUIRES lvgl ui_gen
 )

@@ -12,8 +12,7 @@
  */
 
 #include "ui_player_bind.h"
-#include "ui.h"                    /* 来自 generated/ui_player（私有 include） */
-#include "screens/ui_player.h"     /* ui_player_screen_init 的声明 */
+#include "aidogui_ui.h"           /* 单一导出：Screen1 + Player（generated/ui_p4） */
 
 static void (*s_prev)(void);
 static void (*s_play)(void);
@@ -245,12 +244,14 @@ void ui_player_bind_set_progress(uint32_t cur_ms, uint32_t total_ms)
 
 void ui_player_bind_init(void)
 {
-    ui_player_screen_init();       /* 导出的 init 只建屏幕，不加载 */
+    /* ★ 2026-12-09：改成**单一导出**后，Screen1 + Player 都在 generated/ui_p4 里，
+     *   `aidogui_init()` 已经把两个屏都建好了（ui.c: ui_screen1_screen_init +
+     *   ui_player_screen_init）⇒ 这里不能再建一次，只保留接口给 main 调用。 */
 }
 
 lv_obj_t *ui_player_bind_root(void)
 {
-    return aidogui_p_ui_player.player.root;
+    return aidogui_ui.player.root;
 }
 
 void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
@@ -261,9 +262,9 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     s_next = next_fn;
     s_spec = spec_fn;
 
-    lv_obj_t *prev = aidogui_p_ui_player.player.btnPrev;
-    lv_obj_t *play = aidogui_p_ui_player.player.btnPlay;
-    lv_obj_t *next = aidogui_p_ui_player.player.btnNext;
+    lv_obj_t *prev = aidogui_ui.player.btnPrev;
+    lv_obj_t *play = aidogui_ui.player.btnPlay;
+    lv_obj_t *next = aidogui_ui.player.btnNext;
 
     /* ★ 2026-12-09：两侧按钮原来 #1f1f1f，和页面 #121212 太接近 ⇒ 看不出是按钮。
      *   提亮到 #3a3a3a 再加 1px 半透明描边，边界清楚但不抢播放键。 */
@@ -280,7 +281,7 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     /* ★★ 关键：画布导出的图标 PNG 是**不透明**的（圆外填了 #1f1f1f），
      *   它盖在按钮上，把按钮背景整个挡住 —— 所以改背景色"看不出变化"。
      *   这里直接隐藏 PNG，用 LVGL 内置符号字体画图标（天然透明、任意缩放清晰）。 */
-    lv_obj_t *ics[2] = { aidogui_p_ui_player.player.icPrev, aidogui_p_ui_player.player.icNext };
+    lv_obj_t *ics[2] = { aidogui_ui.player.icPrev, aidogui_ui.player.icNext };
     const char *syms[2] = { LV_SYMBOL_PREV, LV_SYMBOL_NEXT };
     for (int i = 0; i < 2; i++) {
         if (ics[i] != NULL) lv_obj_add_flag(ics[i], LV_OBJ_FLAG_HIDDEN);
@@ -295,8 +296,8 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
 
     /* ★ 播放键也换成矢量图标（和两侧统一风格，且能切换 ▶/⏸）
      *   PNG 三角是实心的，和两侧的线条箭头不搭，隐藏掉。 */
-    if (aidogui_p_ui_player.player.icPlay != NULL) {
-        lv_obj_add_flag(aidogui_p_ui_player.player.icPlay, LV_OBJ_FLAG_HIDDEN);
+    if (aidogui_ui.player.icPlay != NULL) {
+        lv_obj_add_flag(aidogui_ui.player.icPlay, LV_OBJ_FLAG_HIDDEN);
     }
     if (play != NULL) {
         s_play_icon = lv_label_create(play);
@@ -312,10 +313,10 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     }
 
     /* ---- 音量条：隐藏位置错误的画布圆点，自己画一个白点压在填充末端 ---- */
-    s_vol_track = aidogui_p_ui_player.player.volTrack;
-    s_vol_fill  = aidogui_p_ui_player.player.volFill;
-    if (aidogui_p_ui_player.player.volDot != NULL) {
-        lv_obj_add_flag(aidogui_p_ui_player.player.volDot, LV_OBJ_FLAG_HIDDEN);
+    s_vol_track = aidogui_ui.player.volTrack;
+    s_vol_fill  = aidogui_ui.player.volFill;
+    if (aidogui_ui.player.volDot != NULL) {
+        lv_obj_add_flag(aidogui_ui.player.volDot, LV_OBJ_FLAG_HIDDEN);
     }
     if (s_vol_track != NULL) {
         lv_obj_t *par = lv_obj_get_parent(s_vol_track);
@@ -345,14 +346,14 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     }
 
     /* ---- 进度条：真进度（由 main 的定时器喂 board_diag_player_progress） ---- */
-    s_prog_track = aidogui_p_ui_player.player.track;
-    s_prog_fill  = aidogui_p_ui_player.player.fill;
-    s_prog_knob  = aidogui_p_ui_player.player.knob;
-    s_prog_t1    = aidogui_p_ui_player.player.t1;
-    s_prog_t2    = aidogui_p_ui_player.player.t2;
+    s_prog_track = aidogui_ui.player.track;
+    s_prog_fill  = aidogui_ui.player.fill;
+    s_prog_knob  = aidogui_ui.player.knob;
+    s_prog_t1    = aidogui_ui.player.t1;
+    s_prog_t2    = aidogui_ui.player.t2;
 
-    if (aidogui_p_ui_player.player.seekDot != NULL) {
-        lv_obj_add_flag(aidogui_p_ui_player.player.seekDot, LV_OBJ_FLAG_HIDDEN);
+    if (aidogui_ui.player.seekDot != NULL) {
+        lv_obj_add_flag(aidogui_ui.player.seekDot, LV_OBJ_FLAG_HIDDEN);
     }
     /* ★★ 两个时间标签换 montserrat_16：画布字体缺 0/6/7/8/9，
      *   运行时要写任意时间 ⇒ 不换必出方块。 */
@@ -373,10 +374,10 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
 
     /* 底部四个入口：全部给按下反馈；只有 SPECTRUM 有实际功能 */
     lv_obj_t *acts[4] = {
-        aidogui_p_ui_player.player.actLike,
-        aidogui_p_ui_player.player.actQueue,
-        aidogui_p_ui_player.player.actSpec,
-        aidogui_p_ui_player.player.actMore,
+        aidogui_ui.player.actLike,
+        aidogui_ui.player.actQueue,
+        aidogui_ui.player.actSpec,
+        aidogui_ui.player.actMore,
     };
     for (int i = 0; i < 4; i++) {
         add_press_feedback(acts[i]);
@@ -388,7 +389,7 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
 
 void ui_player_bind_set_playing(bool playing)
 {
-    lv_obj_t *play = aidogui_p_ui_player.player.btnPlay;
+    lv_obj_t *play = aidogui_ui.player.btnPlay;
     if (play == NULL) return;
 
     /* 图标切换：播放中显示 ⏸，停止时显示 ▶（矢量字体，换字符串就行） */

@@ -11,22 +11,26 @@
 * GitHub:       https://github.com/aidogui/aidogui-designer
 * Developed by: AiDoGUI Designer Team
 *****************************************************************************************************************************************************************************************************************************************************************************************************************************/
-#ifndef AIDOGUI_IMAGES_H
-#define AIDOGUI_IMAGES_H
+#include "ui_events.h"
+#include "../aidogui_ui.h"
 
-#include "lvgl.h"
-#ifdef __cplusplus
-extern "C" {
-#endif
+/* AIDOGUI_DESIGNER_CUSTOM_CODE_BEGIN includes */
+/* AIDOGUI_DESIGNER_CUSTOM_CODE_END includes */
 
-/* C 图片描述符由资源源文件持有；BIN 图片使用运行时路径，不在这里声明对象。 */
-LV_IMAGE_DECLARE(ui_img_btn3_prev_2_png);
-LV_IMAGE_DECLARE(ui_img_btn3_play_2_png);
-LV_IMAGE_DECLARE(ui_img_btn3_next_2_png);
-LV_IMAGE_DECLARE(ui_img_cover_dither_1_jpg);
-/* 帧序列同时支持 C 描述符与 BIN 路径，成员顺序与动画帧索引一致。 */
+/* AIDOGUI_CUSTOM_CODE_ID 8a469a1d-4fea-415b-b79a-4c0ddcb00923 */
+/* AIDOGUI_EXIDE_CUSTOM_CODE_BEGIN includes */
+/* AIDOGUI_EXIDE_CUSTOM_CODE_END includes */
 
-#ifdef __cplusplus
+/* 屏幕及控件交互入口：筛选事件类型，按工程配置顺序执行动作。
+ * e 仅在同步回调期间有效；对象删除清空监听仍由屏幕创建模块管理。 */
+
+/* 全部控件创建完成后统一注册；每次新建屏幕只调用一次。 */
+void aido_event_init_player(aidogui_ui_t * ui)
+{
 }
-#endif
-#endif
+
+/* AIDOGUI_CUSTOM_CODE_ID 105eec0c-c631-4c12-81dc-c13788dc8c00 */
+/* AIDOGUI_EXIDE_CUSTOM_CODE_BEGIN file_tail */
+/* Add your custom code here. Content between BEGIN/END is preserved on re-export. */
+/* AIDOGUI_EXIDE_CUSTOM_CODE_END file_tail */
+

@@ -207,9 +207,9 @@ if(WIN32)
                 "$<TARGET_FILE_DIR:p4_sim_spectrum>")
 endif()
 
-# ---------------- AiDoGUI 导出的播放器界面（generated/ui_player） ----------------
+# ---------------- AiDoGUI 单一导出：Screen1 + Player（generated/ui_p4） ----------------
 # 用途：验证画布设计在 LVGL 上的真实效果，与板子用同一份 LVGL 9.6.0。
-set(UIP_DIR "${CMAKE_CURRENT_LIST_DIR}/../generated/ui_player")
+set(UIP_DIR "${CMAKE_CURRENT_LIST_DIR}/../generated/ui_p4")
 if(EXISTS "${UIP_DIR}/screens/ui_player.c")
     file(GLOB_RECURSE UIP_SRCS "${UIP_DIR}/*.c")
 
