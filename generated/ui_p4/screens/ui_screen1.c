@@ -84,8 +84,8 @@ void ui_screen1_screen_init(void)
     lv_obj_set_align(aidogui_ui.screen1.lblTime, LV_ALIGN_TOP_LEFT);
     lv_obj_set_x(aidogui_ui.screen1.lblTime, 0);
     lv_obj_set_y(aidogui_ui.screen1.lblTime, 105);
-    lv_label_set_text(aidogui_ui.screen1.lblTime, "09:41");
-    lv_obj_set_style_text_font(aidogui_ui.screen1.lblTime, &ui_font_ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_96, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(aidogui_ui.screen1.lblTime, "0123456789:");
+    lv_obj_set_style_text_font(aidogui_ui.screen1.lblTime, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_96, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(aidogui_ui.screen1.lblTime, lv_color_hex(0xF5F7FA), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(aidogui_ui.screen1.lblTime, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(aidogui_ui.screen1.lblTime, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -252,6 +252,17 @@ void ui_screen1_screen_init(void)
     lv_obj_set_style_text_opa(aidogui_ui.screen1.lblSd, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(aidogui_ui.screen1.lblSd, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(aidogui_ui.screen1.lblSd, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    aidogui_ui.screen1.glyphPool24 = lv_label_create(aidogui_ui.screen1.root);
+    lv_obj_set_width(aidogui_ui.screen1.glyphPool24, 1200);
+    lv_obj_set_height(aidogui_ui.screen1.glyphPool24, 30);
+    lv_obj_set_align(aidogui_ui.screen1.glyphPool24, LV_ALIGN_TOP_LEFT);
+    lv_obj_set_x(aidogui_ui.screen1.glyphPool24, -2000);
+    lv_obj_set_y(aidogui_ui.screen1.glyphPool24, 760);
+    lv_label_set_text(aidogui_ui.screen1.glyphPool24, "0123456789月日星期一二三四五六日");
+    lv_obj_set_style_text_font(aidogui_ui.screen1.glyphPool24, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_24, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(aidogui_ui.screen1.glyphPool24, lv_color_hex(0x0B0B10), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_opa(aidogui_ui.screen1.glyphPool24, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(aidogui_ui.screen1.glyphPool24, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     aido_event_init_screen1(&aidogui_ui);
     lv_obj_add_event_cb(aidogui_ui.screen1.bg, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.bg);
     lv_obj_add_event_cb(aidogui_ui.screen1.lblTime, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblTime);
@@ -266,6 +277,7 @@ void ui_screen1_screen_init(void)
     lv_obj_add_event_cb(aidogui_ui.screen1.symSet, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.symSet);
     lv_obj_add_event_cb(aidogui_ui.screen1.lblWifi, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblWifi);
     lv_obj_add_event_cb(aidogui_ui.screen1.lblSd, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblSd);
+    lv_obj_add_event_cb(aidogui_ui.screen1.glyphPool24, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.glyphPool24);
     /* 更新布局，让创建钩子读取到最终控件位置和尺寸。 */
 
     lv_obj_update_layout(aidogui_ui.screen1.root);

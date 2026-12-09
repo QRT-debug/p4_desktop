@@ -15,7 +15,7 @@ images/ui_img_btn3_prev_2_png.c
 images/ui_img_btn3_play_2_png.c
 images/ui_img_btn3_next_2_png.c
 images/ui_img_cover_dither_1_jpg.c
-fonts/ui_font_ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_96.c
+fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_96.c
 fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_24.c
 fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16.c
 fonts/ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60.c

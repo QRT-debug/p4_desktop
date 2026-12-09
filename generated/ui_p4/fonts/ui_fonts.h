@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* 点阵 C 数组为只读资源；动态字体与 BIN 字体由本模块创建和释放。 */
-LV_FONT_DECLARE(ui_font_ai_ai_font_3e8abe50c44c82e2242e97d1_ttf_96);
+LV_FONT_DECLARE(ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_96);
 LV_FONT_DECLARE(ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_24);
 LV_FONT_DECLARE(ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16);
 LV_FONT_DECLARE(ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60);
