@@ -19,26 +19,92 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 
 #if CONFIG_BOARD_DIAG_WAV_PLAYER
 
 static const char *TAG = "wavui";
 
+#define TRACK_MAX 24
+#define MUSIC_DIR "/sdcard/music"
+
 typedef struct {
-    const char *path;
-    const char *label;
+    char path[160];
+    char name[48];
 } track_t;
 
-/* 曲目表：加歌就加一行（文件名必须 ASCII，中文名会显示成方块） */
-static const track_t s_tracks[] = {
-    { "/sdcard/music/Inferno.wav",                        "1 Inferno"  },
-    { "/sdcard/music/SawanoHiroyuki[nZk] - REMEMBER.wav",  "2 REMEMBER" },
-    { "/sdcard/music/TheDOGS.wav",                        "3 TheDOGS"  },
-};
-#define TRACK_N   ((int)(sizeof(s_tracks) / sizeof(s_tracks[0])))
-#define BTN_STOP  (TRACK_N)
+/* ★ 2026-12-10 03:1x：不再写死 3 首。改成**扫描 /sdcard/music 下所有 .wav**，
+ *   因为用户会自己换歌（并把旧的 44.1k 三首删掉，统一 48k）。
+ *   名字按字母序排（qsort）；非 ASCII 名字（中文）界面显示成 "Track N"，
+ *   因为生成的字体只含画布上出现过的字，中文必成方块。 */
+static track_t s_tracks[TRACK_MAX];
+static int     s_track_n = 0;
+static bool    s_scanned = false;
+
+static bool is_ascii(const char *s)
+{
+    for (; *s; s++) {
+        if ((unsigned char)*s >= 0x80) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int track_cmp(const void *a, const void *b)
+{
+    return strcasecmp(((const track_t *)a)->name, ((const track_t *)b)->name);
+}
+
+static void scan_tracks(void)
+{
+    if (s_scanned) {
+        return;
+    }
+    s_track_n = 0;
+
+    if (board_sd_mount() != ESP_OK) {
+        ESP_LOGW(TAG, "SD 没挂上，无法扫描曲目");
+        return;
+    }
+    DIR *d = opendir(MUSIC_DIR);
+    if (d == NULL) {
+        ESP_LOGW(TAG, "%s 打不开（目录不存在？）", MUSIC_DIR);
+        return;
+    }
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL && s_track_n < TRACK_MAX) {
+        if (de->d_type == DT_DIR) {
+            continue;
+        }
+        const char *n = de->d_name;
+        const size_t L = strlen(n);
+        if (L < 5 || strcasecmp(n + L - 4, ".wav") != 0) {
+            continue;
+        }
+        snprintf(s_tracks[s_track_n].path, sizeof(s_tracks[0].path), MUSIC_DIR "/%s", n);
+        snprintf(s_tracks[s_track_n].name, sizeof(s_tracks[0].name), "%.*s", (int)(L - 4), n);
+        s_track_n++;
+    }
+    closedir(d);
+    qsort(s_tracks, (size_t)s_track_n, sizeof(s_tracks[0]), track_cmp);
+    if (s_track_n > 0) {
+        s_scanned = true;      /* 只有扫到了才锁定；否则下次插卡还能再试 */
+    }
+    ESP_LOGI(TAG, "扫描到 %d 首 wav（%s）", s_track_n, MUSIC_DIR);
+    for (int i = 0; i < s_track_n; i++) {
+        ESP_LOGI(TAG, "  %2d %s", i + 1, s_tracks[i].name);
+    }
+}
+
+#define BTN_PREV (-2)
+#define BTN_PLAY (-3)
+#define BTN_NEXT (-4)
+#define BTN_STOP (-5)
 
 static volatile int  s_req     = -1;     /* 待播放曲目号，-1 = 空闲 */
 static volatile bool s_stop    = false;  /* 请求停止当前播放 */
@@ -152,9 +218,15 @@ static void stream_wav(const char *path, int idx)
 
         if (++tick >= 20) {                      /* 每 2 秒（100ms×20）打一行进度日志 */
             tick = 0;
-            char t[48];
-            snprintf(t, sizeof(t), "playing %d  %us / %us",
-                     idx + 1, (unsigned)(done / bps), (unsigned)total_sec);
+            char t[64];
+            const char *nm = s_tracks[idx].name;
+            if (is_ascii(nm) && strlen(nm) < 22) {
+                snprintf(t, sizeof(t), "%d/%d %s  %us/%us",
+                         idx + 1, s_track_n, nm, (unsigned)(done / bps), (unsigned)total_sec);
+            } else {
+                snprintf(t, sizeof(t), "%d/%d Track %d  %us/%us",
+                         idx + 1, s_track_n, idx + 1, (unsigned)(done / bps), (unsigned)total_sec);
+            }
             set_status(t);
             ESP_LOGI(TAG, "%s  (done=%u 秒)", t, (unsigned)(done / bps));
         }
@@ -176,10 +248,16 @@ static void player_task(void *arg)
     (void)arg;
     for (;;) {
         if (s_req >= 0) {
+            scan_tracks();                       /* 第一次播放前扫一遍（SD 这时才挂上） */
             const int idx = s_req;
             s_req   = -1;
+            if (idx < 0 || idx >= s_track_n) {
+                set_status("no tracks - put .wav in /music");
+                vTaskDelay(pdMS_TO_TICKS(200));
+                continue;
+            }
             s_stop  = false;
-            ESP_LOGI(TAG, "request %d -> %s", idx + 1, s_tracks[idx].path);
+            ESP_LOGI(TAG, "request %d/%d -> %s", idx + 1, s_track_n, s_tracks[idx].path);
             s_cur = idx;
             stream_wav(s_tracks[idx].path, idx);
             /* ★ 不做"播完自动接下一首"：stream_wav 出错会立刻返回，
@@ -193,12 +271,36 @@ static void player_task(void *arg)
 static void on_btn(lv_event_t *e)
 {
     const intptr_t i = (intptr_t)lv_event_get_user_data(e);
-    if (i == BTN_STOP) {
+    switch ((int)i) {
+    case BTN_STOP:
         s_stop = true;
         return;
+    case BTN_PLAY:
+        if (s_playing) {
+            s_stop = true;
+        } else if (s_track_n > 0) {
+            s_req = s_cur;
+        }
+        return;
+    case BTN_PREV:
+        if (s_track_n > 0) {
+            s_cur = (s_cur + s_track_n - 1) % s_track_n;
+            s_stop = true;
+            s_req  = s_cur;
+        }
+        return;
+    case BTN_NEXT:
+        if (s_track_n > 0) {
+            s_cur = (s_cur + 1) % s_track_n;
+            s_stop = true;
+            s_req  = s_cur;
+        }
+        return;
+    default:
+        s_stop = true;      /* 切歌：先让当前流退出，任务回头再起新的 */
+        s_req  = (int)i;
+        return;
     }
-    s_stop = true;      /* 切歌：先让当前流退出，任务回头再起新的 */
-    s_req  = (int)i;
 }
 
 static void build_ui(void)
@@ -219,29 +321,29 @@ static void build_ui(void)
     lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_SPACE_EVENLY,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-    for (int i = 0; i < TRACK_N; i++) {
+    /* 歌数不固定 ⇒ 不再"一歌一键"，改成 4 个功能键 */
+    const struct { const char *txt; int id; uint32_t color; int w; } btns[] = {
+        { "PREV", BTN_PREV, 0x333333, 120 },
+        { "PLAY", BTN_PLAY, 0x1E5A3C, 120 },
+        { "NEXT", BTN_NEXT, 0x333333, 120 },
+        { "STOP", BTN_STOP, 0x8B1A1A, 110 },
+    };
+    for (int i = 0; i < (int)(sizeof(btns) / sizeof(btns[0])); i++) {
         lv_obj_t *b = lv_button_create(panel);
-        lv_obj_set_size(b, 170, 64);
+        lv_obj_set_size(b, btns[i].w, 64);
+        lv_obj_set_style_bg_color(b, lv_color_hex(btns[i].color), 0);
         lv_obj_t *l = lv_label_create(b);
-        lv_label_set_text(l, s_tracks[i].label);
+        lv_label_set_text(l, btns[i].txt);
         lv_obj_center(l);
-        lv_obj_add_event_cb(b, on_btn, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(b, on_btn, LV_EVENT_CLICKED, (void *)(intptr_t)btns[i].id);
     }
 
-    lv_obj_t *bs = lv_button_create(panel);
-    lv_obj_set_size(bs, 110, 64);
-    lv_obj_set_style_bg_color(bs, lv_color_hex(0x8B1A1A), 0);
-    lv_obj_t *ls = lv_label_create(bs);
-    lv_label_set_text(ls, "STOP");
-    lv_obj_center(ls);
-    lv_obj_add_event_cb(bs, on_btn, LV_EVENT_CLICKED, (void *)(intptr_t)BTN_STOP);
-
     s_status = lv_label_create(scr);
-    lv_label_set_text(s_status, "idle - tap a track");
+    lv_label_set_text(s_status, "idle - tap PLAY");
     lv_obj_align(s_status, LV_ALIGN_TOP_MID, 0, 10);
 
     ui_unlock();
-    ESP_LOGI(TAG, "WAV player UI ready (3 tracks + STOP, ASCII labels only)");
+    ESP_LOGI(TAG, "WAV player UI ready (PREV/PLAY/NEXT/STOP, ASCII labels only)");
 }
 
 void board_diag_player_play(int idx)
@@ -278,14 +380,20 @@ void board_diag_player_toggle(void)
 
 void board_diag_player_next(void)
 {
-    s_cur = (s_cur + 1) % TRACK_N;
+    if (s_track_n <= 0) {
+        return;
+    }
+    s_cur = (s_cur + 1) % s_track_n;
     s_stop = true;
     s_req  = s_cur;
 }
 
 void board_diag_player_prev(void)
 {
-    s_cur = (s_cur + TRACK_N - 1) % TRACK_N;
+    if (s_track_n <= 0) {
+        return;
+    }
+    s_cur = (s_cur + s_track_n - 1) % s_track_n;
     s_stop = true;
     s_req  = s_cur;
 }
