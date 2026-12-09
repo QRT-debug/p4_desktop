@@ -18,7 +18,8 @@
 #include "ui_theme.h"
 /* ★ 播放页实现选择：1 = AiDoGUI 导出界面，0 = 旧的手写 player_page */
 #define UI_USE_AIDO_PLAYER 1
-#include "ui_player_bind.h"   /* AiDoGUI 导出的播放器界面（generated/ui_player） */
+#include "ui_player_bind.h"
+#include "ui_icons.h"   /* AiDoGUI 导出的播放器界面（generated/ui_player） */
 #include "spectrum_page.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_ek79007.h"
@@ -357,6 +358,29 @@ static void on_set_tap(lv_event_t *e)
 
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
+/* WiFi 三档图标：按 RSSI 切图（1/2/3 段弧）。断开时显示 1 档但染成暗色。 */
+static void wifi_icon_update(int wifi_state)
+{
+    lv_obj_t *img = aidogui_ui.screen1.imgWifi;
+    if (img == NULL) {
+        return;
+    }
+    const lv_image_dsc_t *src = &ui_icon_wifi_l1;
+    bool on = (wifi_state == NET_WIFI_CONNECTED);
+    if (on) {
+        net_wifi_info_t info;
+        int rssi = net_wifi_get_info(&info) ? info.rssi : -100;
+        src = (rssi >= -60) ? &ui_icon_wifi_l3
+            : (rssi >= -70) ? &ui_icon_wifi_l2
+                            : &ui_icon_wifi_l1;
+    }
+    if (lv_image_get_src(img) != src) {
+        lv_image_set_src(img, src);
+    }
+    lv_obj_set_style_image_recolor(img, lv_color_hex(on ? 0x3ECF8E : 0x3A4050), 0);
+    lv_obj_set_style_image_recolor_opa(img, (lv_opa_t)255, 0);
+}
+
 static void status_icons_update(int wifi_state)
 {
     static int last_wifi = -2;
@@ -376,13 +400,8 @@ static void status_icons_update(int wifi_state)
     lv_color_t on  = lv_color_hex(0x3ECF8E);   /* 正常 */
     lv_color_t off = lv_color_hex(0x3A4050);   /* 断开 / 信号弱 / 没插卡 */
 
-    /* ★ WiFi 图标是图标字体的 fa-wifi（2 段弧 + 中心点），形状固定、只能改颜色。
-     *   （试过自绘 lv_arc 做分档，画布默认背景弧压不干净、渲染成一坨圆，放弃。）
-     *   连接=绿，未连/断开=暗。 */
-    if (aidogui_ui.screen1.lblWifi) {
-        lv_obj_set_style_text_color(aidogui_ui.screen1.lblWifi,
-                                    wifi_state == NET_WIFI_CONNECTED ? on : off, 0);
-    }
+    /* ★ WiFi：三档图标（1/2/3 段弧），连上绿、断开暗 */
+    wifi_icon_update(wifi_state);
     if (aidogui_ui.screen1.lblSd) {
         lv_obj_set_style_text_color(aidogui_ui.screen1.lblSd, sd ? on : off, 0);
     }

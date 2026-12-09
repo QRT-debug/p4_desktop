@@ -16,6 +16,7 @@ SET(SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/images/ui_img_btn3_play_2_png.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/images/ui_img_btn3_next_2_png.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/images/ui_img_cover_dither_1_jpg.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/images/ui_img_wifi_l3_1_png.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_96.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_24.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16.c"

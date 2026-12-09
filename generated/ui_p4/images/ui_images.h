@@ -24,6 +24,7 @@ LV_IMAGE_DECLARE(ui_img_btn3_prev_2_png);
 LV_IMAGE_DECLARE(ui_img_btn3_play_2_png);
 LV_IMAGE_DECLARE(ui_img_btn3_next_2_png);
 LV_IMAGE_DECLARE(ui_img_cover_dither_1_jpg);
+LV_IMAGE_DECLARE(ui_img_wifi_l3_1_png);
 /* 帧序列同时支持 C 描述符与 BIN 路径，成员顺序与动画帧索引一致。 */
 
 #ifdef __cplusplus
