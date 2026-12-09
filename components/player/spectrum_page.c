@@ -74,7 +74,6 @@ static int32_t MID_Y  = 320;    /* Mirror 模式中线 */
 #define MODE_RTA     3         /* 1/3 倍频程 RTA：31 段等宽 + 3 条 dB 网格（唯一保留参考线的模式） */
 #define MODE_MAX     3
 static int s_mode = MODE_BARS;
-static bool     s_frozen;          /* 长按冻结：频谱停止刷新（画面完全静止） */
 
 typedef struct {
     float x, y, vx, vy;
@@ -428,9 +427,6 @@ void spectrum_page_step(void)
     if (s_plot == NULL || lv_obj_has_flag(s_plot, LV_OBJ_FLAG_HIDDEN)) {
         return;
     }
-    if (s_frozen) {
-        return;                                  /* 长按冻结：连粒子一起停，画面完全静止 */
-    }
 
     const uint8_t *bins = s_bins;
 
@@ -535,7 +531,6 @@ static void back_event_cb(lv_event_t *e)
  *     所以干脆自己按 PRESSED/PRESSING/RELEASED 判断位移和时长，完全可控。 */
 static lv_point_t s_press_pt;
 static bool       s_moved;        /* 本次按下是否已判定为滑动 */
-static bool       s_long_fired;   /* 本次按下是否已触发长按 */
 
 static void plot_touch_cb(lv_event_t *e)
 {
@@ -544,12 +539,11 @@ static void plot_touch_cb(lv_event_t *e)
 
     if (code == LV_EVENT_PRESSED) {
         s_moved = false;
-        s_long_fired = false;
         if (indev != NULL) {
             lv_indev_get_point(indev, &s_press_pt);
         }
     } else if (code == LV_EVENT_PRESSING) {
-        if (!s_moved && indev != NULL && !s_long_fired) {
+        if (!s_moved && indev != NULL) {
             lv_point_t p;
             lv_indev_get_point(indev, &p);
             int32_t dx = p.x - s_press_pt.x;
@@ -561,20 +555,15 @@ static void plot_touch_cb(lv_event_t *e)
                 spectrum_page_set_palette((s_palette + 1) % 5);
             }
         }
-    } else if (code == LV_EVENT_LONG_PRESSED) {
-        s_long_fired = true;
-        s_frozen = !s_frozen;
-        ESP_LOGI(TAG, "%s", s_frozen ? "frozen" : "resumed");
-        if (!s_frozen && s_plot != NULL) {
-            lv_obj_invalidate(s_plot);
-        }
     } else if (code == LV_EVENT_RELEASED) {
-        /* 没滑动过、也没长按过 ⇒ 才算一次"短按"，切模式 */
-        if (!s_moved && !s_long_fired) {
+        /* 没滑动过 ⇒ 才算一次"短按"，切模式。
+         * ★ 2026-12-09 去掉长按冻结：没放音乐时冻结毫无意义（本来就不动），
+         *   反而让用户以为"频谱坏了"；触摸屏静电/手指停留还会误触发。
+         *   现在长按等同按住不动，松手仍然是切模式。 */
+        if (!s_moved) {
             spectrum_page_set_mode((s_mode + 1) % (MODE_MAX + 1));
         }
         s_moved = false;
-        s_long_fired = false;
     }
 }
 

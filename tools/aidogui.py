@@ -20,7 +20,35 @@ import time
 
 EXE = r"D:\Tools\AiDoGUIDesigner\AiDoGUIDesigner.exe"
 CJS = r"D:\Tools\AiDoGUIDesigner\resources\mcp\aidogui-designer-mcp.cjs"
-WS = r"D:\Tools\AiDoGUIDesigner\Projects\p4\.ai-workspace"
+
+
+def _detect_ws():
+    """★ 2026-12-09：旧工程 D:\\Tools\\...\\Projects\\p4 已被删（recent_projects 里 is_missing=1），
+    画布现在在 D:\\p4\\ui。写死路径会一直 SESSION_UNAVAILABLE ⇒ 从设计器自己的
+    recent_projects 里取**最近打开且没丢**的那个工程，用它旁边的 .ai-workspace。
+    可用环境变量 AIDOGUI_WS 强制指定。"""
+    forced = os.environ.get("AIDOGUI_WS")
+    if forced and os.path.isdir(forced):
+        return forced
+    try:
+        import sqlite3
+        db = os.path.join(os.environ.get("APPDATA", ""), "AiDoGUIDesigner", "data", "aidogui-designer.db")
+        if os.path.isfile(db):
+            con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True)
+            rows = con.execute(
+                "select file_path from recent_projects where is_missing=0 "
+                "order by last_opened_at desc").fetchall()
+            con.close()
+            for (p,) in rows:
+                ws = os.path.join(os.path.dirname(p), ".ai-workspace")
+                if os.path.isdir(ws):
+                    return ws
+    except Exception:
+        pass
+    return r"D:\p4\ui\.ai-workspace"
+
+
+WS = _detect_ws()
 
 
 def _env():

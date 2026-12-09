@@ -1,5 +1,22 @@
 # 播放页 · 状态单（2026-12-07 22:50）
 
+## 2026-12-09 补记（这一节比下面的旧表新）
+
+- **页面已经上板**：`UI_USE_AIDO_PLAYER=1`，启动日志 `player page up, spectrum tap armed`；
+  固件 1,988,544 B，`alive, free heap = 27370 KB`。**"没上板"那条作废。**
+- **播放键三角 40px**：`lv_font_montserrat_40`（26 号实测只有 23×26 ⇒ 40 号实测 35×40）。
+  ▶ 右移 2px 修视觉重心，⏸ 不偏。
+- **音量圆点**：画布 `volDot` 位置错（建在 root、轨道在 root_2）⇒ 运行时隐藏，自己画 14px 白圆；
+  几何从 `volTrack` 读，画布重导出自动跟随。新增 `ui_player_bind_set_volume(0~100)`。
+- **仍没做**：音量条不可触摸（只有显示接口）；`ui_apply_theme()`；设置页/NVS。
+- **进度条已接真值（2026-12-09 22:4x）**：`board_diag_player_progress()` = 已写 I2S 字节 ÷ 每秒字节，
+  250ms 刷一次；t1/t2 换成 `montserrat_16`（画布字体缺 0/6/7/8/9，不换必出方块）。
+  ★ 烧完别只看 `Compile time`（增量 build 不刷新它），要回读 `0x20020` 或 grep bin 里的新字符串。
+- **音量已可拖（2026-12-09 23:0x）**：36px 透明命中区 + 点/拖 → `board_audio_set_volume()`；
+  拖动 50ms 节流（I2C 与触摸同总线），松手写 NVS（`ui`/`vol`），开机恢复。
+  参考源 = `waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B` 的 `11_esp_brookesia_phone`
+  （那边只有 4 档图标、没有滑块；我们按用户选择做连续 0~100）。
+
 > 一页纸，只写「定了 / 没定 / 下一步」。聊天记录不可靠，以这里为准。
 
 ## 定了（模拟器已验，代码在 git）

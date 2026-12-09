@@ -16,6 +16,9 @@
 #include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
 #include "spectrum_gen.h"     /* 真频谱：PCM → FFT → 4 频带 */
 #include "ui_theme.h"
+/* ★ 播放页实现选择：1 = AiDoGUI 导出界面，0 = 旧的手写 player_page */
+#define UI_USE_AIDO_PLAYER 1
+#include "ui_player_bind.h"   /* AiDoGUI 导出的播放器界面（generated/ui_player） */
 #include "spectrum_page.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_ek79007.h"
@@ -26,6 +29,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "nvs_flash.h"
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
 #include "esp_core_dump.h"
 #endif
@@ -81,6 +85,62 @@ static void on_player_ctrl(int action)
     }
 }
 
+/* 三个薄封装：给 ui_player_bind_ctrl() 用（它要的是 void(*)(void)） */
+static void aido_ctrl_prev(void) { board_diag_player_prev();   }
+static void aido_ctrl_play(void) { board_diag_player_toggle(); }
+static void aido_ctrl_next(void) { board_diag_player_next();   }
+
+/* ---------------- 音量：UI 拖动 → codec，并记住上次的值 ----------------
+ * 参考微雪 7B 仓库 phone 例程（11_esp_brookesia_phone）的做法：音量值存 NVS，
+ * 开机先读出来再应用；区别是那边只有 4 档图标，我们这条是连续 0~100。
+ * ★ 拖动时 PRESSING 会 60Hz 地来，全都转给 codec 会把 I2C（触摸也在这条总线）
+ *   压满 ⇒ 50ms 节流；松手（final）一定补发一次，并只在松手时写 NVS（省 flash）。 */
+#define VOL_NVS_NS  "ui"
+#define VOL_NVS_KEY "vol"
+
+static int vol_load(void)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(VOL_NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return CONFIG_BOARD_AUDIO_DEFAULT_VOL;
+    }
+    int out = (nvs_get_u8(h, VOL_NVS_KEY, &v) == ESP_OK) ? v : CONFIG_BOARD_AUDIO_DEFAULT_VOL;
+    nvs_close(h);
+    return out;
+}
+
+static void vol_save(int pct)
+{
+    nvs_handle_t h;
+    if (nvs_open(VOL_NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        return;
+    }
+    nvs_set_u8(h, VOL_NVS_KEY, (uint8_t)pct);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void on_volume(int pct, bool final)
+{
+    static uint32_t last_ms;
+    static int applied = -1;
+
+    if (pct < 0)   pct = 0;
+    if (pct > 100) pct = 100;
+
+    uint32_t now = lv_tick_get();
+    if (final || (pct != applied && (now - last_ms) >= 50)) {
+        last_ms = now;
+        applied = pct;
+        board_audio_set_volume((uint8_t)pct);
+    }
+    if (final) {
+        vol_save(pct);
+        ESP_LOGI(TAG, "volume %d%% (saved)", pct);
+    }
+}
+
 /* ★ FFT 单独跑在 core 1：LVGL 在 core 0 只管画。
  *   实测两个挤一个核时 CPU 101%、帧率从 51 掉到 35。 */
 static volatile uint8_t g_bands4[4];
@@ -90,17 +150,23 @@ static void audio_fft_task(void *arg)
 {
     (void)arg;
     for (;;) {
+        /* ★ 2026-12-09 省电：只有"有人看"的时候才算 FFT。
+         *   新 UI 没有频谱环，b48 只在全屏频谱页可见时才有接收方；
+         *   没人看就降到 10Hz，省掉 80% 的 2048 点 FFT（也少发热）。 */
+        const bool need = spectrum_page_visible();
         uint8_t b4[4] = {0};
         uint8_t b48[48] = {0};
-        spectrum_gen_step_bands4(b4);
-        spectrum_gen_step(b48);
+        if (need) {
+            spectrum_gen_step_bands4(b4);      /* 旧 UI 的环要用；新 UI 下没人读也无害 */
+            spectrum_gen_step(b48);
+        }
         for (int i = 0; i < 4; i++) {
             g_bands4[i] = b4[i];
         }
         for (int i = 0; i < 48; i++) {
             g_bins48[i] = b48[i];
         }
-        vTaskDelay(pdMS_TO_TICKS(16));     /* FFT 约 60Hz，足够跟手 */
+        vTaskDelay(pdMS_TO_TICKS(need ? 16 : 100));
     }
 }
 
@@ -124,17 +190,45 @@ static void player_spec_tick(lv_timer_t *t)
     if (spectrum_page_visible()) {
         spectrum_page_set_bins(bins48);
         spectrum_page_step();
-    } else {
-        player_page_set_bands4(s_player, bands);
+    }
+#if !UI_USE_AIDO_PLAYER
+    else {
+        player_page_set_bands4(s_player, bands);   /* 只有旧的手写界面才有环 */
+    }
+#endif
+
+    /* 播放键外观跟随播放状态（只在变化时改，避免每帧重绘） */
+    {
+        static bool last_playing;
+        bool now = board_diag_player_is_playing();
+        if (now != last_playing) {
+            last_playing = now;
+            ui_player_bind_set_playing(now);
+        }
     }
 
-    /* ★ 播放进度（2026-12-08）：player_page_set_progress 存在但一直没人调用，
-     *   板子上进度条是死的。还没有播放器，先用模拟进度（每 tick +0.3%，循环）。 */
+    /* ★ 播放进度（2026-12-09）：**真进度** = 已写进 I2S 的字节数 ÷ 字节每秒，
+     *   由 board_diag_player_progress() 提供（不是每帧自增——卡顿会越走越超前）。
+     *   250ms 刷一次：标签改字要重排版，30fps 刷没意义还占渲染。 */
+#if UI_USE_AIDO_PLAYER
+    {
+        static uint32_t last_ms;
+        uint32_t now = lv_tick_get();
+        if (now - last_ms >= 250) {
+            last_ms = now;
+            uint32_t cur, tot;
+            if (board_diag_player_progress(&cur, &tot)) {
+                ui_player_bind_set_progress(cur, tot);
+            }
+        }
+    }
+#else
     {
         static uint32_t prog;
         prog = (prog + 3) % 1000;
         player_page_set_progress(s_player, prog);
     }
+#endif
 }
 
 /* ---------------- 帧缓冲转储（临时诊断：把面板上的真画面发到串口）----------------
@@ -211,9 +305,8 @@ static void on_close_spectrum(void)
 {
     /* ★ 这个回调由 LVGL 事件触发 ⇒ 本来就在 LVGL 任务里，不需要再加锁。
      *   在刷新进行中再去抢适配层的锁，实测会让刷新回调等锁 ⇒ 主循环停摆（fps 归零）。 */
-    if (s_player != NULL) {
-        lv_obj_remove_flag(s_player, LV_OBJ_FLAG_HIDDEN);
-    }
+    /* 打开时没有隐藏播放页，这里不需要恢复；频谱页自己会被 delete_async 销毁。 */
+    (void)0;
 }
 
 /* 右上角按钮 → 全屏频谱页（必须在 ui_lock/ui_unlock 定义之后） */
@@ -225,9 +318,10 @@ static void on_open_spectrum(void)
         return;
     }
     spectrum_page_set_close_cb(on_close_spectrum);
-    if (s_player != NULL) {
-        lv_obj_add_flag(s_player, LV_OBJ_FLAG_HIDDEN);
-    }
+    /* ★★ 2026-12-09 修白屏：频谱页是**当前屏幕的子对象**（spectrum_page_create(NULL)
+     *   用的是 lv_screen_active()，而当前屏幕就是 s_player 这个 root）。
+     *   原来这里把 s_player 整个 HIDDEN 掉 ⇒ 连它的子对象（频谱页）一起看不见 ⇒ 白屏。
+     *   现在不隐藏，让频谱页铺满全屏盖在上面即可。 */
     spectrum_page_show(true);
 }
 
@@ -387,8 +481,25 @@ void app_main(void)
 
     if (ui_lock()) {
         ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 白色主题（2026-12-09 用户要求从暗色换回） */
-        /* ★ 不另建屏幕：直接画在当前屏的最上层。
-         *   实测另建屏幕 + lv_screen_load 之后，aidogui 那屏的内容仍然透出来（界面叠在一起）。 */
+        /* ★ 2026-12-09：播放页换成 AiDoGUI 导出的界面（generated/ui_player）。
+         *   旧的手写界面 components/player/player_page.c **保留不删**，需要时把下面
+         *   两段对调即可切回（宏 UI_USE_AIDO_PLAYER 控制）。 */
+#if UI_USE_AIDO_PLAYER
+        ui_player_bind_init();                         /* 创建导出界面（只建不加载） */
+        s_player = ui_player_bind_root();
+        if (s_player != NULL) {
+            lv_scr_load(s_player);                     /* 切到这个屏幕 */
+            /* 三个控制键 + SPECTRUM 入口，回调走板级播放控制 */
+            ui_player_bind_ctrl(aido_ctrl_prev, aido_ctrl_play, aido_ctrl_next, on_open_spectrum);
+            /* 音量：拖条 → codec + NVS；开机把上次的值恢复到界面和 codec */
+            ui_player_bind_set_volume_handler(on_volume);
+            int vol = vol_load();
+            ui_player_bind_set_volume(vol);
+            board_audio_set_volume((uint8_t)vol);
+            ESP_LOGI(TAG, "volume restored: %d%%", vol);
+            s_player_ready = true;
+        }
+#else
         s_player = player_page_create(NULL);
         if (s_player != NULL) {
             /* ★ 频谱页**不在启动时创建**：它要 84 个对象，会占内部 RAM，
@@ -398,6 +509,7 @@ void app_main(void)
             player_page_set_ctrl_cb(s_player, on_player_ctrl);
             s_player_ready = true;
         }
+#endif
         ui_unlock();
     }
 

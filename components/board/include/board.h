@@ -236,6 +236,19 @@ void board_diag_player_next(void);
 /** 只起音频任务、不建播放器按钮 UI（自绘界面时用） */
 esp_err_t board_diag_player_start_audio(int idx);
 
+/* 当前是否正在播放（给 UI 显示 ▶/⏸ 用） */
+bool board_diag_player_is_playing(void);
+
+/**
+ * @brief 取当前播放位置与总长（毫秒），给进度条用
+ * @param cur_ms   [out] 已播毫秒（停止后保留最后位置）
+ * @param total_ms [out] 本首总长
+ * @return false = 还没载入过曲目（两个出参都不动），调用方不要拿它们画进度
+ * @note   ★ 真实值的唯一来源：`done 字节 / 字节每秒`，不是"每帧自增"——
+ *         卡顿/重试会让实际位置落在读数后面，自增式进度会越来越超前。
+ */
+bool board_diag_player_progress(uint32_t *cur_ms, uint32_t *total_ms);
+
 #ifdef __cplusplus
 }
 #endif

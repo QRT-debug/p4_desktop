@@ -43,6 +43,10 @@ static const track_t s_tracks[] = {
 static volatile int  s_req     = -1;     /* 待播放曲目号，-1 = 空闲 */
 static volatile bool s_stop    = false;  /* 请求停止当前播放 */
 static volatile bool s_playing = false;  /* 正在播（用于状态显示） */
+/* ★ 进度真值：由"已写进 I2S 的字节数 / 字节每秒"算出，每 20ms 更新一次。
+ *   单写者在播流任务里，读端（LVGL 定时器）只读两个 uint32 ⇒ 无需加锁。 */
+static volatile uint32_t s_cur_ms   = 0;
+static volatile uint32_t s_total_ms = 0;
 static int s_cur = 0;                   /* 当前曲目号（上一首/下一首用） */
 static lv_obj_t     *s_status  = NULL;
 
@@ -101,6 +105,10 @@ static void stream_wav(const char *path, int idx)
     const size_t   chunk = bps / 50u;          /* 20 ms（恢复原值：大块会让一次读坏就丢一大段） */
     const uint32_t total_sec = w.data_len / bps;
 
+    /* 进度条要的两个数：总长按字节精确算（不是整秒），当前位置每块更新 */
+    s_cur_ms   = 0;
+    s_total_ms = (uint32_t)((uint64_t)w.data_len * 1000u / bps);
+
     int16_t *buf = malloc(chunk);
     if (buf == NULL) {
         ESP_LOGE(TAG, "malloc(%u) 失败", (unsigned)chunk);
@@ -140,6 +148,7 @@ static void stream_wav(const char *path, int idx)
             break;
         }
         done += n;
+        s_cur_ms = (uint32_t)((uint64_t)done * 1000u / bps);
 
         if (++tick >= 20) {                      /* 每 2 秒（100ms×20）打一行进度日志 */
             tick = 0;
@@ -242,6 +251,22 @@ void board_diag_player_play(int idx)
 }
 
 
+bool board_diag_player_is_playing(void)
+{
+    return s_playing;
+}
+
+bool board_diag_player_progress(uint32_t *cur_ms, uint32_t *total_ms)
+{
+    const uint32_t tot = s_total_ms;
+    if (tot == 0) {
+        return false;               /* 还没载入过曲目 */
+    }
+    if (cur_ms)   *cur_ms   = s_cur_ms > tot ? tot : s_cur_ms;
+    if (total_ms) *total_ms = tot;
+    return true;
+}
+
 void board_diag_player_toggle(void)
 {
     if (s_playing) {
@@ -286,6 +311,14 @@ esp_err_t board_diag_player_init(void)
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
 void board_diag_player_play(int idx) { (void)idx; }
+bool board_diag_player_is_playing(void) { return false; }
+
+bool board_diag_player_progress(uint32_t *cur_ms, uint32_t *total_ms)
+{
+    (void)cur_ms; (void)total_ms;
+    return false;               /* 没启用播放器 ⇒ 永远没有进度 */
+}
+
 void board_diag_player_toggle(void) {}
 void board_diag_player_next(void) {}
 void board_diag_player_prev(void) {}

@@ -1,0 +1,41 @@
+#pragma once
+
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* 创建 AiDoGUI 导出的播放器界面（只建屏幕，不加载） */
+void ui_player_bind_init(void);
+
+/* 播放器界面的根对象（屏幕）；创建前为 NULL */
+lv_obj_t *ui_player_bind_root(void);
+
+/* 绑定三个控制键 + SPECTRUM 入口；传 NULL 表示不绑 */
+void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
+                         void (*next_fn)(void), void (*spec_fn)(void));
+
+/* 更新播放键外观（播放中压暗，表示再按是暂停） */
+void ui_player_bind_set_playing(bool playing);
+
+/* 设置音量 0~100：同时改填充条宽度和滑块圆点位置（不碰音频，纯显示） */
+void ui_player_bind_set_volume(int pct);
+
+/**
+ * @brief 注册音量变化回调：用户点/拖音量条时调
+ * @param pct   0~100
+ * @param final true = 松手（这一下结束了，可以写 NVS）；false = 还在拖（每帧都会来）
+ * @note  回调在 LVGL 线程里跑，内部别做耗时的事（写 flash / 长 I2C 会卡住渲染）。
+ */
+void ui_player_bind_set_volume_handler(void (*fn)(int pct, bool final));
+
+/**
+ * @brief 设置播放进度（毫秒）：改填充条宽度、圆点位置、左右两个时间标签
+ * @note  total_ms 传 0 表示"还不知道总长" ⇒ 右边显示 `--:--`、进度归零
+ */
+void ui_player_bind_set_progress(uint32_t cur_ms, uint32_t total_ms);
+
+#ifdef __cplusplus
+}
+#endif
