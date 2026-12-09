@@ -1,0 +1,5 @@
+open ok at 1796832089.6
+3.7 I (8755) app: status icons: wifi=2(on) sd=mounted
+26.8 I (31765) board.sd: hotplug alive: card=yes lost=0
+56.8 I (61765) board.sd: hotplug alive: card=yes lost=0
+86.8 I (91765) board.sd: hotplug alive: card=yes lost=0

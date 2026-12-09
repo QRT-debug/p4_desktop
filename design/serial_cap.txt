@@ -1,0 +1,99 @@
+0.69 I (51763) app: alive, free heap = 27369 KB
+1.17 I (52244) fps: avg=0 fps
+1.70 I (52768) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000998 us window)
+3.17 I (54244) fps: avg=0 fps
+3.70 I (54769) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001039 us window)
+5.17 I (56244) fps: avg=0 fps
+5.70 I (56770) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000968 us window)
+7.17 I (58244) fps: avg=0 fps
+7.70 I (58770) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000989 us window)
+9.17 I (60244) fps: avg=0 fps
+9.70 I (60772) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001012 us window)
+10.34 I (61407) board.sd: hotplug alive: card=yes lost=0
+10.69 I (61763) app: alive, free heap = 27369 KB
+11.17 I (62244) fps: avg=0 fps
+11.70 I (62773) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000991 us window)
+13.17 I (64244) fps: avg=0 fps
+13.70 I (64773) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000998 us window)
+15.17 I (66244) fps: avg=0 fps
+15.70 I (66775) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001011 us window)
+17.17 I (68244) fps: avg=0 fps
+17.71 I (68775) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000987 us window)
+19.17 I (70244) fps: avg=0 fps
+19.71 I (70777) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001037 us window)
+20.69 I (71763) app: alive, free heap = 27369 KB
+21.17 I (72244) fps: avg=0 fps
+21.71 I (72778) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000981 us window)
+23.17 I (74244) fps: avg=0 fps
+23.71 I (74778) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000983 us window)
+25.17 I (76244) fps: avg=0 fps
+25.71 I (76780) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001015 us window)
+27.17 I (78244) fps: avg=0 fps
+27.71 I (78780) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000986 us window)
+29.17 I (80244) fps: avg=0 fps
+29.71 I (80781) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001000 us window)
+30.69 I (81763) app: alive, free heap = 27369 KB
+31.17 I (82244) fps: avg=0 fps
+31.71 I (82783) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001004 us window)
+33.17 I (84244) fps: avg=0 fps
+33.71 I (84784) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001007 us window)
+33.73 I (84796) touchprobe: x=12 y=87
+33.76 I (84826) touchprobe: released
+35.17 I (86244) fps: avg=0 fps
+35.71 I (86784) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000989 us window)
+37.17 I (88244) fps: avg=0 fps
+37.72 I (88786) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001034 us window)
+39.17 I (90244) fps: avg=0 fps
+39.72 I (90786) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000965 us window)
+40.34 I (91407) board.sd: hotplug alive: card=yes lost=0
+40.69 I (91763) app: alive, free heap = 27369 KB
+41.17 I (92244) fps: avg=0 fps
+41.72 I (92788) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001031 us window)
+43.17 I (94244) fps: avg=0 fps
+43.72 I (94789) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000980 us window)
+45.17 I (96244) fps: avg=0 fps
+45.72 I (96789) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000988 us window)
+47.17 I (98244) fps: avg=0 fps
+47.72 I (98791) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001013 us window)
+49.17 I (100244) fps: avg=0 fps
+49.72 I (100791) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000988 us window)
+50.69 I (101763) app: alive, free heap = 27369 KB
+51.17 I (102244) fps: avg=0 fps
+51.72 I (102792) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001001 us window)
+53.17 I (104244) fps: avg=0 fps
+53.72 I (104794) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001018 us window)
+55.17 I (106244) fps: avg=0 fps
+55.73 I (106794) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000982 us window)
+56.70 I (107768) app: clock: 00:01
+56.70 I (107774) diag: render: avg  6.53 ms  max  6.53 ms    1 fps
+56.89 I (107957) board.sd: hotplug: card removed
+56.89 W (107957) board.sd: card removed -> marked lost (VFS kept)
+57.17 I (108244) fps: avg=0 fps
+57.70 I (108765) app: status icons: wifi=2(on) sd=no-card
+57.73 I (108796) diag: cpu: lvgl   1.8% of one core   (26 tasks, 2001030 us window)
+59.17 I (110244) fps: avg=0 fps
+59.73 I (110797) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000988 us window)
+60.69 I (111763) app: alive, free heap = 27369 KB
+61.17 I (112244) fps: avg=0 fps
+61.73 I (112797) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000981 us window)
+63.17 I (114244) fps: avg=0 fps
+63.73 I (114799) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001059 us window)
+65.17 I (116244) fps: avg=0 fps
+65.73 I (116800) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000945 us window)
+67.17 I (118244) fps: avg=0 fps
+67.73 I (118800) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000996 us window)
+69.17 I (120244) fps: avg=0 fps
+69.73 I (120802) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001011 us window)
+70.69 I (121763) app: alive, free heap = 27369 KB
+70.84 I (121907) board.sd: hotplug alive: card=yes lost=1
+71.17 I (122244) fps: avg=0 fps
+71.73 I (122802) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000987 us window)
+73.17 I (124244) fps: avg=0 fps
+73.73 I (124804) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001059 us window)
+75.17 I (126244) fps: avg=0 fps
+75.74 I (126805) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000948 us window)
+77.17 I (128244) fps: avg=0 fps
+77.74 I (128805) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2000994 us window)
+79.17 I (130244) fps: avg=0 fps
+79.74 I (130807) diag: cpu: lvgl   1.5% of one core   (26 tasks, 2001012 us window)
+80.69 I (131763) app: alive, free heap = 27369 KB

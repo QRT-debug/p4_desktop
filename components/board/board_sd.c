@@ -78,10 +78,21 @@ static esp_err_t sd_rehandshake(void)
         .intr_type    = GPIO_INTR_DISABLE,
     };
     gpio_config(&pwr);
-    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);   /* 断电 */
-    vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);   /* 上电 */
+    /* ★★★ 2026-12-10 00:07：先**不断电**直接握手。卡被插回时本来就自己上电了，
+     *   而热插拔是 1.5 秒一个周期才发现 → 那时卡已稳定，直接 CMD0/ACMD41 就该成。
+     *   上一版先断电 100ms、只等 200ms，等于把卡重新扔回"刚上电"状态 ⇒ 必然 TIMEOUT
+     *   （自检实测：`re-handshake failed (ESP_ERR_TIMEOUT)`）。 */
+    esp_err_t e = sdmmc_card_init(&s_host_cfg, s_card);
+    if (e == ESP_OK) {
+        return e;
+    }
+    /* 直接握手失败才做一次彻底断电复位；上电等待从 200ms 拉到 600ms
+     * （断得越久浪涌/充电越慢，200ms 不够——400ms 断电那次的教训）。 */
+    ESP_LOGW(TAG, "re-handshake: direct try failed (%s), power-cycling", esp_err_to_name(e));
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);
     vTaskDelay(pdMS_TO_TICKS(200));
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);
+    vTaskDelay(pdMS_TO_TICKS(600));
     return sdmmc_card_init(&s_host_cfg, s_card);
 }
 
@@ -189,6 +200,8 @@ esp_err_t board_sd_mount(void)
     }
 
     sdmmc_card_print_info(stdout, s_card);
+    s_lost = false;                     /* ★ 2026-12-10 00:10：挂上了就把丢失标记清掉。
+                                         *   漏了这行 ⇒ 热插拔会每 1.5 秒"重挂一次"（实测死循环）。 */
     ESP_LOGI(TAG, "mounted at %s", BOARD_SD_MOUNT_POINT);
     return ESP_OK;
 }
@@ -267,6 +280,7 @@ static void sd_hotplug_task(void *arg)
     (void)arg;
     bool last = false;
     int  retry_wait = 0;
+    int  ticks = 0;
 
     vTaskDelay(pdMS_TO_TICKS(1200));          /* 让开机那次挂载先跑完 */
 
@@ -276,6 +290,25 @@ static void sd_hotplug_task(void *arg)
         if (alive != last) {
             ESP_LOGI(TAG, "hotplug: card %s", alive ? "present" : "removed");
             last = alive;
+        }
+
+        if (alive && s_card != NULL && s_lost) {
+            /* ★★★ 2026-12-10 00:05：补上这个分支。之前只写了"卡不在→标记"和
+             *   "从没挂过→去挂载"，漏了"卡回来了、而且之前标记过 lost"这一路，
+             *   于是探到 card present 也不会重握手 ⇒ 拔插后永远回不来（自检实测）。 */
+            /* ★★★ 2026-12-10 00:09：实测 `sdmmc_card_init` 单独重握手**行不通**
+             *   （直连、断电 200/600ms 两种都 TIMEOUT）。卡掉线后 SDMMC 的 **slot 需要重新 init**。
+             *   所以走"卸载 → 完整重挂"：unmount 内部会 deinit host，mount 再 init slot0。
+             *   风险是 deinit 会连带 C6 的 slot1（同一控制器），自检里会看到 WiFi 有没有断。 */
+            ESP_LOGW(TAG, "card back -> full remount");
+            board_sd_unmount();
+            vTaskDelay(pdMS_TO_TICKS(300));
+            if (board_sd_mount() == ESP_OK) {
+                ESP_LOGI(TAG, "card back -> remount ok");
+            } else {
+                ESP_LOGW(TAG, "card back but remount failed, will retry");
+            }
+            last = true;
         }
 
         if (!alive) {
@@ -297,16 +330,65 @@ static void sd_hotplug_task(void *arg)
         if (retry_wait > 0) {
             retry_wait--;
         }
+        if (++ticks % 20 == 0) {          /* 约 30 秒一条心跳，确认任务还没死 */
+            ESP_LOGI(TAG, "hotplug alive: card=%s lost=%d",
+                     s_card ? "yes" : "no", (int)s_lost);
+        }
         vTaskDelay(pdMS_TO_TICKS(1500));
     }
 }
+
+/* ---------------- 一次性自检（2026-12-10 00:0x 加） ----------------
+ * 为什么要它：真拔卡要用户配合，而我这边读日志很容易错过窗口。
+ * 卡座 VDD 是 GPIO45 控制的 P-MOS ⇒ **直接断电在电气上等价于把卡拔了**，
+ * 于是两条路径都能自动验证：
+ *   ① 断电 4 秒 → hotplug 应该检测到并标记 lost（图标变灰）
+ *   ② 上电 → hotplug 探测到卡回来 → 走 sdmmc_card_init 重握手（图标变绿）
+ * 只在"没在播放"时跑，避免打断音乐。
+ */
+#ifndef BOARD_SD_SELFTEST
+#define BOARD_SD_SELFTEST 0   /* 1 = 开机 25 秒后自动断电模拟拔插（自检用）；量产必须 0 */
+#endif
+
+#if BOARD_SD_SELFTEST
+static void sd_selftest_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(25000));
+    if (board_diag_player_is_playing()) {
+        ESP_LOGW(TAG, "SELFTEST: skipped (audio playing)");
+        vTaskDelete(NULL);
+        return;
+    }
+    if (s_card == NULL) {
+        ESP_LOGW(TAG, "SELFTEST: skipped (card not mounted)");
+        vTaskDelete(NULL);
+        return;
+    }
+    ESP_LOGW(TAG, "SELFTEST 1/3: cut card power (simulate removal)");
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 1);
+    vTaskDelay(pdMS_TO_TICKS(4000));          /* 让 1.5s 周期的探活有机会发现 */
+    ESP_LOGW(TAG, "SELFTEST 2/3: restore power (simulate insert)");
+    gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);
+    vTaskDelay(pdMS_TO_TICKS(4000));          /* 等 hotplug 探到并重握手 */
+    ESP_LOGW(TAG, "SELFTEST 3/3: done  mounted=%d lost=%d",
+             board_sd_mounted() ? 1 : 0, (int)s_lost);
+    vTaskDelete(NULL);
+}
+#endif  /* BOARD_SD_SELFTEST */
 
 esp_err_t board_sd_hotplug_start(void)
 {
     s_hotplug_on = true;               /* 重试由本任务统一负责 */
     if (xTaskCreate(sd_hotplug_task, "sd_hot", 4096, NULL, 2, NULL) != pdPASS) {
         s_hotplug_on = false;
+        ESP_LOGE(TAG, "hotplug task create FAILED");
         return ESP_ERR_NO_MEM;
     }
+    ESP_LOGI(TAG, "hotplug task started (poll 1.5s, card=%s)",
+             board_sd_mounted() ? "mounted" : "none");
+#if BOARD_SD_SELFTEST
+    xTaskCreate(sd_selftest_task, "sd_test", 3072, NULL, 2, NULL);   /* 一次性自检 */
+#endif
     return ESP_OK;
 }
