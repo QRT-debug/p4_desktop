@@ -138,3 +138,34 @@ bool board_sd_mounted(void)
 {
     return s_card != NULL;
 }
+
+/* ★★★ 2026-12-09：异步挂载。SD 冷启动（隔夜、电容全放空）时第一次握手常常失败，
+ *   但失败一次之后电容已充上，紧接着重试几乎必成。所以：
+ *     ① 不阻塞启动（board_init_all 里只起任务就返回，界面立刻出来）
+ *     ② 后台等 800ms 让 3.3V 稳定，然后连续试 3 次（间隔 150ms）
+ *   实测：同步挂载会让开机多等 349ms，且冷启动失败率高。 */
+static void sd_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(800));          /* 等 Q1 导通后的浪涌过去、电压稳住 */
+
+    for (int i = 1; i <= 3; i++) {
+        if (board_sd_mount() == ESP_OK) {
+            ESP_LOGI(TAG, "mounted on attempt %d", i);
+            vTaskDelete(NULL);
+            return;
+        }
+        ESP_LOGW(TAG, "attempt %d/3 failed", i);
+        vTaskDelay(pdMS_TO_TICKS(150));      /* 此时电容已充上，重试多半就过 */
+    }
+    ESP_LOGE(TAG, "giving up after 3 attempts (card missing or faulty)");
+    vTaskDelete(NULL);
+}
+
+esp_err_t board_sd_mount_async(void)
+{
+    if (xTaskCreate(sd_task, "sd", 4096, NULL, 3, NULL) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;                            /* 立即返回，不阻塞 LVGL 启动 */
+}

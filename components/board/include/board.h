@@ -127,6 +127,9 @@ esp_err_t board_audio_set_fs(uint32_t rate);
 /** @brief 挂载 TF 卡到 /sdcard（幂等；不支持热插拔） */
 esp_err_t board_sd_mount(void);
 
+/** 异步挂载（立即返回，后台等 800ms 再连试 3 次）。启动时用这个，不要用同步版。 */
+esp_err_t board_sd_mount_async(void);
+
 /** @brief 卡是否已挂载 */
 bool board_sd_mounted(void);
 
