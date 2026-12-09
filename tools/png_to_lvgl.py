@@ -14,7 +14,7 @@ from PIL import Image
 
 SRC = r"D:\p4\ui\.ai-workspace\generated-assets"
 DST = r"C:\Users\Admin\Desktop\p4_desktop\components\ui_icons"
-NAMES = [(1, "wifi_l1"), (2, "wifi_l2"), (3, "wifi_l3")]
+NAMES = [(0, "wifi_l0"), (1, "wifi_l1"), (2, "wifi_l2"), (3, "wifi_l3")]
 os.makedirs(DST, exist_ok=True)
 
 header = []

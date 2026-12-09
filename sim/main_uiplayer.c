@@ -7,6 +7,7 @@
 #include "lvgl.h"
 #include "aidogui_ui.h"        /* aidogui_init：把 Screen1 和 Player 一起建出来 */
 #include "ui_player_bind.h"
+#include "ui_icons.h"
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -26,6 +27,32 @@ static void demo_progress(lv_timer_t *t)
     s_demo_ms += 1000;
     if (s_demo_ms > 275000u) s_demo_ms = 0;
     ui_player_bind_set_progress(s_demo_ms, 275000u);
+}
+
+
+/* 预览 WiFi 各状态：s 取 wifi1/wifi2/wifi3/wifioff/wifidim/wifi0 */
+static void apply_wifi_mode(const char *s)
+{
+    lv_obj_t *img = aidogui_ui.screen1.imgWifi;
+    if (img == NULL) {
+        printf("[sim] WARN: imgWifi is NULL\n");
+        return;
+    }
+    const lv_image_dsc_t *src = &ui_icon_wifi_l3;
+    lv_color_t col = lv_color_hex(0x3ECF8E);
+    if (strcmp(s, "wifi1") == 0)      src = &ui_icon_wifi_l1;
+    else if (strcmp(s, "wifi0") == 0) src = &ui_icon_wifi_l0;
+    else if (strcmp(s, "wifioff") == 0) { src = &ui_icon_wifi_l0; col = lv_color_hex(0x3A4050); }
+    else if (strcmp(s, "wifidim") == 0) { src = &ui_icon_wifi_l3; col = lv_color_hex(0x3A4050); }
+    if (aidogui_ui.screen1.wifiDot_1 != NULL) {
+        lv_obj_add_flag(aidogui_ui.screen1.wifiDot_1, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_set_style_pad_all(img, 0, 0);
+    lv_obj_set_size(img, 26, 26);
+    lv_image_set_src(img, src);
+    lv_obj_set_style_image_recolor(img, col, 0);
+    lv_obj_set_style_image_recolor_opa(img, (lv_opa_t)255, 0);
+    printf("[sim] wifi mode = %s\n", s);
 }
 
 int main(int argc, char **argv)
@@ -51,9 +78,18 @@ int main(int argc, char **argv)
 
     /* 参数 `home`：只看主界面（Screen1），不切播放页 —— 用来核对画布/固件是否一致 */
     bool show_home = (argc > 1 && strcmp(argv[1], "home") == 0);
+    /* argv[1] = wifi1/wifi2/wifi3/wifioff/wifidim：直接预览 WiFi 各种状态（不用烧板子） */
+    const char *wmode = (argc > 1) ? argv[1] : "";
+    if (strncmp(wmode, "wifi", 4) == 0) {
+        show_home = true;
+    }
     if (show_home) {
         printf("[sim] loaded Screen1 (home)\n");
         fflush(stdout);
+        if (strncmp(wmode, "wifi", 4) == 0) {
+            apply_wifi_mode(wmode);
+            fflush(stdout);
+        }
     }
 
     lv_obj_t *root = show_home ? NULL : ui_player_bind_root();

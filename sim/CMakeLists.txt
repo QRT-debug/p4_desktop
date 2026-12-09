@@ -216,6 +216,7 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
     add_executable(p4_sim_uiplayer
         main_uiplayer.c
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/ui_player_bind.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_icons/ui_icons.c"
         ${UIP_SRCS}
     )
     target_include_directories(p4_sim_uiplayer PRIVATE
@@ -228,6 +229,7 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
         "${UIP_DIR}/components"
         "${UIP_DIR}/custom"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_icons"
     )
     target_compile_definitions(p4_sim_uiplayer PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
     target_link_libraries(p4_sim_uiplayer PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)

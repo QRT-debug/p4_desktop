@@ -59,17 +59,22 @@ def render(levels):
             fill_disc(ex, ey, half)
 
     # ★ 裁掉留白再居中：否则图形在画布里只占一半，缩到 28px 后显得比别人小
-    img = img.crop(img.getbbox())
-    side = max(img.size)
-    pad = Image.new("L", (side, side), 0)
-    pad.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
-    img = pad.resize((W, W), Image.LANCZOS)
+    # ★★ 但 **0 档（只有中心点）绝对不能裁**：裁完只剩几个像素，拉回 26×26 会变成
+    #    一个实心方块（模拟器实测：没信号时显示成灰方块）。
+    if levels > 0:
+        img = img.crop(img.getbbox())
+        side = max(img.size)
+        pad = Image.new("L", (side, side), 0)
+        pad.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
+        img = pad.resize((W, W), Image.LANCZOS)
+    else:
+        img = img.resize((W, W), Image.LANCZOS)
     white = Image.new("RGBA", (W, W), (255, 255, 255, 255))
     out = Image.new("RGBA", (W, W), (255, 255, 255, 0))
     return Image.composite(white, out, img)
 
 
-for lv in (1, 2, 3):
+for lv in (0, 1, 2, 3):
     p = os.path.join(OUT, "wifi_l%d.png" % lv)
     render(lv).save(p)
     print(p)

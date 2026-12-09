@@ -368,7 +368,9 @@ static void wifi_icon_update(int wifi_state)
     if (img == NULL) {
         return;
     }
-    const lv_image_dsc_t *src = &ui_icon_wifi_l1;
+    /* 未连接时**保持满格形状**、只染暗色（像手机的飞行模式），
+     * 不用"只剩一个点"的 0 档——26px 下那看着几乎什么都没有（模拟器实拍）。 */
+    const lv_image_dsc_t *src = &ui_icon_wifi_l3;
     bool on = (wifi_state == NET_WIFI_CONNECTED);
     if (on) {
         net_wifi_info_t info;
