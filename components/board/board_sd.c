@@ -1,13 +1,23 @@
 /*
  * board_sd.c — TF 卡（SD1 卡座，4-bit SDMMC）
  *
- * 引脚来自原理图核对（2026-12-07）：
+ * 引脚来自原理图核对：
  *   CLK=43 / CMD=44 / D0=39 / D1=40 / D2=41 / D3=42
+ *   VDD 由 Q1(AO3401 P-MOS) 开关，栅极 GPIO45（低=通电）
  * ★ 与 ESP32-C6 的 SDIO（CLK18 / CMD19 / D0-D3 14-17 / CHIP_PU54）**完全不共用**，
  *   所以存储与网络互不耦合，初始化顺序无约束。
  *
- * 卡座第 9 脚是插卡检测（CD），原理图里 GPIO 号未确认 ⇒ 不做热插拔检测，
- * 只在启动时挂载一次。要热插拔再补那个脚。
+ * ★★★ 2026-12-09（用户补了 MicroSD Card 原理图页，之前的疑问解决）：
+ *   卡座的插卡检测有两个名字很像的脚，别再搞混：
+ *     · **第 2 脚 `CD/D3` → GPIO42**：这是 SD 的 D3 与卡检测复用脚，
+ *       外接 51K 上拉（R5~R10 那排），**插卡时被卡座短到地** ⇒ 真正的 CD。
+ *       但我们跑 4-bit，GPIO42 必须当 D3 用，**没法同时当 CD**。
+ *     · **第 9 脚 `CD`（卡座右侧单独一脚）→ 直接接 GND**（网络名 SD1，与屏蔽共地）
+ *       ⇒ 恒为低电平，**根本没有检测能力**，谁拿它做 CD 都会"永远插着卡"。
+ *   ⇒ 结论：4-bit 模式下没有可用的硬件卡检测。热插拔只能用**软件轮询**：
+ *     已挂载就发 CMD13 探活，失败即卸载；未挂载就重试挂载。
+ *     （真要硬件级检测，得把 slot.width 降到 1、把 GPIO42 配成 slot.cd，
+ *       带宽从 ~10MB/s 掉到 ~2.5MB/s；音频只需 0.2MB/s，以后要也可以换。）
  */
 #include "board.h"
 #include "esp_log.h"
@@ -168,4 +178,82 @@ esp_err_t board_sd_mount_async(void)
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;                            /* 立即返回，不阻塞 LVGL 启动 */
+}
+
+/* ---------------- 热插拔（软件轮询） ----------------
+ * 原理图第 2 脚 CD/D3→GPIO42 在 4-bit 模式下被 D3 占用，第 9 脚 CD 直接接地，
+ * 所以没有可用的硬件卡检测 ⇒ 只能轮询。
+ * 探活用 CMD13（sdmmc_get_status）；**连发两次都失败**才判定拔卡，
+ * 避免播放中数据读忙时的偶发失败把卡误判成拔掉。
+ */
+static bool sd_probe_alive(void)
+{
+    if (s_card == NULL) {
+        return false;
+    }
+    if (sdmmc_get_status(s_card) == ESP_OK) {
+        return true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
+    return sdmmc_get_status(s_card) == ESP_OK;
+}
+
+esp_err_t board_sd_unmount(void)
+{
+    if (s_card == NULL) {
+        return ESP_OK;
+    }
+    /* ★ 注意：esp_vfs_fat_sdcard_unmount 内部会 sdmmc_host_deinit()（关整个控制器），
+     *   而 esp_hosted 的 C6 走同一个控制器的 slot1 ⇒ 卸载那一刻 WiFi 可能抖一下。
+     *   实测有事再改成"只标记不卸载"。 */
+    esp_err_t err = esp_vfs_fat_sdcard_unmount(BOARD_SD_MOUNT_POINT, s_card);
+    if (err == ESP_OK) {
+        s_card = NULL;
+    }
+    return err;
+}
+
+static void sd_hotplug_task(void *arg)
+{
+    (void)arg;
+    bool last = false;
+    int  retry_wait = 0;
+
+    vTaskDelay(pdMS_TO_TICKS(1200));          /* 让开机那次挂载先跑完 */
+
+    for (;;) {
+        bool alive = sd_probe_alive();
+
+        if (alive != last) {
+            ESP_LOGI(TAG, "hotplug: card %s", alive ? "present" : "removed");
+            last = alive;
+        }
+
+        if (!alive) {
+            if (s_card != NULL) {
+                esp_err_t err = board_sd_unmount();
+                ESP_LOGW(TAG, "card removed -> unmount (%s)", esp_err_to_name(err));
+                retry_wait = 6;               /* 约 9 秒内不重挂，避开卡座触点抖动 */
+            } else if (retry_wait <= 0) {
+                if (board_sd_mount() == ESP_OK) {
+                    ESP_LOGI(TAG, "card inserted -> mounted");
+                    last = true;
+                } else {
+                    retry_wait = 2;           /* 约 3 秒后再试 */
+                }
+            }
+        }
+        if (retry_wait > 0) {
+            retry_wait--;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1500));
+    }
+}
+
+esp_err_t board_sd_hotplug_start(void)
+{
+    if (xTaskCreate(sd_hotplug_task, "sd_hot", 4096, NULL, 2, NULL) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }

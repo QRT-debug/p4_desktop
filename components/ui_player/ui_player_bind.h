@@ -36,6 +36,13 @@ void ui_player_bind_set_volume_handler(void (*fn)(int pct, bool final));
  */
 void ui_player_bind_set_progress(uint32_t cur_ms, uint32_t total_ms);
 
+/**
+ * @brief 给任意对象加"按下缩小 + 阴影、松手弹回"的触摸反馈（播放页那套手感）
+ * @note  只在 block/按钮这类**自己就是点击目标**的对象上加；
+ *        子 label 若不点击会自然穿透到父级，别两边都加（会双重缩放）。
+ */
+void ui_player_bind_add_press_feedback(lv_obj_t *btn);
+
 #ifdef __cplusplus
 }
 #endif

@@ -133,6 +133,16 @@ esp_err_t board_sd_mount_async(void);
 /** @brief 卡是否已挂载 */
 bool board_sd_mounted(void);
 
+/** @brief 卸载 TF 卡（热插拔用）。已卸载时返回 ESP_OK */
+esp_err_t board_sd_unmount(void);
+
+/**
+ * @brief 启动热插拔轮询任务（约 1.5 秒周期）
+ * @note  ★ 这块板的卡座**没有可用的硬件卡检测**：第 2 脚 CD/D3 在 4-bit 模式下是 D3，
+ *        第 9 脚 CD 直接接地。所以只能软件轮询（CMD13 探活），拔插后约 1.5~3 秒生效。
+ */
+esp_err_t board_sd_hotplug_start(void);
+
 /* ---------------- WAV（极简 PCM 头解析） ---------------- */
 typedef struct {
     uint32_t rate;

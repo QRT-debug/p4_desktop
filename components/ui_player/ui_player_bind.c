@@ -95,7 +95,7 @@ static void release_cb(lv_event_t *e)
 }
 
 /* 按下时缩小 + 阴影；松开弹回。不改生成的静态样式，全部走运行时。 */
-static void add_press_feedback(lv_obj_t *btn)
+void ui_player_bind_add_press_feedback(lv_obj_t *btn)
 {
     if (btn == NULL) return;
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
@@ -368,9 +368,9 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     ui_player_bind_set_progress(0, 0);           /* 0:00 / --:--，圆点回到起点 */
 
     /* 三个控制键：按下反馈 + 事件 */
-    if (prev != NULL) { add_press_feedback(prev); lv_obj_add_event_cb(prev, on_prev, LV_EVENT_CLICKED, NULL); }
-    if (play != NULL) { add_press_feedback(play); lv_obj_add_event_cb(play, on_play, LV_EVENT_CLICKED, NULL); }
-    if (next != NULL) { add_press_feedback(next); lv_obj_add_event_cb(next, on_next, LV_EVENT_CLICKED, NULL); }
+    if (prev != NULL) { ui_player_bind_add_press_feedback(prev); lv_obj_add_event_cb(prev, on_prev, LV_EVENT_CLICKED, NULL); }
+    if (play != NULL) { ui_player_bind_add_press_feedback(play); lv_obj_add_event_cb(play, on_play, LV_EVENT_CLICKED, NULL); }
+    if (next != NULL) { ui_player_bind_add_press_feedback(next); lv_obj_add_event_cb(next, on_next, LV_EVENT_CLICKED, NULL); }
 
     /* 底部四个入口：全部给按下反馈；只有 SPECTRUM 有实际功能 */
     lv_obj_t *acts[4] = {
@@ -380,7 +380,7 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
         aidogui_ui.player.actMore,
     };
     for (int i = 0; i < 4; i++) {
-        add_press_feedback(acts[i]);
+        ui_player_bind_add_press_feedback(acts[i]);
     }
     if (acts[2] != NULL) {
         lv_obj_add_event_cb(acts[2], on_spec, LV_EVENT_CLICKED, NULL);

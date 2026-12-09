@@ -348,6 +348,13 @@ static void nav_to_home(lv_event_t *e)
     lv_screen_load(aidogui_ui.screen1.root);
 }
 
+/* 「设置」还没有页面：先给按下反馈 + 打条日志（别让人以为没反应） */
+static void on_set_tap(lv_event_t *e)
+{
+    (void)e;
+    ESP_LOGI(TAG, "settings icon tapped (page not built yet)");
+}
+
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
 static void status_icons_update(int wifi_state)
@@ -359,12 +366,13 @@ static void status_icons_update(int wifi_state)
     if (wifi_state == last_wifi && sd == last_sd) {
         return;                       /* 没变化就不碰，省一次重绘 */
     }
+
+    if (!ui_lock()) {
+        return;                       /* ★ 拿不到锁**不要**记 last_*：否则这一版状态永远不生效 */
+    }
     last_wifi = wifi_state;
     last_sd = sd;
 
-    if (!ui_lock()) {
-        return;
-    }
     lv_color_t on  = lv_color_hex(0x3ECF8E);   /* 正常 */
     lv_color_t off = lv_color_hex(0x4A5058);   /* 断开 / 没插卡 */
     if (aidogui_ui.screen1.lblWifi) {
@@ -375,6 +383,10 @@ static void status_icons_update(int wifi_state)
         lv_obj_set_style_text_color(aidogui_ui.screen1.lblSd, sd ? on : off, 0);
     }
     ui_unlock();
+
+    ESP_LOGI(TAG, "status icons: wifi=%d(%s) sd=%s",
+             wifi_state, wifi_state == NET_WIFI_CONNECTED ? "on" : "off",
+             sd ? "mounted" : "no-card");
 }
 
 static void net_status_task(void *arg)
@@ -521,6 +533,8 @@ void app_main(void)
      * 想开机自动放，就加一句 board_diag_player_start_audio(0);
      */
     board_diag_player_start_audio(-1);   /* 不自动播放；用界面播放键控制 */
+    /* TF 卡热插拔（软件轮询；原理图上没有可用的卡检测脚，见 board_sd.c 顶部注释） */
+    board_sd_hotplug_start();
 
     if (ui_lock()) {
         ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 白色主题（2026-12-09 用户要求从暗色换回） */
@@ -544,21 +558,24 @@ void app_main(void)
             ESP_LOGI(TAG, "volume restored: %d%%", vol);
             s_player_ready = true;
 
-            /* 主界面「音乐」→ 播放页（block / 文字 / 图标三个都绑，点哪都算） */
-            lv_obj_t *home_music[3] = {
-                aidogui_ui.screen1.blkMusic,
-                aidogui_ui.screen1.lblMusic,
-                aidogui_ui.screen1.symMusic,
-            };
-            for (int i = 0; i < 3; i++) {
-                if (home_music[i] == NULL) continue;
-                lv_obj_add_flag(home_music[i], LV_OBJ_FLAG_CLICKABLE);
-                lv_obj_add_event_cb(home_music[i], nav_to_player, LV_EVENT_CLICKED, NULL);
+            /* 主界面「音乐」→ 播放页；「设置」暂时没有页面，但按下也要有反馈。
+             * ★ 只给 block 绑：图标/文字 label 默认不可点，点它们会穿透到父级 block，
+             *   这样缩放的是整块而不是单个字（两边都绑会双重缩放）。 */
+            if (aidogui_ui.screen1.blkMusic != NULL) {
+                ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkMusic);
+                lv_obj_add_event_cb(aidogui_ui.screen1.blkMusic, nav_to_player,
+                                    LV_EVENT_CLICKED, NULL);
+            }
+            if (aidogui_ui.screen1.blkSet != NULL) {
+                ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkSet);
+                lv_obj_add_event_cb(aidogui_ui.screen1.blkSet, on_set_tap,
+                                    LV_EVENT_CLICKED, NULL);
             }
             /* 播放页左上角「< Back」→ 回主界面 */
             if (aidogui_ui.player.back != NULL) {
-                lv_obj_add_flag(aidogui_ui.player.back, LV_OBJ_FLAG_CLICKABLE);
-                lv_obj_add_event_cb(aidogui_ui.player.back, nav_to_home, LV_EVENT_CLICKED, NULL);
+                ui_player_bind_add_press_feedback(aidogui_ui.player.back);
+                lv_obj_add_event_cb(aidogui_ui.player.back, nav_to_home,
+                                    LV_EVENT_CLICKED, NULL);
             }
         }
 #else
