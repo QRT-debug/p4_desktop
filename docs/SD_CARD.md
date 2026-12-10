@@ -147,6 +147,24 @@ vfs_fat_sdmmc: slot init failed (0x103)
 
 **未做**：`board_sd_mounted()` 仍无锁读 `s_card`（单指针读，32 位原子，可接受）。
 
+**实测（2026-12-10 15:5x，加锁后首次复位，串口原文）**：
+
+```
+1.52s board.init: sdcard     ok   (0.040 ms)     ← 异步挂载，创建任务几乎不耗时
+1.58s board.sd: hotplug task started (poll 1.5s, card=none)
+1.60s app: status icons: wifi=1(off) sd=no-card
+2.67s board.sd: mounted at /sdcard
+2.67s board.sd: mounted on attempt 1              ← 第 1 次就挂上
+2.76s board.sd: hotplug: card present
+3.62s app: status icons: wifi=1(off) sd=mounted
+```
+
+要点：**全程没有 `mount busy, skip this round`**（说明锁没有造成争用 —— hotplug 在 2.76s 探测时
+`sd_task` 已经挂完退出），也**没有 `ESP_ERR_TIMEOUT`**。加锁没有让启动变慢。
+
+⚠ 这次是**热复位**（`CHIP_USB_UART_RESET`），不是冷启动。冷启动（拔 USB 等 10 秒再插）
+才真正考验"第一次挂载失败"的路径，仍需单独验证。
+
 ---
 
 ## 6. 症状 → 判据（现场排查用）
