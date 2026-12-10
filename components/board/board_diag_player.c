@@ -283,18 +283,21 @@ static void on_btn(lv_event_t *e)
         }
         return;
     case BTN_PREV:
-        if (s_track_n > 0) {
-            s_cur = (s_cur + s_track_n - 1) % s_track_n;
-            s_stop = true;
-            s_req  = s_cur;
-        }
-        return;
     case BTN_NEXT:
+        /* ★★★ 2026-12-10 16:4x 用户报的 bug：开机后**先按上一首/下一首没反应**，
+         *   必须先点"播放"才行。原因：此时 s_track_n 还是 0（曲目表要等第一次播放
+         *   请求时 scan_tracks() 才扫描），而这里 `if (s_track_n > 0)` 直接吞掉了按键；
+         *   "播放"键走的是 board_diag_player_toggle()，那条路不检查 s_track_n ⇒ 它触发扫描。
+         *   ⇒ 改成：**没扫描过也照样发请求**（s_cur 取 0），由 player_task 先扫描再播。
+         *     扫描后发现没歌，会显示 "no tracks - put .wav in /music"。 */
         if (s_track_n > 0) {
-            s_cur = (s_cur + 1) % s_track_n;
-            s_stop = true;
-            s_req  = s_cur;
+            s_cur = ((int)i == BTN_NEXT) ? (s_cur + 1) % s_track_n
+                                         : (s_cur + s_track_n - 1) % s_track_n;
+        } else {
+            s_cur = 0;              /* 还没扫描：从第 1 首开始 */
         }
+        s_stop = true;
+        s_req  = s_cur;
         return;
     default:
         s_stop = true;      /* 切歌：先让当前流退出，任务回头再起新的 */
@@ -380,20 +383,22 @@ void board_diag_player_toggle(void)
 
 void board_diag_player_next(void)
 {
-    if (s_track_n <= 0) {
-        return;
+    if (s_track_n > 0) {
+        s_cur = (s_cur + 1) % s_track_n;
+    } else {
+        s_cur = 0;                  /* 未扫描：先发请求，让任务去扫描 */
     }
-    s_cur = (s_cur + 1) % s_track_n;
     s_stop = true;
     s_req  = s_cur;
 }
 
 void board_diag_player_prev(void)
 {
-    if (s_track_n <= 0) {
-        return;
+    if (s_track_n > 0) {
+        s_cur = (s_cur + s_track_n - 1) % s_track_n;
+    } else {
+        s_cur = 0;
     }
-    s_cur = (s_cur + s_track_n - 1) % s_track_n;
     s_stop = true;
     s_req  = s_cur;
 }
