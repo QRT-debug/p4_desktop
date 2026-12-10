@@ -242,3 +242,27 @@ vfs_fat_sdmmc: slot init failed (0x103)
 
 验证方式（最硬）：**拔 USB 等 10 秒再插**（真断电，不是复位），抓日志看
 `hotplug: card present` 的时刻和有没有 `retry N/10`。
+
+### 3.14 ★★★ 反复调用 mount 会污染 SD 控制器（2026-12-10 23:3x 事故）
+
+**事故现场**（日志原文）：
+```
+board.sd: skip power-cycle (first attempt after cold boot)   ← 每 2 秒一次
+gpio: conflict found for GPIO[42]                            ← D3 被残留占用
+SD_HOST: sd_host_del_sdmmc_controller(417): host controller with slot registered
+sdmmc_init_ocr: send_op_cond (1) returned 0x107              ← 卡再也握不上
+```
+> 结果：SD 永久挂不上，直到**物理断电重启**才恢复。
+
+**根因**：把"重试"改成全部走 `board_sd_mount_quick()`（跳过 power cycle）后，
+**挂载失败时控制器没有被正确释放**（`host controller with slot registered`），
+下一次挂载就撞 GPIO 冲突，越试越坏。**失败频率越高，污染越重。**
+
+**三条硬结论**（写进规矩）：
+1. **不要靠高频重试硬扛**——每次 mount 都可能留下残留，重试是**有副作用**的。
+2. **失败后必须间隔足够久**（当前 hotplug 3 秒 / sd_task 800ms 起）——间隔太短等于连续撞击控制器。
+3. **控制器残留只能靠物理断电清**（`esp_restart` / RTS 复位都不行，实测过）。
+
+**正确的改进方向**（未做）：与其"失败多次再成功"，不如**第一次就等够**——
+把 `board_sd_mount` 里"上电后等 200 ms"提到 **500~600 ms**（长时间冷启动时 3.3V 上升更慢），
+目标是 attempt 1 一次成功，从根上避免重试。
