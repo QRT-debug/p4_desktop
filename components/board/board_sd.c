@@ -290,22 +290,16 @@ static void sd_task(void *arg)
      *   150ms 等于"卡刚上电就判死"，三次尝试形同虚设，最后 7.1 秒靠 hotplug 兜底才挂上。
      *   ⇒ 间隔改成 **800ms**（≥ 一次完整周期），次数 3 → **4**（覆盖到 ~6 秒）。
      *   判据：改完冷启动应在 3 秒内出现 `mounted on attempt 2`。 */
-    /* ★★★ 2026-12-10 23:1x：**4 次全部跳过 power cycle**，间隔递增（1/1.5/2/2.5 秒）。
-     *   用户反馈"长时间冷启动（每天开机）有时挂不上，只能手动插拔 SD"。
-     *   根因：失败后第 2 次起走 board_sd_mount() ⇒ 又给卡断电 100ms 再上电，
-     *   等于**每 3 秒掐一次电**，卡的自检永远走不完；他手动插卡时卡终于能连续通电，所以一插就好。
-     *   ⇒ 改成：卡上电后**不再断电**，固件只反复握手（quick），等它自己完成自检。
-     *     兜底：若连续 6 次都失败（约 12 秒），才做一次带 power cycle 的完整挂载（12-08 的半初始化场景）。 */
-    static const uint16_t gaps[] = { 1000, 1500, 2000, 2500 };
     for (int i = 1; i <= 4; i++) {
-        esp_err_t e = board_sd_mount_quick();
+        /* 第 1 次跳过 power cycle：冷启动时卡正在自检，断电等于打断它（16:2x 实测） */
+        esp_err_t e = (i == 1) ? board_sd_mount_quick() : board_sd_mount();
         if (e == ESP_OK) {
-            ESP_LOGI(TAG, "mounted on attempt %d (no power-cycle)", i);
+            ESP_LOGI(TAG, "mounted on attempt %d", i);
             vTaskDelete(NULL);
             return;
         }
-        ESP_LOGW(TAG, "attempt %d/4 failed (%s), keep card powered", i, esp_err_to_name(e));
-        vTaskDelay(pdMS_TO_TICKS(gaps[i - 1]));
+        ESP_LOGW(TAG, "attempt %d/4 failed", i);
+        vTaskDelay(pdMS_TO_TICKS(800));      /* ★ 150 → 800：给卡一次完整的 power cycle 时间 */
     }
     ESP_LOGE(TAG, "giving up after 4 attempts (card missing or faulty)");
     vTaskDelete(NULL);
@@ -413,23 +407,12 @@ static void sd_hotplug_task(void *arg)
             ESP_LOGW(TAG, "card removed -> marked lost (VFS kept)");
             retry_wait = 0;               /* 让下面的强制重挂马上开始 */
         } else if (!s_lost && s_card == NULL && retry_wait <= 0) {
-            /* 开机就没卡：★ 2026-12-10 23:1x 改为**跳过 power cycle**（quick）。
-             *   原来调 board_sd_mount() ⇒ 每 3 秒给卡断一次电，卡自检永远走不完
-             *   ⇒ 用户必须手动插拔。现在卡保持通电，固件只握手。
-             *   每 6 次（约 18 秒）才做一次完整 power cycle 兜底（12-08 的半初始化场景）。 */
-            static int quick_tries = 0;
-            esp_err_t e = (++quick_tries % 6 == 0) ? board_sd_mount()
-                                                   : board_sd_mount_quick();
-            if (e == ESP_OK) {
-                ESP_LOGI(TAG, "card inserted -> mounted (try %d)", quick_tries);
-                quick_tries = 0;
+            /* 开机就没卡：正常走挂载（★ 必须判 !s_lost，否则 lost 期间会每 1.5 秒插一脚） */
+            if (board_sd_mount() == ESP_OK) {
+                ESP_LOGI(TAG, "card inserted -> mounted");
                 last = true;
             } else {
                 retry_wait = 1;
-                if (quick_tries == 1) {
-                    ESP_LOGW(TAG, "no card yet (%s) - will keep trying without power-cycle",
-                             esp_err_to_name(e));
-                }
             }
         }
 

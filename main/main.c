@@ -10,7 +10,8 @@
  * ★ 所有 LVGL 调用必须在 esp_lv_adapter_lock() 临界区内。
  */
 #include "board.h"
-#include "aidogui_ui.h"      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
+#include "aidogui_ui.h"
+#include "settings_page.h"   /* ★ 设置页（独立组件，绕开 AiDoGUI） */      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "net_wifi.h"
 #include "net_time.h"
 #include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
@@ -39,6 +40,15 @@
 #include "esp_timer.h"
 
 static const char *TAG = "app";
+
+/* 首页"设置"方块的回调（运行时绑定，见 aidogui_init 之后） */
+static void settings_open_cb(lv_event_t *e)
+{
+    (void)e;
+    settings_page_show();
+}
+
+
 
 
 
@@ -559,6 +569,14 @@ void app_main(void)
     /* 生成的界面（AiDoGUI 导出） */
     if (ui_lock()) {
         aidogui_init();
+
+        /* ★ 2026-12-10 23:3x：设置页**暂时停用绑定**。
+         *   打开设置页后 fps 掉到 0（LVGL 渲染任务被卡住），同时 SD 控制器残留
+         *   导致 GPIO42 冲突。先把主界面恢复稳定，设置页的锁问题单独排查。 */
+        /* if (aidogui_ui.screen1.blkSet != NULL) {
+               lv_obj_add_event_cb(aidogui_ui.screen1.blkSet, settings_open_cb,
+                                   LV_EVENT_CLICKED, NULL);
+           } */
 
         /* ★ 2026-12-09：旧首页（调试表格 + 温度弧 + ledNet）已被新画布取代，
          *   那几条运行期修补（隐藏 ledNet / 加高 tblParam）随之作废，删掉。
