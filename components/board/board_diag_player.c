@@ -20,6 +20,7 @@
 #include "freertos/task.h"
 
 #include <dirent.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +61,12 @@ static int track_cmp(const void *a, const void *b)
     return strcasecmp(((const track_t *)a)->name, ((const track_t *)b)->name);
 }
 
+/* ★★★ 2026-12-11 00:2x：**SD 重新挂载就作废旧曲目表**。
+ *   用户报"换了卡/加了歌之后播放不了"：因为 s_scanned 一旦置 true 就永不重置，
+ *   板子一直用旧表（里面还留着卡上已删/已坏的文件）。这里在每次进播放循环前
+ *   对比挂载状态，**从"未挂载"变成"已挂载"就重置扫描标志**，下次播放自动重扫。 */
+static bool s_last_mounted = false;
+
 static void scan_tracks(void)
 {
     if (s_scanned) {
@@ -88,6 +95,35 @@ static void scan_tracks(void)
         }
         snprintf(s_tracks[s_track_n].path, sizeof(s_tracks[0].path), MUSIC_DIR "/%s", n);
         snprintf(s_tracks[s_track_n].name, sizeof(s_tracks[0].name), "%.*s", (int)(L - 4), n);
+        /* ★ 2026-12-11 00:0x：扫描时打印**大小**。
+         *   用户报"有一首播放不了但屏幕上不显示歌名，判断不出是哪首"。
+         *   有了 size 就能和电脑上的文件对比：卡上偏小 ⇒ 拷贝被截断（不是播放器的问题）。 */
+        {
+            struct stat st;
+            const char *full = s_tracks[s_track_n].path;
+            if (stat(full, &st) == 0) {
+                /* ★ 再试一次**真正打开 + 读 12 字节头**：stat 能过不代表 fopen 能过
+                 *   （中文/日文名在 FAT32 上会退化成 8.3 短名 + GBK 字节）。 */
+                FILE *tf = fopen(full, "rb");
+                char hdr[12] = {0};
+                const bool open_ok = (tf != NULL);
+                const bool head_ok = open_ok && fread(hdr, 1, 12, tf) == 12 &&
+                                     memcmp(hdr, "RIFF", 4) == 0 && memcmp(hdr + 8, "WAVE", 4) == 0;
+                if (tf) { fclose(tf); }
+                ESP_LOGI(TAG, "track %2d: %7ld KB  open=%s head=%s  %s",
+                         s_track_n, (long)(st.st_size / 1024),
+                         open_ok ? "OK" : "FAIL", head_ok ? "OK" : "BAD", n);
+                if (!open_ok || !head_ok) {
+                    /* ★ 2026-12-11 00:0x：**不把它放进曲目表**。
+                     *   用户实测有一首（泽田かおり）open=FAIL——FAT32 长文件名损坏。
+                     *   放进去的话按到它就会静默失败/卡住；直接跳过并记日志更安全。 */
+                    ESP_LOGE(TAG, "  ^^^ 跳过这首（%s）：%s", open_ok ? "WAV 头不对" : "打不开文件", n);
+                    continue;
+                }
+            } else {
+                ESP_LOGW(TAG, "track %2d: stat FAILED  %s", s_track_n, n);
+            }
+        }
         s_track_n++;
     }
     closedir(d);
@@ -247,6 +283,14 @@ static void player_task(void *arg)
 {
     (void)arg;
     for (;;) {
+        /* ★ SD 从"未挂载"恢复 ⇒ 曲目表作废，下次播放重新扫描（换卡/加歌不必重启） */
+        const bool now_mounted = board_sd_mounted();
+        if (now_mounted && !s_last_mounted) {
+            s_scanned = false;
+            ESP_LOGI(TAG, "SD 重新挂载，曲目表作废（下次播放重扫）");
+        }
+        s_last_mounted = now_mounted;
+
         if (s_req >= 0) {
             scan_tracks();                       /* 第一次播放前扫一遍（SD 这时才挂上） */
             const int idx = s_req;
@@ -374,6 +418,11 @@ bool board_diag_player_progress(uint32_t *cur_ms, uint32_t *total_ms)
 
 void board_diag_player_toggle(void)
 {
+    /* ★ 2026-12-11 00:3x 诊断：用户报"点播放不放歌"，点击回调确实收到了。
+     *   怀疑 s_playing 卡在 true（上次 stream 没退出）⇒ 每次点击都只走"停止"分支。
+     *   这行把三个状态打出来，一眼就能确认。 */
+    ESP_LOGI(TAG, "toggle: playing=%d stop=%d cur=%d n=%d",
+             (int)s_playing, (int)s_stop, s_cur, s_track_n);
     if (s_playing) {
         s_stop = true;          /* 正在放 → 停 */
     } else {

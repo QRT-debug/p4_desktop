@@ -476,3 +476,25 @@ python C:\Users\Admin\Desktop\p4_desktop\sim\shot.py --window "p4 player page" -
 
 **★ 改这个脚本时注意**：含中文的 `.ps1` 必须存成 **UTF-8 with BOM**，
 否则 PS 5.1 按 ANSI(GBK) 读，中文乱码后会报一串"数组索引表达式丢失"的假语法错误。
+
+### ★★★ 换/删 sdkconfig 前先清点 defaults（2026-12-11 00:4x，一晚栽两次）
+
+**症状**：点播放键有按下反馈，但**永远不放歌**。日志只有 `ui.click: play button TAPPED`，
+没有 `toggle:`，也没有 `wavui: request`。
+
+**根因**：`CONFIG_BOARD_DIAG_ENABLE` 是关的 ⇒ `board_diag_player.c` 末尾的 `#else` 分支生效
+⇒ `board_diag_player_toggle/next/prev` 全是**空函数** ⇒ 点击有反馈、什么都不做。
+
+**怎么发生**：为修 FATFS 中文名删了 `sdkconfig`；出问题后回滚到 `sdkconfig.bak.ppa`，
+而那是 **PPA 实验之前**的备份，**比 WAV 播放器还早**，里面没有播放器开关。
+（`sdkconfig.bak.before40` 才是带播放器的版本，回滚时选错了备份。）
+
+**已固化**：`sdkconfig.defaults` 末尾补了
+```
+CONFIG_BOARD_DIAG_ENABLE=y
+CONFIG_BOARD_DIAG_WAV_PLAYER=y
+CONFIG_LV_USE_PPA=n
+CONFIG_FATFS_CODEPAGE_936=y   ← 别再加 CONFIG_FATFS_LFN_UNICODE，它会让板子反复重启
+```
+**规矩**：① 任何"换 sdkconfig / 删 sdkconfig"操作前，先 diff 新旧配置，列出**丢失的 =y 项**；
+② 手改过的项一律补进 `sdkconfig.defaults`；③ 回滚时确认备份的**日期晚于**你要保留的功能。

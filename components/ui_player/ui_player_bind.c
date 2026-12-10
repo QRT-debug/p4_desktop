@@ -12,6 +12,7 @@
  */
 
 #include "ui_player_bind.h"
+#include "esp_log.h"
 #include "aidogui_ui.h"           /* 单一导出：Screen1 + Player（generated/ui_p4） */
 
 static void (*s_prev)(void);
@@ -36,7 +37,18 @@ static lv_obj_t *s_prog_t1;     /* 当前时间 */
 static lv_obj_t *s_prog_t2;     /* 总时长 */
 
 static void on_prev(lv_event_t *e) { (void)e; if (s_prev) s_prev(); }
-static void on_play(lv_event_t *e) { (void)e; if (s_play) s_play(); }
+static void on_play(lv_event_t *e)
+{
+    (void)e;
+    /* ★ 2026-12-11 00:4x：诊断日志。用户报"播放键点多少次都没反应"，
+     *   这一行能立刻区分：**没点到按钮**（无日志）vs **点到了但回调是空**（第二行）。 */
+    ESP_LOGI("ui.click", "play button TAPPED");
+    if (s_play) {
+        s_play();
+    } else {
+        ESP_LOGE("ui.click", "play callback is NULL (ui_player_bind_ctrl 没执行到)");
+    }
+}
 static void on_next(lv_event_t *e) { (void)e; if (s_next) s_next(); }
 static void on_spec(lv_event_t *e) { (void)e; if (s_spec) s_spec(); }
 

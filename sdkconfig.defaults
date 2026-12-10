@@ -76,3 +76,25 @@ CONFIG_ESP_COREDUMP_LOGS=y
 # 前置条件都已满足：LV_DRAW_BUF_ALIGN=128、FAST_MEM_USE_IRAM 关闭。
 CONFIG_LV_USE_PPA=y
 CONFIG_LV_USE_PPA_IMG=y
+
+# ★★★ 2026-12-11 00:0x：FAT32 中文/日文文件名修复。
+#   原来：CODEPAGE_437（美国 ASCII）+ LFN_HEAP ⇒ 中日文名退化成乱码 8.3 短名，
+#   其中一首（泽田かおり - Everything's Alright.wav）**fopen 直接失败**（实测 open=FAIL）。
+#   改成 936（简体中文）+ Unicode 长文件名 ⇒ 中文名可正常显示与打开。
+#   ★ 改 sdkconfig 无效（生成物），必须改这里并删 sdkconfig 重新生成。
+CONFIG_FATFS_CODEPAGE_936=y
+CONFIG_FATFS_LFN_UNICODE=1
+
+# ★ 2026-12-11 00:0x：显式关掉 PPA。
+#   旧 sdkconfig 里是手动关的，但删掉重新生成后 LVGL 9.6 默认 =y
+#   ⇒ 编译报 "CONFIG_LV_DRAW_BUF_ALIGN must be equal to the data cache line size"。
+#   本工程实测 PPA 是负优化（14.75→15.22ms），且当前 UI 用不到（见 docs/HANDOFF.md §18）。
+CONFIG_LV_USE_PPA=n
+
+# ★★★ 2026-12-11 00:4x：**播放器开关必须写在这里**。
+#   2026-12-10 深夜回滚 sdkconfig.bak.ppa（PPA 实验前的旧备份）时，这份备份
+#   比 WAV 播放器还早 ⇒ CONFIG_BOARD_DIAG_ENABLE 是关的 ⇒ toggle/next/prev 全被编成空函数
+#   ⇒ 表现就是"点播放键有按下反馈，但永远不放歌"（日志里只有 TAPPED、没有 toggle）。
+#   ★ 教训：**删/换 sdkconfig 前，先确认 defaults 里没有漏掉的开关**。
+CONFIG_BOARD_DIAG_ENABLE=y
+CONFIG_BOARD_DIAG_WAV_PLAYER=y
