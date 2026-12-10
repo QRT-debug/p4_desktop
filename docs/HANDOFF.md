@@ -114,6 +114,17 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 2. 省绘制的三件事：`lv_chart_set_div_line_count(chart, 0, 0)`（无网格）、`bg_opa=0`（无底）、
    `LV_PART_ITEMS` 的 `line_width=0`（柱子无描边）。
 3. **PPA 只对大块搬运有用**：小图元每帧几十上百个时，PPA 的 DMA 建立开销会把收益吃光甚至变负。
+   **社区一手数据（2026-12-10 查证，补在这里免得再争论）**：
+   - ESPHome 讨论 [#3874](https://github.com/orgs/esphome/discussions/3874)（作者是 LVGL PPA stride bug 的修复者）：
+     M5Stack Tab5（P4 / 720×1280）画 1280×720 RGB565 帧 —— PPA 关 **4.5 fps / CPU 44%**，开 **8.8 fps / CPU 30%**。
+     ⇒ **大块图像搬运时 PPA 确实翻倍**，说明"它强在大块"，不是在所有场景都慢。
+   - 乐鑫官方 [GSP 性能数据](https://docs.espressif.com/projects/esp-gsp/master/zh-cn/guide/performance/index.html)（ESP32-P4）：
+     "32 层大面积变色" **FPS 7.09 → 5.34（开 PPA 反而降 25%）**；而"16/32 层半透明卡片"FPS 不变、CPU 8.88%→1.97%。
+     ⇒ **负优化是真实存在的，且出现在"多层大面积"这类场景**。
+   - LVGL issue [#6591](https://github.com/lvgl/lvgl/issues/6591)（用户实测）：
+     "**On RGB565, there is basically no difference between using PPA and not**（fill 有提升，blend 不明显）"。
+   **本工程实测**：压力场景 PPA 关 14.75 ms / 开 15.22 ms ⇒ **慢 3%**（`memory/2026-12-07.md` 20:17），
+   **结论：当前界面（文字为主、无半透明叠加、无大图缩放）不开 PPA；等做封面/照片墙/视频再评估。**
 4. **FFT 必须离开 LVGL 核**：`xTaskCreatePinnedToCore(fft, ..., 1)`，算好放全局变量；
    LVGL 核只读值+画。实测同核算：CPU 101%、帧率 51→35；分核后 **CPU 37%、稳定 50fps**。
 5. **30fps 是本板稳定点**。定时器 20ms（50fps）时 CPU 冲到 146%、帧率反掉到 34。
