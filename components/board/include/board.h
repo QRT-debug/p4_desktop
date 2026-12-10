@@ -114,6 +114,8 @@ void board_audio_set_tap(void (*fn)(const int16_t *pcm, int frames));
 
 /** @brief 音量 0–100 */
 void board_audio_set_volume(uint8_t vol_0_100);
+/* ★ 读当前音量（0-100）。设置页与播放器共用这一个值，避免两边各存一份导致不同步。 */
+uint8_t board_audio_get_volume(void);
 
 /**
  * @brief 按新的采样率重开 codec 与 I2S 时钟

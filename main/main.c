@@ -45,7 +45,8 @@ static const char *TAG = "app";
 static void settings_open_cb(lv_event_t *e)
 {
     (void)e;
-    settings_page_show();
+    /* ★ 这是 LVGL 事件回调：锁已持有，必须用 from_cb 版本（再 lock 会自锁 → fps=0） */
+    settings_page_show_from_cb();
 }
 
 
@@ -148,6 +149,7 @@ static void on_volume(int pct, bool final)
         last_ms = now;
         applied = pct;
         board_audio_set_volume((uint8_t)pct);
+        settings_page_set_volume(pct);   /* ★ 设置页开着时同步它的滑条（单一数据源） */
     }
     if (final) {
         vol_save(pct);
@@ -365,13 +367,6 @@ static void nav_to_home(lv_event_t *e)
     lv_screen_load(aidogui_ui.screen1.root);
 }
 
-/* 「设置」还没有页面：先给按下反馈 + 打条日志（别让人以为没反应） */
-static void on_set_tap(lv_event_t *e)
-{
-    (void)e;
-    ESP_LOGI(TAG, "settings icon tapped (page not built yet)");
-}
-
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
 /* WiFi 三档图标：按 RSSI 切图（1/2/3 段弧）。断开时显示 1 档但染成暗色。 */
@@ -570,13 +565,12 @@ void app_main(void)
     if (ui_lock()) {
         aidogui_init();
 
-        /* ★ 2026-12-10 23:3x：设置页**暂时停用绑定**。
-         *   打开设置页后 fps 掉到 0（LVGL 渲染任务被卡住），同时 SD 控制器残留
-         *   导致 GPIO42 冲突。先把主界面恢复稳定，设置页的锁问题单独排查。 */
-        /* if (aidogui_ui.screen1.blkSet != NULL) {
-               lv_obj_add_event_cb(aidogui_ui.screen1.blkSet, settings_open_cb,
-                                   LV_EVENT_CLICKED, NULL);
-           } */
+        /* ★ 2026-12-10 23:4x：重新绑定（锁问题已修：回调走无锁入口）。
+         *   只在运行时绑事件，不动 generated/ui_p4。 */
+        if (aidogui_ui.screen1.blkSet != NULL) {
+            lv_obj_add_event_cb(aidogui_ui.screen1.blkSet, settings_open_cb,
+                                LV_EVENT_CLICKED, NULL);
+        }
 
         /* ★ 2026-12-09：旧首页（调试表格 + 温度弧 + ledNet）已被新画布取代，
          *   那几条运行期修补（隐藏 ledNet / 加高 tblParam）随之作废，删掉。
@@ -637,8 +631,8 @@ void app_main(void)
             }
             if (aidogui_ui.screen1.blkSet != NULL) {
                 ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkSet);
-                lv_obj_add_event_cb(aidogui_ui.screen1.blkSet, on_set_tap,
-                                    LV_EVENT_CLICKED, NULL);
+                /* ★ 2026-12-10 23:4x：旧的 on_set_tap 已删（只打日志）。
+                 *   设置入口统一由 settings_open_cb 处理，避免同一控件两个回调同时触发。 */
             }
             /* 播放页左上角「< Back」→ 回主界面 */
             if (aidogui_ui.player.back != NULL) {

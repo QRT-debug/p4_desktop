@@ -15,6 +15,7 @@
 #include "settings_page.h"
 
 #include "board.h"
+#include "ui_player_bind.h"    /* 音量/亮度改动要同步播放页的滑条 */
 #include "esp_log.h"
 #include "lvgl.h"
 
@@ -27,6 +28,7 @@ LV_FONT_DECLARE(settings_28);
 
 static lv_obj_t *s_root  = NULL;
 static lv_obj_t *s_vol_l = NULL;      /* 音量数值 */
+static lv_obj_t *s_vol_sl = NULL;     /* 音量滑条（播放器改音量时反向同步用） */
 static lv_obj_t *s_bri_l = NULL;      /* 亮度数值 */
 static lv_obj_t *s_net_l = NULL;      /* 网络状态 */
 static lv_obj_t *s_sys_l = NULL;      /* 系统信息 */
@@ -40,10 +42,16 @@ static const uint32_t C_ACCENT = 0x3ecf8e;
 /* LVGL 适配器的锁（和生成 UI 用的是同一把；返回 esp_err_t，不是 bool） */
 #include "esp_lv_adapter.h"
 
+static void page_build(void);      /* 需外层已持 LVGL 锁 */
+static void page_destroy(void);    /* 需外层已持 LVGL 锁 */
+
+/* ★ 事件回调运行在 LVGL 任务里、**锁已经持有**；
+ *   如果这里再调 settings_page_hide()（内部会 lock）⇒ 非递归锁自锁 ⇒ fps=0。
+ *   2026-12-10 23:3x 实测踩到，改成直接调无锁实现。 */
 static void on_back(lv_event_t *e)
 {
     (void)e;
-    settings_page_hide();
+    page_destroy();
 }
 
 static void on_vol_changed(lv_event_t *e)
@@ -51,6 +59,7 @@ static void on_vol_changed(lv_event_t *e)
     lv_obj_t *sl = lv_event_get_target(e);
     const int v = (int)lv_slider_get_value(sl);
     board_audio_set_volume((uint8_t)v);
+    ui_player_bind_set_volume(v);      /* ★ 同步播放页滑条（否则两边各显示各的） */
     if (s_vol_l) {
         char b[8];
         snprintf(b, sizeof(b), "%d", v);
@@ -133,6 +142,22 @@ void settings_page_show(void)
     if (esp_lv_adapter_lock(-1) != ESP_OK) {
         return;
     }
+    page_build();
+    esp_lv_adapter_unlock();
+}
+
+/* 供 LVGL 事件回调调用：回调已在持锁状态，直接建 */
+void settings_page_show_from_cb(void)
+{
+    page_build();
+}
+
+/* 供"外部线程"调用：假设已持锁 */
+static void page_build(void)
+{
+    if (s_root != NULL) {
+        return;
+    }
 
     lv_obj_t *scr  = lv_layer_top();           /* 覆盖在现有屏之上，不动 Screen1 */
     lv_obj_t *root = lv_obj_create(scr);
@@ -164,7 +189,10 @@ void settings_page_show(void)
     label(root, "声音", &settings_20, C_SUB, 32, 92, 0);
     lv_obj_t *c1 = card(root, 32, 124, 960, 84);
     label(c1, "音量", &settings_28, C_TEXT, 24, 28, 0);
-    slider(c1, 130, 30, 640, 65, on_vol_changed, &s_vol_l);
+    /* ★ 初始值读**真实音量**（board_audio 的单一数据源），不再写死 65，
+     *   否则播放器调过音量后，打开设置页仍显示 65。 */
+    slider(c1, 130, 30, 640, (int)board_audio_get_volume(), on_vol_changed, &s_vol_l);
+    s_vol_sl = lv_obj_get_child(c1, -1);   /* slider() 里滑条是倒数第二个，数值是最后一个 */
 
     /* ---- 屏幕 ---- */
     label(root, "屏幕", &settings_20, C_SUB, 32, 226, 0);
@@ -189,9 +217,6 @@ void settings_page_show(void)
     lv_obj_set_style_text_color(s_sys_l, lv_color_hex(C_SUB), 0);
     lv_obj_set_pos(s_sys_l, 24, 18);
 
-    esp_lv_adapter_unlock();
-
-    settings_page_refresh();
     ESP_LOGI(TAG, "settings page shown");
 }
 
@@ -203,19 +228,44 @@ void settings_page_hide(void)
     if (esp_lv_adapter_lock(-1) != ESP_OK) {
         return;
     }
+    page_destroy();
+    esp_lv_adapter_unlock();
+}
+
+static void page_destroy(void)
+{
+    if (s_root == NULL) {
+        return;
+    }
     lv_obj_delete(s_root);
     s_root  = NULL;
     s_vol_l = NULL;
     s_bri_l = NULL;
     s_net_l = NULL;
     s_sys_l = NULL;
-    esp_lv_adapter_unlock();
     ESP_LOGI(TAG, "settings page hidden");
 }
 
 bool settings_page_visible(void)
 {
     return s_root != NULL;
+}
+
+void settings_page_set_volume(int pct)
+{
+    if (s_root == NULL || s_vol_sl == NULL) {
+        return;
+    }
+    if (esp_lv_adapter_lock(-1) != ESP_OK) {
+        return;
+    }
+    lv_slider_set_value(s_vol_sl, pct, LV_ANIM_OFF);
+    if (s_vol_l) {
+        char b[8];
+        snprintf(b, sizeof(b), "%d", pct);
+        lv_label_set_text(s_vol_l, b);
+    }
+    esp_lv_adapter_unlock();
 }
 
 void settings_page_refresh(void)

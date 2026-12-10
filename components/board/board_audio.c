@@ -179,6 +179,11 @@ void board_audio_set_volume(uint8_t vol_0_100)
     }
 }
 
+uint8_t board_audio_get_volume(void)
+{
+    return s_vol;          /* ★ 单一数据源：播放器 / 设置页都读这个，别再各存一份 */
+}
+
 esp_err_t board_audio_set_fs(uint32_t rate)
 {
     if (s_spk == NULL) {
