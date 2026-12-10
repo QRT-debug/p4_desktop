@@ -119,12 +119,33 @@ vfs_fat_sdmmc: slot init failed (0x103)
 
 ---
 
-## 5. 已知隐患（未修）
+## 5. 并发保护（2026-12-10 15:5x 已补锁）
 
-**`board_sd_mount()` 没有互斥锁。**
-`sd_task` 的 3 次尝试（800ms 起，每次 mount 约 400~600ms）可能与 1200ms 起的 `sd_hotplug_task` **重叠**，
-两个任务同时 power-cycle + `sdmmc_card_init()` 同一个控制器。目前靠 1.2s 冷却**碰巧**错开时序，属于运气。
-建议：加一把静态 FreeRTOS 互斥锁，抢不到就返回 `ESP_ERR_INVALID_STATE`（调用方本来就会重试）。
+**问题**：`board_sd_mount()` 原本没有互斥。通读全部调用点后确认有 **4 个任务**会进它
+（`sd_task` / `sd_hotplug_task` / `sd_retry_task` / `player_task`），
+其中 `sd_task`（800ms 起，3 次）与 `sd_hotplug_task`（1200ms 起）在开机那一两秒内会重叠。
+现在靠 1.2s 失败冷却**碰巧**错开，边界上（第 2/3 次尝试 vs hotplug 第二轮）仍可能真的并发：
+两次 power-cycle + 两次 `sdmmc_card_init()` 同一控制器。
+
+另外还有 4 处没被覆盖的竞态：
+
+| # | 竞态 | 后果 |
+|---|---|---|
+| B | hotplug 的 **unmount** × player 的 mount | `s_card` 被释放时对方还用 → 悬空指针 |
+| C | `probe_alive` 读 `s_card` × unmount 置 NULL | 同上 |
+| D | `s_host_cfg` 整体赋值 × `rehandshake` 读 | 可能读到"半个结构体" |
+| E | 播放中 VFS 被 unmount | `fopen` 返回错误（不崩，音频中断） |
+
+**修法**：一把 mutex 保护 `mount` / `unmount` / `probe`（`rehandshake` 只在 mount 内调用，不单独加锁）。
+
+- `mount` / `unmount`：`xSemaphoreTake(600ms)`，超时返回 `ESP_ERR_TIMEOUT`（调用方本来就会重试）。
+- `probe`：`take(0)` 不等待（探测 1.5s 一次，抢不到就沿用"上次已知"的保守判断）。
+- 锁在 `board_sd_mount_async()` 与 `board_sd_hotplug_start()` 里初始化 —— 二者都在 main 的**同一任务里串行**调用，不会自己打起来；`mount` 里还有一次 `s_lock == NULL` 的兜底。
+
+**已知代价**（可接受，但要记住）：`sd_task` 持锁期间（最坏 ~2s）hotplug 会返回 `TIMEOUT` 并退避 3 秒
+⇒ 极少数情况下"插卡后认卡晚 3 秒"。用 1 次偶发延迟换掉并发的不确定性，值得。
+
+**未做**：`board_sd_mounted()` 仍无锁读 `s_card`（单指针读，32 位原子，可接受）。
 
 ---
 

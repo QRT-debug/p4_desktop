@@ -31,6 +31,7 @@
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "board.sd";
 
@@ -44,6 +45,27 @@ static sdmmc_host_t  s_host_cfg;              /* 挂载时用的 host 配置，�
 static volatile bool s_lost = false;           /* 卡掉了（VFS 还挂着，但不可用） */
 static volatile bool s_hotplug_on  = false;   /* 热插拔任务已接管重试 */
 static volatile bool s_retry_running = false; /* sd_retry 任务在跑 */
+
+/* ★★★ 2026-12-10 15:5x：**互斥锁**。
+ *   通读全部调用点后确认有 5 个任务会碰 s_card（sd_task / hotplug / retry / player / net_status），
+ *   其中前四个都会进 board_sd_mount()，且 sd_task(800ms 起) 与 hotplug(1200ms 起) 在开机
+ *   那一两秒内会重叠——现在靠 1.2s 失败冷却"碰巧"错开，边界上（第 2/3 次尝试 vs hotplug 第二轮）
+ *   仍可能真的并发：两次 power-cycle + 两次 sdmmc_card_init 同一控制器。
+ *   ⇒ 一把 mutex 保护 mount / unmount / probe（rehandshake 只在 mount 内调用，不单独加锁）。
+ *   ★ take 用 **600ms 超时**而不是 0：mount 内含 100+200ms 延时，持锁约 400ms；
+ *     超时返回 ESP_ERR_TIMEOUT，调用方（hotplug / retry / player）本来就会重试。
+ *   ★ 锁在两个入口里初始化，它们都在 main 的同一个任务里**串行**调用，不会自己打起来。 */
+static SemaphoreHandle_t s_lock = NULL;
+
+static void sd_lock_init_once(void)
+{
+    if (s_lock == NULL) {
+        s_lock = xSemaphoreCreateMutex();
+        if (s_lock == NULL) {
+            ESP_LOGE(TAG, "mutex create FAILED");
+        }
+    }
+}
 
 /* 后台重试：卡座触点偶发接触不良时，靠重试把卡救回来（见 board_sd_mount 里的说明） */
 static void sd_retry_task(void *arg)
@@ -98,9 +120,22 @@ static esp_err_t sd_rehandshake(void)
 
 esp_err_t board_sd_mount(void)
 {
+    esp_err_t out = ESP_OK;
+    if (s_lock == NULL) {
+        sd_lock_init_once();                /* 兜底：正常在两个入口已建好 */
+    }
+    if (s_lock == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(600)) != pdTRUE) {
+        ESP_LOGW(TAG, "mount busy, skip this round");   /* 别的任务正在挂/卸 */
+        return ESP_ERR_TIMEOUT;
+    }
+
     if (s_card != NULL) {
         if (!s_lost) {
-            return ESP_OK;                  /* 幂等 */
+            out = ESP_OK;                   /* 幂等 */
+            goto done;
         }
         /* 卡掉过，插回来：只重新握手，不重新挂 VFS */
         esp_err_t e = sd_rehandshake();
@@ -110,7 +145,8 @@ esp_err_t board_sd_mount(void)
         } else {
             ESP_LOGW(TAG, "re-handshake failed (%s)", esp_err_to_name(e));
         }
-        return e;
+        out = e;
+        goto done;
     }
 
     /* ★★★ 2026-12-09：失败冷却。播放器（wavui）每 200ms 就会调一次本函数，
@@ -121,7 +157,8 @@ esp_err_t board_sd_mount(void)
     /* ★ 2026-12-09：冷却从 5s 缩到 1.2s。热插拔场景下用户把卡插回去，
      *   等 5 秒才重试显然"像没反应"（实测用户反馈"插了不回来"）。 */
     if (s_fail_at_us != 0 && (now_us - s_fail_at_us) < 1200 * 1000) {
-        return ESP_ERR_NOT_FOUND;
+        out = ESP_ERR_NOT_FOUND;
+        goto done;
     }
 
     /* ★★★ 2026-12-08（原理图核对后修，第二版）：**先给卡做一次完整的断电→上电，再握手**。
@@ -196,14 +233,19 @@ esp_err_t board_sd_mount(void)
             s_retry_running = true;
             xTaskCreate(sd_retry_task, "sd_retry", 3072, NULL, 3, NULL);
         }
-        return ret;
+        out = ret;
+        goto done;
     }
 
     sdmmc_card_print_info(stdout, s_card);
     s_lost = false;                     /* ★ 2026-12-10 00:10：挂上了就把丢失标记清掉。
                                          *   漏了这行 ⇒ 热插拔会每 1.5 秒"重挂一次"（实测死循环）。 */
     ESP_LOGI(TAG, "mounted at %s", BOARD_SD_MOUNT_POINT);
-    return ESP_OK;
+    out = ESP_OK;
+
+done:
+    xSemaphoreGive(s_lock);
+    return out;
 }
 
 bool board_sd_mounted(void)
@@ -236,6 +278,7 @@ static void sd_task(void *arg)
 
 esp_err_t board_sd_mount_async(void)
 {
+    sd_lock_init_once();                /* ★ 锁在这里建（main 主任务串行调用） */
     if (xTaskCreate(sd_task, "sd", 4096, NULL, 3, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
@@ -253,11 +296,21 @@ static bool sd_probe_alive(void)
     if (s_card == NULL) {
         return false;
     }
-    if (sdmmc_get_status(s_card) == ESP_OK) {
-        return true;
+    /* ★ 探活也要在锁内：否则可能在 unmount 把 s_card 置 NULL 的瞬间读到悬空指针。
+     *   用 take(0) 不等待——探测每 1.5s 一次，抢不到就沿用"上次已知"的保守判断。 */
+    if (s_lock == NULL || xSemaphoreTake(s_lock, 0) != pdTRUE) {
+        return (s_card != NULL) && !s_lost;
     }
-    vTaskDelay(pdMS_TO_TICKS(50));
-    return sdmmc_get_status(s_card) == ESP_OK;
+    bool alive = false;
+    if (s_card != NULL) {
+        alive = (sdmmc_get_status(s_card) == ESP_OK);
+        if (!alive) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            alive = (s_card != NULL) && (sdmmc_get_status(s_card) == ESP_OK);
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return alive;
 }
 
 esp_err_t board_sd_unmount(void)
@@ -265,12 +318,20 @@ esp_err_t board_sd_unmount(void)
     if (s_card == NULL) {
         return ESP_OK;
     }
+    /* ★ 与 mount 共用同一把锁：卸载会释放 s_card，必须防止别人同时在挂载/探活 */
+    if (s_lock != NULL && xSemaphoreTake(s_lock, pdMS_TO_TICKS(600)) != pdTRUE) {
+        ESP_LOGW(TAG, "unmount busy, skip");
+        return ESP_ERR_TIMEOUT;
+    }
     /* ★ 注意：esp_vfs_fat_sdcard_unmount 内部会 sdmmc_host_deinit()（关整个控制器），
      *   而 esp_hosted 的 C6 走同一个控制器的 slot1 ⇒ 卸载那一刻 WiFi 可能抖一下。
      *   实测有事再改成"只标记不卸载"。 */
     esp_err_t err = esp_vfs_fat_sdcard_unmount(BOARD_SD_MOUNT_POINT, s_card);
     if (err == ESP_OK) {
         s_card = NULL;
+    }
+    if (s_lock != NULL) {
+        xSemaphoreGive(s_lock);
     }
     return err;
 }
@@ -378,6 +439,7 @@ static void sd_selftest_task(void *arg)
 
 esp_err_t board_sd_hotplug_start(void)
 {
+    sd_lock_init_once();               /* ★ 兜底：若 mount_async 没被调过也不至于没锁 */
     s_hotplug_on = true;               /* 重试由本任务统一负责 */
     if (xTaskCreate(sd_hotplug_task, "sd_hot", 4096, NULL, 2, NULL) != pdPASS) {
         s_hotplug_on = false;
