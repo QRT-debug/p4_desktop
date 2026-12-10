@@ -126,6 +126,9 @@ esp_err_t board_audio_set_fs(uint32_t rate);
 
 /** @brief 挂载 TF 卡到 /sdcard（幂等；不支持热插拔） */
 esp_err_t board_sd_mount(void);
+/* 首次挂载专用：跳过 power cycle（冷启动时卡正在自检，断电会打断它）。
+ * 失败就退回 board_sd_mount() 的完整路径。2026-12-10 冷启动实测后加。 */
+esp_err_t board_sd_mount_quick(void);
 
 /** 异步挂载（立即返回，后台等 800ms 再连试 3 次）。启动时用这个，不要用同步版。 */
 esp_err_t board_sd_mount_async(void);

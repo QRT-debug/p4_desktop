@@ -118,7 +118,24 @@ static esp_err_t sd_rehandshake(void)
     return sdmmc_card_init(&s_host_cfg, s_card);
 }
 
+static esp_err_t sd_mount_impl(bool power_cycle);
+
 esp_err_t board_sd_mount(void)
+{
+    return sd_mount_impl(true);
+}
+
+/* ★★★ 2026-12-10 16:2x：**首次挂载专用**，不做 power cycle。
+ *   冷启动实测：卡跟着板子一起上电、正在做自己的上电自检，我们 0.8 秒就断电 100ms，
+ *   等于把它的自检打断重来 ⇒ 之后 4.68 秒都等不到响应（0x107），直到第 7 秒才就绪。
+ *   热复位快（2.7 秒）的原因是 RTS 复位不影响卡的供电，卡一直是就绪的。
+ *   ⇒ 首次直接握手；失败才退回 power cycle 路径（12-08 那条经验仍然有效）。 */
+esp_err_t board_sd_mount_quick(void)
+{
+    return sd_mount_impl(false);
+}
+
+static esp_err_t sd_mount_impl(bool power_cycle)
 {
     esp_err_t out = ESP_OK;
     if (s_lock == NULL) {
@@ -171,6 +188,7 @@ esp_err_t board_sd_mount(void)
      *     本质就是给卡做了一次断电复位。
      *   ⇒ 固件主动 power cycle：先拉高（P-MOS 关断）等 100ms 让卡彻底掉电，
      *     再拉低上电、等 200ms 完成上电复位。这样每次都是确定的冷启动。 */
+    if (power_cycle) {
     gpio_config_t pwr = {
         .pin_bit_mask = (1ULL << BOARD_SD_POWER_GPIO),
         .mode         = GPIO_MODE_OUTPUT,
@@ -186,6 +204,9 @@ esp_err_t board_sd_mount(void)
     vTaskDelay(pdMS_TO_TICKS(100));
     gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);    /* 上电：P-MOS 导通 */
     vTaskDelay(pdMS_TO_TICKS(200));                        /* 等卡内部上电复位 */
+    } else {
+        ESP_LOGI(TAG, "skip power-cycle (first attempt after cold boot)");
+    }
 
     esp_vfs_fat_sdmmc_mount_config_t mcfg = {
         .format_if_mount_failed = false,    /* ★ 绝不自动格式化用户的卡 */
@@ -263,16 +284,24 @@ static void sd_task(void *arg)
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(800));          /* 等 Q1 导通后的浪涌过去、电压稳住 */
 
-    for (int i = 1; i <= 3; i++) {
-        if (board_sd_mount() == ESP_OK) {
+    /* ★★★ 2026-12-10 16:1x 冷启动实测（拔 USB 10 秒，3 次样本）：
+     *   0.8s 起连试 3 次，**间隔只有 150ms** ⇒ 全部失败（0x107 TIMEOUT）。
+     *   而一次完整的 power cycle 本身就是 100ms 断电 + 200ms 上电 + 握手 ≈ 400~500ms，
+     *   150ms 等于"卡刚上电就判死"，三次尝试形同虚设，最后 7.1 秒靠 hotplug 兜底才挂上。
+     *   ⇒ 间隔改成 **800ms**（≥ 一次完整周期），次数 3 → **4**（覆盖到 ~6 秒）。
+     *   判据：改完冷启动应在 3 秒内出现 `mounted on attempt 2`。 */
+    for (int i = 1; i <= 4; i++) {
+        /* 第 1 次跳过 power cycle：冷启动时卡正在自检，断电等于打断它（16:2x 实测） */
+        esp_err_t e = (i == 1) ? board_sd_mount_quick() : board_sd_mount();
+        if (e == ESP_OK) {
             ESP_LOGI(TAG, "mounted on attempt %d", i);
             vTaskDelete(NULL);
             return;
         }
-        ESP_LOGW(TAG, "attempt %d/3 failed", i);
-        vTaskDelay(pdMS_TO_TICKS(150));      /* 此时电容已充上，重试多半就过 */
+        ESP_LOGW(TAG, "attempt %d/4 failed", i);
+        vTaskDelay(pdMS_TO_TICKS(800));      /* ★ 150 → 800：给卡一次完整的 power cycle 时间 */
     }
-    ESP_LOGE(TAG, "giving up after 3 attempts (card missing or faulty)");
+    ESP_LOGE(TAG, "giving up after 4 attempts (card missing or faulty)");
     vTaskDelete(NULL);
 }
 
