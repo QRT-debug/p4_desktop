@@ -203,7 +203,11 @@ static esp_err_t sd_mount_impl(bool power_cycle)
      *   ⇒ 回滚 100ms。热插拔的问题不在断电时长，见下面的"不卸载、只重握手"方案。 */
     vTaskDelay(pdMS_TO_TICKS(100));
     gpio_set_level((gpio_num_t)BOARD_SD_POWER_GPIO, 0);    /* 上电：P-MOS 导通 */
-    vTaskDelay(pdMS_TO_TICKS(200));                        /* 等卡内部上电复位 */
+    /* ★★★ 2026-12-10 23:4x：**200 → 600 ms**。
+     *   长时间冷启动（每天开机）时 3.3V 上升更慢，卡完成内部上电复位要更久；
+     *   200ms 时 sdmmc_init_ocr 直接吃 0x107（卡完全不响应）。
+     *   只加"上电后等待"，**不动断电时长**（12-08 教训：断电 400ms 反而开不了机）。 */
+    vTaskDelay(pdMS_TO_TICKS(600));
     } else {
         ESP_LOGI(TAG, "skip power-cycle (first attempt after cold boot)");
     }
