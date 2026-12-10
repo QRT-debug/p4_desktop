@@ -64,21 +64,6 @@ static const char *reset_reason_str(esp_reset_reason_t r)
     }
 }
 
-/* ★★★ 2026-12-10 16:0x：复位原因**延时 4 秒再打一次**。
- *   1.4 秒那行（紧跟 board_init_all）在冷启动时会被 USB CDC 丢包——同时刻有 6 条设备日志
- *   + 状态图标，TXD FIFO 溢出（实测：冷启动抓不到，热复位能抓到）。
- *   4 秒后启动日志已经稀疏，这一行必定能收到 ⇒ 用它判定 POWERON / USB / SW。 */
-static void boot_info_task(void *arg)
-{
-    (void)arg;
-    /* ★ 4s 那次仍被挤掉：冷启动时 5.4~6.0s 正好是 SD 挂载失败的 6 条密集日志。
-     *   改到 **12 秒**——那时 hotplug 早已稳定、日志稀疏，必能收到。 */
-    vTaskDelay(pdMS_TO_TICKS(12000));
-    ESP_LOGI(TAG, "BOOT-VERIFY: reset_reason=%s [%d]   (1=POWERON 真冷启动 / 11=USB 复位 / 3=SW)",
-             reset_reason_str(esp_reset_reason()), (int)esp_reset_reason());
-    vTaskDelete(NULL);
-}
-
 
 /* ---------------- 播放页 + 真频谱（2026-12-07 上板验证）----------------
  * 数据链：WAV 解码 → board_audio_write() ─┬→ codec 放音
@@ -559,7 +544,6 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(3000));
         esp_restart();
     }
-    xTaskCreate(boot_info_task, "bootinfo", 3072, NULL, 1, NULL);   /* 4s 后打一次复位原因 */
 
     if (!board_device_ok("gt911")) {
         ESP_LOGW(TAG, "触摸不可用：界面仍会显示，但无法交互");
@@ -693,8 +677,20 @@ void app_main(void)
     /* 诊断任务（fps / 触摸探针）——默认关闭，Kconfig 打开后才会真的起任务 */
     board_diag_start();
 
+    /* ★★★ 2026-12-10 16:3x：**复位原因挂在第一次心跳上**。
+     *   独立任务试过 4s / 12s 都没打出来（怀疑 xTaskCreate 失败），而这条心跳日志
+     *   从开机到现在**从没丢过一行** ⇒ 挂在它身上最可靠。
+     *   判据：1=POWERON 真冷启动 / 11=USB 复位 / 3=SW。 */
+    bool first_alive = true;
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));
-        ESP_LOGI(TAG, "alive, free heap = %u KB", (unsigned)(esp_get_free_heap_size() / 1024));
+        if (first_alive) {
+            first_alive = false;
+            ESP_LOGI(TAG, "alive, free heap = %u KB  |  BOOT: reset_reason=%s [%d]  (1=POWERON 冷启动 / 11=USB 复位)",
+                     (unsigned)(esp_get_free_heap_size() / 1024),
+                     reset_reason_str(esp_reset_reason()), (int)esp_reset_reason());
+        } else {
+            ESP_LOGI(TAG, "alive, free heap = %u KB", (unsigned)(esp_get_free_heap_size() / 1024));
+        }
     }
 }
