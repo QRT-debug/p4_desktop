@@ -464,7 +464,8 @@ static void scan_fill(void)
             lv_obj_set_size(dot, 7, 7);
             lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
             lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-            lv_obj_set_style_bg_color(dot, (k < lit) ? C_TEXT : C_LINE, 0);
+            lv_obj_set_style_bg_color(dot, (k < lit) ? lv_color_white() : C_LINE, 0);
+            lv_obj_set_style_bg_opa(dot, (k < lit) ? LV_OPA_COVER : 70, 0);
             lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
         }
         if (s_aps[i].auth) {
@@ -541,7 +542,7 @@ static void scan_page_build(void)
     lv_obj_set_width(s_scan_list, LV_PCT(100));
     lv_obj_set_height(s_scan_list, LV_PCT(100));
     lv_obj_set_flex_flow(s_scan_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_clear_flag(s_scan_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_scan_list, LV_OBJ_FLAG_SCROLLABLE);   /* AP 多时要能滚 */
 
     /* 触发扫描 + 定时收结果 */
     /* 先取一次（真机上可能还是 0，显示"扫描中"；模拟器里假数据会立刻出来） */
@@ -624,6 +625,12 @@ static void mask_click_cb(lv_event_t *e) { (void)e; pw_close(); }
 void sim_open_pw(int idx)
 {
     if (idx < 0 || idx >= s_ap_n) { return; }
+    /* ★ 开放网络（无密码）直接连，不弹键盘 */
+    if (!s_aps[idx].auth) {
+        net_wifi_start(s_aps[idx].ssid, "");
+        ESP_LOGI(TAG, "connect open ssid=%s", s_aps[idx].ssid);
+        return;
+    }
     if (s_pw_modal != NULL) { pw_close(); }
 
     snprintf(s_pw_ssid, sizeof(s_pw_ssid), "%s", s_aps[idx].ssid);
@@ -641,7 +648,7 @@ void sim_open_pw(int idx)
     /* 卡片 */
     lv_obj_t *card = lv_obj_create(m);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 620, 430);
+    lv_obj_set_size(card, 700, 380);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, C_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -676,71 +683,13 @@ void sim_open_pw(int idx)
     lv_obj_set_style_text_color(ta, C_SUB, LV_PART_TEXTAREA_PLACEHOLDER);
     s_pw_ta = ta;
 
-    /* ★ 自绘键盘（lv_keyboard 的按键底纹被默认主题锁死，set_style/add_style 都压不住
-     *   —— 实测两版都一样是白键）。自绘：完全可控的暗色，且只保留密码需要的键。 */
-    lv_obj_t *kb = lv_obj_create(card);
-    lv_obj_remove_style_all(kb);
-    lv_obj_set_width(kb, LV_PCT(100));
-    lv_obj_set_height(kb, 270);
-    lv_obj_set_style_pad_row(kb, 6, 0);
-    lv_obj_set_style_pad_column(kb, 4, 0);
-    lv_obj_set_flex_flow(kb, LV_FLEX_FLOW_COLUMN);
-    lv_obj_clear_flag(kb, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *rows[4] = {
-        "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"
-    };
-    for (int ri = 0; ri < 4; ri++) {
-        lv_obj_t *line = lv_obj_create(kb);
-        lv_obj_remove_style_all(line);
-        lv_obj_set_size(line, LV_PCT(100), 50);
-        lv_obj_set_style_pad_column(line, 4, 0);
-        lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        for (const char *c = rows[ri]; *c; c++) {
-            char txt[2] = { *c, 0 };
-            lv_obj_t *b = lv_button_create(line);
-            lv_obj_set_size(b, 54, 44);
-            lv_obj_set_style_bg_color(b, C_LINE, 0);
-            lv_obj_set_style_radius(b, 8, 0);
-            lv_obj_set_style_shadow_width(b, 0, 0);
-            lv_obj_set_user_data(b, (void *)(intptr_t)(unsigned char)*c);
-            lv_obj_add_event_cb(b, kb_key_cb, LV_EVENT_CLICKED, b);
-            lv_obj_t *l = lv_label_create(b);
-            lv_label_set_text(l, txt);
-            lv_obj_set_style_text_font(l, &settings_22, 0);
-            lv_obj_set_style_text_color(l, C_TEXT, 0);
-            lv_obj_center(l);
-        }
-    }
-    /* 底部行：删除 / 空格 / 确定 / 取消 */
-    lv_obj_t *line = lv_obj_create(kb);
-    lv_obj_remove_style_all(line);
-    lv_obj_set_size(line, LV_PCT(100), 50);
-    lv_obj_set_style_pad_column(line, 4, 0);
-    lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    {
-        struct { const char *t; char code; int w; uint32_t col; } btns[] = {
-            { "删",   8,  90, 0x8A94A3 },
-            { "空格", 32, 140, 0x2B3240 },
-            { "确定", 10, 100, 0x3E8E5A },
-            { "取消", 27, 100, 0x8A4A4A },
-        };
-        for (int i = 0; i < 4; i++) {
-            lv_obj_t *b = lv_button_create(line);
-            lv_obj_set_size(b, btns[i].w, 44);
-            lv_obj_set_style_bg_color(b, lv_color_hex(btns[i].col), 0);
-            lv_obj_set_style_radius(b, 8, 0);
-            lv_obj_set_style_shadow_width(b, 0, 0);
-            lv_obj_set_user_data(b, (void *)(intptr_t)(unsigned char)btns[i].code);
-            lv_obj_add_event_cb(b, kb_key_cb, LV_EVENT_CLICKED, b);
-            lv_obj_t *l = lv_label_create(b);
-            lv_label_set_text(l, btns[i].t);
-            lv_obj_set_style_text_font(l, &settings_18, 0);
-            lv_obj_set_style_text_color(l, lv_color_white(), 0);
-            lv_obj_center(l);
-        }
-    }
+    /* LVGL 自带键盘（用户定：直接用自带，不再自绘） */
+    lv_obj_t *kb = lv_keyboard_create(card);
+    lv_obj_set_size(kb, LV_PCT(100), 250);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_keyboard_set_textarea(kb, ta);
+    lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_CANCEL, NULL);
 }
 
 
