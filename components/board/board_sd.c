@@ -232,6 +232,11 @@ static esp_err_t sd_mount_impl(bool power_cycle)
      *     vfs_fat_sdmmc: slot init failed (0x103)
      *   ⇒ 引脚虽独立，但**主控实例的 slot 会撞**。TF 卡走 slot 0。 */
     host.slot = SDMMC_HOST_SLOT_0;
+    /* ★★★ 2026-12-11 15:5x：**命令超时 3000ms**（默认 0 ⇒ 用 SDMMC_DEFAULT_CMD_TIMEOUT_MS=1000）。
+     *   用户报"冷启动 SD 一直挂不上"：卡上电自检要 6~7 秒才响应，
+     *   而默认 1 秒/条命令 ⇒ `sdmmc_init_ocr: send_op_cond returned 0x107` 提前放弃。
+     *   加大超时后 ACMD41 会一直轮询到卡就绪，**一次挂载就能成功**，不必靠反复重试。 */
+    host.command_timeout_ms = 3000;
 
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
@@ -411,8 +416,15 @@ static void sd_hotplug_task(void *arg)
             ESP_LOGW(TAG, "card removed -> marked lost (VFS kept)");
             retry_wait = 0;               /* 让下面的强制重挂马上开始 */
         } else if (!s_lost && s_card == NULL && retry_wait <= 0) {
-            /* 开机就没卡：正常走挂载（★ 必须判 !s_lost，否则 lost 期间会每 1.5 秒插一脚） */
-            if (board_sd_mount() == ESP_OK) {
+            /* ★★★ 2026-12-11 15:5x：**第一次完整挂载，之后只握手、不再断电**。
+             *   原实现每次都调 board_sd_mount()（含 power cycle：断电 100ms+上电 600ms）
+             *   ⇒ 卡上电自检要 6~7 秒，每 3 秒断一次电，自检永远走不完
+             *   ⇒ 用户看到"SD 图标一直灰的，等多久都不行"（已实测）。
+             *   现在：首次给一次干净的 power cycle，失败后让卡持续通电，只反复握手。 */
+            static int noc_tries = 0;
+            esp_err_t e = (noc_tries++ == 0) ? board_sd_mount() : board_sd_mount_quick();
+            if (e == ESP_OK) {
+                noc_tries = 0;
                 ESP_LOGI(TAG, "card inserted -> mounted");
                 last = true;
             } else {

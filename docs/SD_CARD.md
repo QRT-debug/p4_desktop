@@ -266,3 +266,22 @@ sdmmc_init_ocr: send_op_cond (1) returned 0x107              ← 卡再也握不
 **正确的改进方向**（未做）：与其"失败多次再成功"，不如**第一次就等够**——
 把 `board_sd_mount` 里"上电后等 200 ms"提到 **500~600 ms**（长时间冷启动时 3.3V 上升更慢），
 目标是 attempt 1 一次成功，从根上避免重试。
+
+### 3.15 ★★★ 让"第一次就挂上"成为常态（2026-12-11 15:5x）
+
+**用户反馈**：冷启动时 SD **一直挂不上**（图标始终灰，等多久都不行），必须重新插拔卡。
+
+**两个根因（都在"重试"上）**：
+1. `sdmmc_host.command_timeout_ms` 默认 0 ⇒ 用 `SDMMC_DEFAULT_CMD_TIMEOUT_MS=1000`，
+   卡自检慢（实测要 6~7 秒）时 `send_op_cond` 4.6 秒就报 `0x107` 放弃；
+2. hotplug 的"开机无卡"分支每次都调 `board_sd_mount()`（**含 power cycle：断电 100ms + 上电 600ms**）
+   ⇒ **每 3 秒把卡掐一次电，自检永远走不完**（"等着也不挂"就是这么来的）。
+
+**改法**：
+- `host.command_timeout_ms = 3000`（ACMD41 会一直轮询到卡就绪，不再提前放弃）；
+- hotplug：**第一次完整挂载，之后只调 `board_sd_mount_quick()`（不断电，只握手）**。
+
+**实测（拔 USB 10 秒）**：`skip power-cycle → 2.31s mounted on attempt 1`，
+`reset_reason=POWERON [1]` ⇒ 真冷启动、一次成功。
+⚠ 这次卡"很快"（2 秒就绪），**没复现用户遇到的"卡很慢"场景**；
+真正的判据要等隔夜后第一次开机（届时 `cold_boot_log.py` 会从第一行抓）。
