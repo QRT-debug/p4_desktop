@@ -337,6 +337,18 @@ static void on_open_spectrum(void)
         return;
     }
     spectrum_page_set_close_cb(on_close_spectrum);
+    /* ★★★ 2026-12-11 20:5x：**打开频谱页前先清空 FFT 输出缓存**。
+     *   用户报"歌停了再进频谱页，还是会弹一帧旧频谱"。
+     *   原因：spectrum_page_show() 只清了页面自己的 s_bins，
+     *   而 g_bins48 还留着上一首的最后一帧；player_spec_tick 在 16ms 后
+     *   把这份旧值喂进来 ⇒ 第一帧照着旧数据画。
+     *   这里把 FFT 输出和 4 段环的缓存一起清零，进页就是空的。 */
+    for (int i = 0; i < 48; i++) {
+        g_bins48[i] = 0;
+    }
+    for (int i = 0; i < 4; i++) {
+        g_bands4[i] = 0;
+    }
     /* ★★ 2026-12-09 修白屏：频谱页是**当前屏幕的子对象**（spectrum_page_create(NULL)
      *   用的是 lv_screen_active()，而当前屏幕就是 s_player 这个 root）。
      *   原来这里把 s_player 整个 HIDDEN 掉 ⇒ 连它的子对象（频谱页）一起看不见 ⇒ 白屏。

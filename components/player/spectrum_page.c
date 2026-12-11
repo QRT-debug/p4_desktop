@@ -32,6 +32,7 @@ static void spec_persist_save(void);
 #define spec_persist_save()  ((void)0)
 #endif
 #include "spectrum_gen.h"
+#include "board.h"
 
 #include <math.h>
 #include <string.h>
@@ -307,6 +308,21 @@ static void plot_draw_cb(lv_event_t *e)
     lv_area_t a;
     const int32_t slot = SPAN / N_BARS;
 
+    /* ★★★ 2026-12-11 21:0x：**全部柱高为 0 ⇒ 一个图元都不画**。
+     *   踩过的坑：step() 里静音已经清成 0，但三个模式的绘制各自有"最小高度兜底"，
+     *   又把线画回来了 —— RTA 的 `h<1→1`（31 根 1px 深色柱＝黑线）、
+     *   折线的 3px 贴底横线、柱状的 32 根 3px 短柱。用户三次反馈"底下有黑线"。
+     *   现在在 draw 入口统一拦掉：全 0 直接返回（只留背景）。 */
+    {
+        bool any_bar = false;
+        for (int i = 0; i < N_BARS; i++) {
+            if (s_bar_h[i] > 0) { any_bar = true; break; }
+        }
+        if (!any_bar) {
+            return;
+        }
+    }
+
     /* ---- LINE 模式：折线包络（辉光 + 实线）+ 半透明填充 ---- */
     if (s_mode == MODE_LINE) {
         lv_point_precise_t pts[N_BARS];
@@ -362,8 +378,9 @@ static void plot_draw_cb(lv_event_t *e)
         for (int i = 0; i < RTA_N; i++) {
             const int src = i * N_BARS / RTA_N;
             int32_t h = s_bar_h[src];
-            if (h < 1) {
-                h = 1;
+            /* ★ 2026-12-11 21:0x：**不再兜底成 1px**（静音时会拼成一条黑线），直接跳过 */
+            if (h <= 0) {
+                continue;
             }
             const int32_t x1 = LEFT_X + i * w;
             a.x1 = x1 + 2;
@@ -438,11 +455,21 @@ void spectrum_page_step(void)
 
     const uint8_t *bins = s_bins;
 
-    /* ★ 整体静音判断：所有频带都 < 2 ⇒ 页面应该完全空（不放歌/歌停了）。
-     *   注意是"整体"而非"逐柱"：只要有一个频带有信号，就按正常画（带 3px 基线）。 */
-    bool all_silent = true;
-    for (int i = 0; i < 48; i++) {
-        if (bins[i] >= 2) { all_silent = false; break; }
+    /* ★★★ 2026-12-11 20:5x：**用"播放器是否在播"判断空页，而不是看 bins**。
+     *   踩过的坑：FAT32 静音时 FFT 输出并不真是 0（有底噪 ≥2），
+     *   所以"所有 bins < 2"这个条件永远不成立 ⇒ 32 根 3px 矮柱被画出来
+     *   ⇒ 用户看到的"黑色基线/暗线"其实就是那排矮柱。
+     *   现在：**没在播放 ⇒ 一根都不画**（频谱数据源就是播放的 PCM，没播就没数据，
+     *   语义上也对）；在播放 ⇒ 正常画（每根柱至少 3px，基线连贯）。 */
+    const bool playing = board_diag_player_is_playing();
+    bool all_silent = !playing;
+    if (!all_silent) {
+        /* 播放中但整段确实静音（数据全 0）也当空页处理 */
+        bool any = false;
+        for (int i = 0; i < 48; i++) {
+            if (bins[i] >= 2) { any = true; break; }
+        }
+        all_silent = !any;
     }
     if (all_silent) {
         /* 只在"从有柱子 → 变成空"这一帧重绘一次；
