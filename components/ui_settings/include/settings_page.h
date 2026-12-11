@@ -19,6 +19,8 @@ void settings_page_refresh(void);
 void settings_page_set_volume(int pct);
 /* 启动时读"深色模式"偏好（NVS）；main 用它决定初始主题 */
 bool settings_load_dark(void);
+/* 直接打开"可用网络"扫描列表（模拟器/调试用；正常由点击"可用网络"行触发） */
+void settings_page_open_scan(void);
 
 #ifdef __cplusplus
 }

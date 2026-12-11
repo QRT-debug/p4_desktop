@@ -56,9 +56,12 @@ int main(int argc, char **argv)
 {
     const char *theme = "light";
     const char *shot  = NULL;
+    bool want_scan = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
             shot = argv[++i];
+        } else if (strcmp(argv[i], "--scan") == 0) {
+            want_scan = true;
         } else {
             theme = argv[i];
         }
@@ -79,6 +82,9 @@ int main(int argc, char **argv)
     lv_screen_load(scr);
 
     settings_page_show_from_cb();
+    if (want_scan) {
+        settings_page_open_scan();     /* 直接展示扫描列表 */
+    }
     printf("[sim] settings page built (theme=%s)\n", theme);
 
     SDL_Renderer *ren = (SDL_Renderer *)lv_sdl_window_get_renderer(disp);

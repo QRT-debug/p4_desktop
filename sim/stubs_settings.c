@@ -46,3 +46,25 @@ void ui_player_bind_set_volume(int pct) { (void)pct; }
 
 /* 模拟器：Flash 固定 32MB（和板子一致） */
 int sim_flash_get_size(void *chip, uint32_t *size) { (void)chip; *size = 32u * 1024u * 1024u; return 0; }
+
+/* 模拟器：假 AP 列表（按信号降序，含一个开放网络） */
+static const struct { const char *ssid; int8_t rssi; bool auth; } k_fake_ap[] = {
+    { "CU_zruk",      -48, true  },
+    { "Xiaomi_5G",    -62, true  },
+    { "TP-LINK_8A2C", -71, true  },
+    { "FreeWiFi",     -80, false },
+    { "CMCC-Home",    -86, true  },
+};
+esp_err_t_sim2 net_wifi_scan_start(void) { return 0; }
+int net_wifi_scan_get(net_wifi_ap_t *out, int max)
+{
+    int n = (int)(sizeof(k_fake_ap) / sizeof(k_fake_ap[0]));
+    if (n > max) { n = max; }
+    for (int i = 0; i < n; i++) {
+        strncpy(out[i].ssid, k_fake_ap[i].ssid, sizeof(out[i].ssid) - 1);
+        out[i].ssid[sizeof(out[i].ssid) - 1] = 0;
+        out[i].rssi = k_fake_ap[i].rssi;
+        out[i].auth = k_fake_ap[i].auth;
+    }
+    return n;
+}

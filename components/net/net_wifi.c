@@ -199,3 +199,57 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
     state_set(NET_WIFI_CONNECTING);
     return ESP_OK;
 }
+
+/* ================= 扫描 ================= */
+esp_err_t net_wifi_scan_start(void)
+{
+    if (s_state == NET_WIFI_IDLE) {      /* 还没 net_wifi_start() */
+        return ESP_ERR_INVALID_STATE;
+    }
+    wifi_scan_config_t cfg = { 0 };
+    cfg.show_hidden = false;
+    cfg.scan_type   = WIFI_SCAN_TYPE_ACTIVE;
+    /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
+     * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
+    return esp_wifi_scan_start(&cfg, false);
+}
+
+static int cmp_rssi(const void *a, const void *b)
+{
+    const net_wifi_ap_t *x = (const net_wifi_ap_t *)a;
+    const net_wifi_ap_t *y = (const net_wifi_ap_t *)b;
+    return (int)y->rssi - (int)x->rssi;      /* 强的在前 */
+}
+
+int net_wifi_scan_get(net_wifi_ap_t *out, int max)
+{
+    if (out == NULL || max <= 0 || s_state == NET_WIFI_IDLE) {
+        return 0;
+    }
+    uint16_t num = 0;
+    if (esp_wifi_scan_get_ap_num(&num) != ESP_OK || num == 0) {
+        return 0;
+    }
+    if (num > max) {
+        num = max;
+    }
+    wifi_ap_record_t *recs = calloc(num, sizeof(wifi_ap_record_t));
+    if (recs == NULL) {
+        return 0;
+    }
+    uint16_t got = num;
+    esp_err_t e = esp_wifi_scan_get_ap_records(&got, recs);
+    int n = 0;
+    if (e == ESP_OK) {
+        for (int i = 0; i < got; i++) {
+            strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
+            out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
+            out[n].rssi = recs[i].rssi;
+            out[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
+            n++;
+        }
+        qsort(out, n, sizeof(out[0]), cmp_rssi);
+    }
+    free(recs);
+    return n;
+}

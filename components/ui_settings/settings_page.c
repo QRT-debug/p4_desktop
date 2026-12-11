@@ -60,6 +60,12 @@ static int32_t s_scr_w = 1024;
 
 static void page_build(void);
 static void page_destroy(void);
+static void on_open_scan(lv_event_t *e);
+static void scan_page_build(void);
+static void scan_back_cb(lv_event_t *e);
+static void scan_page_destroy(void);
+static lv_obj_t *s_scan_root = NULL;   /* 扫描列表（覆盖在设置页之上） */
+static lv_obj_t *s_scan_list = NULL;   /* 列表容器（重填用） */
 
 /* ---------------- 行构造（flex，自动对齐） ---------------- */
 
@@ -234,13 +240,22 @@ static void page_build(void)
 
     /* ---- 网络 ---- */
     group_caption(root, "网络");
-    lv_obj_t *c_net = group_card(root, ROW_H * 2 + 1);
+    lv_obj_t *c_net = group_card(root, ROW_H * 3 + 2);
     {
         lv_obj_t *r1 = make_row(c_net, C_DOT_NET, "WiFi");
         s_wifi_l = row_value(r1, "—");
         row_sep(c_net);
         lv_obj_t *r2 = make_row(c_net, C_DOT_NET, "IP 地址");
         s_ip_l = row_value(r2, "—");
+        row_sep(c_net);
+        lv_obj_t *r3 = make_row(c_net, C_DOT_NET, "可用网络");
+        {
+            lv_obj_t *v = row_value(r3, ">");
+            (void)v;
+            /* 整行可点：点了进扫描列表 */
+            lv_obj_add_flag(r3, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(r3, on_open_scan, LV_EVENT_CLICKED, NULL);
+        }
     }
 
     /* ---- 显示 ---- */
@@ -389,6 +404,170 @@ void settings_page_refresh(void)
         lv_label_set_text(s_dev_up, b);
     }
     esp_lv_adapter_unlock();
+}
+
+
+/* ================= 扫描列表（功能优先） ================= */
+
+#define WIFI_MAX_AP 24
+static net_wifi_ap_t s_aps[WIFI_MAX_AP];
+static int s_ap_n = 0;
+
+static void scan_fill(void)
+{
+    if (s_scan_list == NULL) { return; }
+    lv_obj_clean(s_scan_list);                 /* 清空重填（列表小，开销可忽略） */
+    if (s_ap_n == 0) {
+        lv_obj_t *l = lv_label_create(s_scan_list);
+        lv_label_set_text(l, "扫描中");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, C_SUB, 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+        return;
+    }
+    for (int i = 0; i < s_ap_n; i++) {
+        lv_obj_t *r = lv_obj_create(s_scan_list);
+        lv_obj_remove_style_all(r);
+        lv_obj_set_width(r, LV_PCT(100));
+        lv_obj_set_height(r, ROW_H);
+        lv_obj_set_style_pad_left(r, 18, 0);
+        lv_obj_set_style_pad_right(r, 18, 0);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+
+        lv_obj_t *nm = lv_label_create(r);
+        lv_label_set_text(nm, s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
+        lv_obj_set_style_text_font(nm, &settings_22, 0);
+        lv_obj_set_style_text_color(nm, C_TEXT, 0);
+
+        /* 右侧：**用圆点表示信号强度**（块字符 ▮ 不在字库里会变方块，故不用字符） */
+        lv_obj_t *rg = lv_obj_create(r);
+        lv_obj_remove_style_all(rg);
+        lv_obj_set_size(rg, LV_SIZE_CONTENT, ROW_H);
+        lv_obj_set_flex_flow(rg, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(rg, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(rg, 5, 0);
+        lv_obj_remove_flag(rg, LV_OBJ_FLAG_CLICKABLE);
+
+        const int rssi = s_aps[i].rssi;
+        const int lit = (rssi > -55) ? 3 : (rssi > -68) ? 2 : 1;   /* 亮几个点 */
+        for (int k = 0; k < 3; k++) {
+            lv_obj_t *dot = lv_obj_create(rg);
+            lv_obj_remove_style_all(dot);
+            lv_obj_set_size(dot, 7, 7);
+            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(dot, (k < lit) ? C_TEXT : C_LINE, 0);
+            lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+        }
+        if (s_aps[i].auth) {
+            lv_obj_t *lk = lv_label_create(rg);
+            lv_label_set_text(lk, "加密");
+            lv_obj_set_style_text_font(lk, &settings_18, 0);
+            lv_obj_set_style_text_color(lk, C_SUB, 0);
+            lv_obj_set_style_pad_left(lk, 8, 0);
+        }
+    }
+}
+
+static void scan_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (s_scan_root == NULL) { return; }
+    static int ticks = 0;
+    ticks++;
+    /* 每 800ms 取一次结果；取到就停（再点刷新或重进会重扫） */
+    if (ticks % 4 == 0) {
+        const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
+        if (n > 0) {
+            s_ap_n = n;
+            scan_fill();
+        }
+    }
+}
+
+static void scan_page_build(void)
+{
+    if (s_scan_root != NULL) { return; }
+    lv_obj_t *scr = lv_layer_top();
+    lv_obj_t *root = lv_obj_create(scr);
+    s_scan_root = root;
+    lv_obj_remove_style_all(root);
+    lv_obj_set_size(root, s_scr_w, lv_display_get_vertical_resolution(NULL));
+    lv_obj_set_style_bg_color(root, C_BG, 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_left(root, 24, 0);
+    lv_obj_set_style_pad_right(root, 24, 0);
+    lv_obj_set_style_pad_top(root, 12, 0);
+    lv_obj_set_style_pad_row(root, 10, 0);
+    lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* 顶栏：返回 + 标题 + 刷新 */
+    lv_obj_t *bar = lv_obj_create(root);
+    lv_obj_remove_style_all(bar);
+    lv_obj_set_width(bar, CARD_W);
+    lv_obj_set_height(bar, 44);
+    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(bar, 10, 0);
+
+    lv_obj_t *back = lv_label_create(bar);
+    lv_label_set_text(back, "<");
+    lv_obj_set_style_text_font(back, &settings_22, 0);
+    lv_obj_set_style_text_color(back, C_TEXT, 0);
+    lv_obj_set_style_pad_all(back, 6, 0);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, (lv_event_cb_t)scan_back_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *title = lv_label_create(bar);
+    lv_label_set_text(title, "可用网络");
+    lv_obj_set_style_text_font(title, &settings_22, 0);
+    lv_obj_set_style_text_color(title, C_TEXT, 0);
+
+    /* 列表卡片 */
+    lv_obj_t *card = group_card(root, ROW_H * 6 + 5);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    s_scan_list = lv_obj_create(card);
+    lv_obj_remove_style_all(s_scan_list);
+    lv_obj_set_width(s_scan_list, LV_PCT(100));
+    lv_obj_set_height(s_scan_list, LV_PCT(100));
+    lv_obj_set_flex_flow(s_scan_list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(s_scan_list, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* 触发扫描 + 定时收结果 */
+    /* 先取一次（真机上可能还是 0，显示"扫描中"；模拟器里假数据会立刻出来） */
+    s_ap_n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
+    scan_fill();
+    net_wifi_scan_start();
+    lv_timer_create(scan_tick, 200, NULL);
+}
+
+static void scan_page_destroy(void)
+{
+    if (s_scan_root == NULL) { return; }
+    lv_obj_delete(s_scan_root);
+    s_scan_root = NULL;
+    s_scan_list = NULL;
+}
+
+void settings_page_open_scan(void)
+{
+    scan_page_build();
+}
+
+static void scan_back_cb(lv_event_t *e)
+{
+    (void)e;
+    scan_page_destroy();
+}
+
+static void on_open_scan(lv_event_t *e)
+{
+    (void)e;
+    scan_page_build();
 }
 
 /* 字库重新生成（改文案后）：

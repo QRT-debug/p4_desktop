@@ -40,6 +40,19 @@ bool net_wifi_get_info(net_wifi_info_t *out);
 /** @brief 状态转中文（用于 UI，返回值指向静态字符串，不要 free） */
 const char *net_wifi_state_text(net_wifi_state_t st);
 
+/* ---- 扫描（功能优先：只要能扫出列表，连接/密码后续再做） ---- */
+typedef struct {
+    char   ssid[33];
+    int8_t rssi;      /* dBm，越接近 0 越强 */
+    bool   auth;      /* true = 需要密码 */
+} net_wifi_ap_t;
+
+/** 开始一次异步扫描（结果在几秒内可用；重复调用会重新扫） */
+esp_err_t net_wifi_scan_start(void);
+
+/** 取扫描结果，返回实际条数（按信号强度降序） */
+int net_wifi_scan_get(net_wifi_ap_t *out, int max);
+
 #ifdef __cplusplus
 }
 #endif
