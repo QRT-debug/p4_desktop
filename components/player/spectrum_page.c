@@ -438,6 +438,29 @@ void spectrum_page_step(void)
 
     const uint8_t *bins = s_bins;
 
+    /* ★ 整体静音判断：所有频带都 < 2 ⇒ 页面应该完全空（不放歌/歌停了）。
+     *   注意是"整体"而非"逐柱"：只要有一个频带有信号，就按正常画（带 3px 基线）。 */
+    bool all_silent = true;
+    for (int i = 0; i < 48; i++) {
+        if (bins[i] >= 2) { all_silent = false; break; }
+    }
+    if (all_silent) {
+        /* 只在"从有柱子 → 变成空"这一帧重绘一次；
+         * 之后每帧都直接返回，不再重绘（静音时不该烧 CPU）。 */
+        bool was_drawn = false;
+        for (int i = 0; i < N_BARS; i++) {
+            if (s_bar_h[i] > 0) { was_drawn = true; break; }
+        }
+        for (int i = 0; i < N_BARS; i++) {
+            s_bar_h[i] = 0;
+            s_prev[i]  = 0.0f;
+        }
+        if (was_drawn) {
+            lv_obj_invalidate(s_plot);
+        }
+        return;
+    }
+
     /* ★ 2026-12-08 修正：**不要在这里做归一化/补偿**。
      *   spectrum_gen 输出之前已经完成了：dB 化（20log10）+ 自动增益（本帧最强频带
      *   向下 30dB 铺满 0~255）+ 高频补偿（每 bin +0.45dB）。
@@ -456,13 +479,12 @@ void spectrum_page_step(void)
         s_prev[i] = v;
 
         int32_t h = (int32_t)(v * (float)MAX_H / 255.0f);
-        /* ★ 2026-12-11 20:4x：**真静音时不画**（原来一律抬到 3px 底线）。
-         *   用户要求"歌停了再进频谱页应该什么都没有"；
-         *   3px 底线会让静音时留下 32 根小短条。现在：v≈0 ⇒ h=0（不画），
-         *   有信号时才保证至少 3px 可见。 */
-        if (v < 2.0f) {
-            h = 0;
-        } else if (h < 3) {
+        /* ★★ 2026-12-11 20:4x：**逐柱最小 3px 必须保留**。
+         *   实测教训：改成"v<2 就不画"之后，放歌时底部那条连贯的基线也没了
+         *   （那条基线本来就是 32 根 3px 短柱拼出来的）。
+         *   所以：**有声音 ⇒ 每根柱至少 3px（基线连贯）；整体静音 ⇒ 一根不画**。
+         *   整体静音在循环外判断（见 silent 那段）。 */
+        if (h < 3) {
             h = 3;
         }
         s_bar_h[i] = h;
