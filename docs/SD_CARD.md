@@ -285,3 +285,31 @@ sdmmc_init_ocr: send_op_cond (1) returned 0x107              ← 卡再也握不
 `reset_reason=POWERON [1]` ⇒ 真冷启动、一次成功。
 ⚠ 这次卡"很快"（2 秒就绪），**没复现用户遇到的"卡很慢"场景**；
 真正的判据要等隔夜后第一次开机（届时 `cold_boot_log.py` 会从第一行抓）。
+
+### 3.16 ★★★ 冷启动 SD 挂不上 = 卡自检 7 秒 vs 轮询 3 秒（2026-12-12 02:5x 定论）
+
+**现象**：断电几分钟后上电，SD 反复 `attempt 1/4 failed` … 最后 `giving up after 4 attempts`；
+控制台可见 `sdmmc_card_init failed (0x107)`。而"拔插卡"或"USB 复位"后又能挂上。
+
+**真因（真冷启动实测，断电 11 分钟）**：
+- **卡从上电到能响应 ≈ 7.1 秒**（2.55s 发起握手 → 7.17s 第 3 次才成功，且成功那次只用 6 ms）；
+- 握手失败是 **ACMD41 轮询循环 3.06 s 后报 `0x107`**；
+  ★ `host.command_timeout_ms` **管不到它**（该字段只作用于单条命令，见 `sdmmc_cmd.c:49`）；
+- ★★ 关键：等待只能加在 **`sd_mount_impl()` 最底层**（持锁后）。
+  只加在 hotplug 分支无效 —— `board_diag` / 播放器扫描会**先**调用 `board_sd_mount()`，
+  等到 hotplug 时"第一次"标志已被用掉，等待被跳过。
+
+**改法（已落地）**：`sd_mount_impl()` 取锁后，若是**启动后 10 秒内的第一次挂载**，先 `vTaskDelay(6000)`
+（用 static 标志保证只等一次；运行中热插卡不受影响）。
+⚠ 不要用 `esp_reset_reason()==ESP_RST_POWERON` 判断 —— PC 打开串口抓日志会触发 USB 复位，
+把 RESET 原因改成 "USB 串口复位"，条件永远不成立（实测踩过）。
+
+**验证（断电后上电，一次通过）**：
+```
+2.56s cold boot: wait 6s for card self-init
+8.53s net.wifi: got ip: 192.168.1.16
+8.62s mounted on attempt 1        ← 一次成功
+8.86s status icons: wifi=2(on) sd=mounted
+```
+
+**代价**：总挂载时刻 7.2 s → 8.6 s（+1.4 s），换来的是确定性（不再靠第 3 次重试）。
