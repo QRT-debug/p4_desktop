@@ -94,6 +94,14 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     (void)arg;
 
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        if (s_ssid[0] == 0) {
+            /* ★ 没有 SSID：栈已就绪但不自动连（用户从 WLAN 页选网络）。
+             *   空配置下 esp_wifi_connect() 会反复失败，C6 侧 SDIO 发送缓冲异常
+             *   ⇒ transport_drv_sta_tx assert 崩溃（coredump 现场）。 */
+            state_set(NET_WIFI_IDLE);
+            ESP_LOGI(TAG, "STA started, no SSID -> idle (pick a network in UI)");
+            return;
+        }
         ESP_LOGI(TAG, "STA started, connecting...");
         state_set(NET_WIFI_CONNECTING);
         esp_wifi_connect();
@@ -187,7 +195,11 @@ static void net_wifi_task(void *arg)
     cfg.sta.threshold.authmode = (pl > 0) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    if (s_ssid[0] != 0) {
+        ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    } else {
+        ESP_LOGW(TAG, "no SSID configured -> init only, connect from UI");
+    }
     ESP_ERROR_CHECK(esp_wifi_start());
 
     s_ready = true;                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
@@ -198,10 +210,10 @@ static void net_wifi_task(void *arg)
 esp_err_t net_wifi_start(const char *ssid, const char *pass)
 {
     s_manual_off = false;      /* 主动发起连接：允许自动重连 */
-    if (ssid == NULL || ssid[0] == '\0') {
-        ESP_LOGW(TAG, "SSID empty -> WiFi disabled (menuconfig: p4_desktop config)");
-        return ESP_ERR_INVALID_ARG;
-    }
+    /* ★★★ 2026-12-12 05:0x：**SSID 为空也要把栈初始化好**（只是不自动连）。
+     *   原来这里直接 return ⇒ 锁没建 → net_wifi_state assert（已崩过一次）；
+     *   而且用户想在设置里手动选网络时，栈没起来就什么都做不了。 */
+    if (ssid == NULL) { ssid = ""; }
 
     if (s_lock == NULL) {
         s_lock = xSemaphoreCreateMutex();

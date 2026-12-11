@@ -682,6 +682,7 @@ void app_main(void)
     /* 动画压力测试：board_diag_stress_boxes()，用 CONFIG_BOARD_DIAG_STRESS_BOXES 打开 */
 
     /* WiFi（非阻塞；SSID 为空则不启动，顶栏显示"WiFi 未配置"） */
+    /* SSID 为空也调用：只初始化栈、不自动连（用户在设置里手动选网络） */
     esp_err_t err = net_wifi_start(CONFIG_APP_WIFI_SSID, CONFIG_APP_WIFI_PASSWORD);
     ESP_LOGI(TAG, "net_wifi_start -> %s", esp_err_to_name(err));
 
