@@ -68,8 +68,18 @@ static void on_ap_click(lv_event_t *e);
 static void kb_event_cb(lv_event_t *e);
 static void kb_key_cb(lv_event_t *e);
 static void on_wifi_switch(lv_event_t *e);
+static void on_cur_click(lv_event_t *e);
+void sim_open_pw(int idx);   /* 内部共用：弹第 idx 个 AP 的密码层 */
+static void on_disconnect_cb(lv_event_t *e);
+static void on_scan_sw(lv_event_t *e);
+static void on_refresh_cb(lv_event_t *e);
+static lv_obj_t *s_pw_modal;
+static char      s_pw_ssid[33];
+static lv_obj_t *s_pw_ta;
+static void pw_close(void);
+static void mask_click_cb(lv_event_t *e);
 static void scan_page_destroy(void);
-static lv_obj_t *s_scan_root = NULL;   /* 扫描列表（覆盖在设置页之上） */
+
 static lv_obj_t *s_scan_list = NULL;   /* 列表容器（重填用） */
 
 /* ---------------- 行构造（flex，自动对齐） ---------------- */
@@ -463,26 +473,110 @@ void settings_page_refresh(void)
 }
 
 
-/* ================= 扫描列表（功能优先） ================= */
-
+/* ================= 扫描列表（按手机 WiFi 的完整状态机） =================
+ * 结构：顶栏(返回/标题/刷新) → WiFi 总开关 → 当前网络(已连) → 可用网络(其余)
+ * 状态反馈：连接中/连接失败/已连接(打勾)，点已连接可断开。
+ */
 #define WIFI_MAX_AP 24
 static net_wifi_ap_t s_aps[WIFI_MAX_AP];
-static int s_ap_n = 0;
+static int  s_ap_n = 0;
+static lv_obj_t *s_scan_root = NULL;
+static lv_obj_t *s_cur_box = NULL;    /* 当前网络卡内容 */
+static lv_obj_t *s_ap_box  = NULL;    /* 可用网络卡内容 */
+static lv_obj_t *s_scan_sw = NULL;    /* 总开关 */
+static int  s_target_idx = -1;        /* 正在连接/失败的目标 AP 下标 */
+static bool s_wifi_on = true;
 
-static void scan_fill(void)
+static void scan_refresh_ui(void);
+
+/* 一行 AP：名字 + 右侧(信号/状态)。返回行对象 */
+static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected,
+                          bool is_target, int idx)
 {
-    if (s_scan_list == NULL) { return; }
-    lv_obj_clean(s_scan_list);                 /* 清空重填（列表小，开销可忽略） */
-    if (s_ap_n == 0) {
-        lv_obj_t *l = lv_label_create(s_scan_list);
-        lv_label_set_text(l, "扫描中");
+    lv_obj_t *r = lv_obj_create(box);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_set_height(r, ROW_H);
+    lv_obj_set_style_pad_left(r, 18, 0);
+    lv_obj_set_style_pad_right(r, 18, 0);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(r, on_ap_click, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
+
+    lv_obj_t *nm = lv_label_create(r);
+    lv_label_set_text(nm, ap->ssid[0] ? ap->ssid : "(隐藏网络)");
+    lv_obj_set_style_text_font(nm, &settings_22, 0);
+    lv_obj_set_style_text_color(nm, C_TEXT, 0);
+
+    /* 右侧：状态文字 + 信号点 + 加密 */
+    lv_obj_t *rg = lv_obj_create(r);
+    lv_obj_remove_style_all(rg);
+    lv_obj_set_size(rg, LV_SIZE_CONTENT, ROW_H);
+    lv_obj_set_flex_flow(rg, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(rg, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(rg, 8, 0);
+    lv_obj_remove_flag(rg, LV_OBJ_FLAG_CLICKABLE);
+
+    /* 状态：已连接打勾 / 正在连接 / 连接失败 */
+    const net_wifi_state_t st = net_wifi_state();
+    const char *badge = NULL;
+    uint32_t badge_col = 0x3E8E5A;
+    if (connected) {
+        badge = "已连接";              /* 只显示文字，勾用圆点代替（'✓' 不在字库） */
+    } else if (is_target && st == NET_WIFI_CONNECTING) {
+        badge = "正在连接"; badge_col = 0x4C9EF5;
+    } else if (is_target && st == NET_WIFI_FAILED) {
+        badge = "连接失败"; badge_col = 0xE05A5A;
+    }
+    if (badge) {
+        lv_obj_t *bl = lv_label_create(rg);
+        lv_label_set_text(bl, badge);
+        lv_obj_set_style_text_font(bl, &settings_18, 0);
+        lv_obj_set_style_text_color(bl, lv_color_hex(badge_col), 0);
+    }
+
+    const int rssi = ap->rssi;
+    const int lit = (rssi > -55) ? 3 : (rssi > -68) ? 2 : 1;
+    for (int k = 0; k < 3; k++) {
+        lv_obj_t *dot = lv_obj_create(rg);
+        lv_obj_remove_style_all(dot);
+        lv_obj_set_size(dot, 7, 7);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(dot, (k < lit) ? LV_OPA_COVER : 70, 0);
+        lv_obj_set_style_bg_color(dot, (k < lit) ? lv_color_white() : C_LINE, 0);
+        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+    }
+    if (ap->auth) {
+        lv_obj_t *lk = lv_label_create(rg);
+        lv_label_set_text(lk, "加密");
+        lv_obj_set_style_text_font(lk, &settings_18, 0);
+        lv_obj_set_style_text_color(lk, C_SUB, 0);
+    }
+    return r;
+}
+
+static void scan_refresh_ui(void)
+{
+    if (s_cur_box == NULL || s_ap_box == NULL) { return; }
+    lv_obj_clean(s_cur_box);
+    lv_obj_clean(s_ap_box);
+
+    const net_wifi_state_t st = net_wifi_state();
+    net_wifi_info_t info;
+    bool has_ip = net_wifi_get_info(&info) && info.ip[0];
+
+    /* ---- 当前网络：已连接时显示一条；连接中显示目标；否则提示关闭 ---- */
+    if (!s_wifi_on) {
+        lv_obj_t *l = lv_label_create(s_cur_box);
+        lv_label_set_text(l, "WiFi 已关闭");
         lv_obj_set_style_text_font(l, &settings_18, 0);
         lv_obj_set_style_text_color(l, C_SUB, 0);
         lv_obj_set_style_pad_all(l, 18, 0);
-        return;
-    }
-    for (int i = 0; i < s_ap_n; i++) {
-        lv_obj_t *r = lv_obj_create(s_scan_list);
+    } else if (st == NET_WIFI_CONNECTED && has_ip) {
+        /* 已连接：SSID + IP + 信号 */
+        lv_obj_t *r = lv_obj_create(s_cur_box);
         lv_obj_remove_style_all(r);
         lv_obj_set_width(r, LV_PCT(100));
         lv_obj_set_height(r, ROW_H);
@@ -491,43 +585,53 @@ static void scan_fill(void)
         lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
-        /* 点整行进密码输入 */
         lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(r, on_ap_click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(r, on_cur_click, LV_EVENT_CLICKED, NULL);
 
-        lv_obj_t *nm = lv_label_create(r);
-        lv_label_set_text(nm, s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
-        lv_obj_set_style_text_font(nm, &settings_22, 0);
-        lv_obj_set_style_text_color(nm, C_TEXT, 0);
+        lv_obj_t *l = lv_label_create(r);
+        lv_label_set_text(l, info.ssid[0] ? info.ssid : "已连接");
+        lv_obj_set_style_text_font(l, &settings_22, 0);
+        lv_obj_set_style_text_color(l, C_TEXT, 0);
+        lv_obj_t *v = lv_label_create(r);
+        lv_label_set_text(v, info.ip);
+        lv_obj_set_style_text_font(v, &settings_18, 0);
+        lv_obj_set_style_text_color(v, lv_color_hex(0x3E8E5A), 0);
+    } else if (st == NET_WIFI_CONNECTING) {
+        lv_obj_t *l = lv_label_create(s_cur_box);
+        lv_label_set_text(l, "正在连接");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(0x4C9EF5), 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+    } else {
+        lv_obj_t *l = lv_label_create(s_cur_box);
+        lv_label_set_text(l, st == NET_WIFI_FAILED ? "连接失败" : "未连接");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, C_SUB, 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+    }
 
-        /* 右侧：**用圆点表示信号强度**（块字符 ▮ 不在字库里会变方块，故不用字符） */
-        lv_obj_t *rg = lv_obj_create(r);
-        lv_obj_remove_style_all(rg);
-        lv_obj_set_size(rg, LV_SIZE_CONTENT, ROW_H);
-        lv_obj_set_flex_flow(rg, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(rg, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(rg, 5, 0);
-        lv_obj_remove_flag(rg, LV_OBJ_FLAG_CLICKABLE);
-
-        const int rssi = s_aps[i].rssi;
-        const int lit = (rssi > -55) ? 3 : (rssi > -68) ? 2 : 1;   /* 亮几个点 */
-        for (int k = 0; k < 3; k++) {
-            lv_obj_t *dot = lv_obj_create(rg);
-            lv_obj_remove_style_all(dot);
-            lv_obj_set_size(dot, 7, 7);
-            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-            lv_obj_set_style_bg_color(dot, (k < lit) ? lv_color_white() : C_LINE, 0);
-            lv_obj_set_style_bg_opa(dot, (k < lit) ? LV_OPA_COVER : 70, 0);
-            lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-        }
-        if (s_aps[i].auth) {
-            lv_obj_t *lk = lv_label_create(rg);
-            lv_label_set_text(lk, "加密");
-            lv_obj_set_style_text_font(lk, &settings_18, 0);
-            lv_obj_set_style_text_color(lk, C_SUB, 0);
-            lv_obj_set_style_pad_left(lk, 8, 0);
-        }
+    /* ---- 可用网络：除当前已连的那条以外全部列出 ---- */
+    if (!s_wifi_on) {
+        lv_obj_t *l = lv_label_create(s_ap_box);
+        lv_label_set_text(l, "WiFi 已关闭");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, C_SUB, 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+        return;
+    }
+    if (s_ap_n == 0) {
+        lv_obj_t *l = lv_label_create(s_ap_box);
+        lv_label_set_text(l, "扫描中");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, C_SUB, 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+        return;
+    }
+    for (int i = 0; i < s_ap_n; i++) {
+        const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
+                           strcmp(s_aps[i].ssid, info.ssid) == 0);
+        if (conn) { continue; }                 /* 已连的归"当前网络"，不重复列 */
+        scan_row(s_ap_box, &s_aps[i], false, (i == s_target_idx), i);
     }
 }
 
@@ -537,14 +641,104 @@ static void scan_tick(lv_timer_t *t)
     if (s_scan_root == NULL) { return; }
     static int ticks = 0;
     ticks++;
-    /* 每 800ms 取一次结果；取到就停（再点刷新或重进会重扫） */
-    if (ticks % 4 == 0) {
+    if (s_wifi_on && ticks % 3 == 0) {          /* 600ms 收一次结果 */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
-        if (n > 0) {
-            s_ap_n = n;
-            scan_fill();
-        }
+        if (n > 0) { s_ap_n = n; }
     }
+    scan_refresh_ui();                          /* 状态每轮都刷（连接中会变） */
+}
+
+/* 点"当前网络"：弹断开确认 */
+static void on_cur_click(lv_event_t *e)
+{
+    (void)e;
+    if (s_pw_modal != NULL) { pw_close(); }
+    lv_obj_t *m = lv_obj_create(lv_layer_top());
+    s_pw_modal = m;
+    lv_obj_remove_style_all(m);
+    lv_obj_set_size(m, s_scr_w, lv_display_get_vertical_resolution(NULL));
+    lv_obj_set_style_bg_color(m, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(m, 150, 0);
+    lv_obj_add_flag(m, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(m, mask_click_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *card = lv_obj_create(m);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_size(card, 420, 180);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, C_CARD, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, C_LINE, 0);
+    lv_obj_set_style_radius(card, 16, 0);
+    lv_obj_set_style_pad_all(card, 20, 0);
+    lv_obj_set_style_pad_row(card, 14, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+
+    lv_obj_t *t = lv_label_create(card);
+    lv_label_set_text(t, "断开此网络？");
+    lv_obj_set_style_text_font(t, &settings_22, 0);
+    lv_obj_set_style_text_color(t, C_TEXT, 0);
+
+    lv_obj_t *row = lv_obj_create(card);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), 52);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 12, 0);
+
+    lv_obj_t *cancel = lv_button_create(row);
+    lv_obj_set_size(cancel, 110, 44);
+    lv_obj_set_style_bg_color(cancel, C_LINE, 0);
+    lv_obj_set_style_radius(cancel, 10, 0);
+    lv_obj_add_event_cb(cancel, mask_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *cl = lv_label_create(cancel);
+    lv_label_set_text(cl, "取消");
+    lv_obj_set_style_text_font(cl, &settings_18, 0);
+    lv_obj_set_style_text_color(cl, C_TEXT, 0);
+    lv_obj_center(cl);
+
+    lv_obj_t *ok = lv_button_create(row);
+    lv_obj_set_size(ok, 110, 44);
+    lv_obj_set_style_bg_color(ok, lv_color_hex(0xE05A5A), 0);
+    lv_obj_set_style_radius(ok, 10, 0);
+    lv_obj_add_event_cb(ok, on_disconnect_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *ol = lv_label_create(ok);
+    lv_label_set_text(ol, "断开");
+    lv_obj_set_style_text_font(ol, &settings_18, 0);
+    lv_obj_set_style_text_color(ol, lv_color_white(), 0);
+    lv_obj_center(ol);
+}
+
+static void on_disconnect_cb(lv_event_t *e)
+{
+    (void)e;
+    net_wifi_disconnect();
+    pw_close();
+    s_target_idx = -1;
+    scan_refresh_ui();
+}
+
+static void on_scan_sw(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_target(e);
+    s_wifi_on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    if (s_wifi_on) {
+        net_wifi_reconnect();
+        net_wifi_scan_start();
+    } else {
+        net_wifi_disconnect();
+    }
+    scan_refresh_ui();
+}
+
+static void on_refresh_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!s_wifi_on) { return; }
+    s_ap_n = 0;
+    net_wifi_scan_start();
+    scan_refresh_ui();
 }
 
 static void scan_page_build(void)
@@ -560,12 +754,12 @@ static void scan_page_build(void)
     lv_obj_set_style_pad_left(root, 24, 0);
     lv_obj_set_style_pad_right(root, 24, 0);
     lv_obj_set_style_pad_top(root, 12, 0);
-    lv_obj_set_style_pad_row(root, 10, 0);
+    lv_obj_set_style_pad_row(root, 8, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* 顶栏：返回 + 标题 + 刷新 */
+    /* 顶栏 */
     lv_obj_t *bar = lv_obj_create(root);
     lv_obj_remove_style_all(bar);
     lv_obj_set_width(bar, CARD_W);
@@ -580,28 +774,66 @@ static void scan_page_build(void)
     lv_obj_set_style_text_color(back, C_TEXT, 0);
     lv_obj_set_style_pad_all(back, 6, 0);
     lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(back, (lv_event_cb_t)scan_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(back, scan_back_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *title = lv_label_create(bar);
-    lv_label_set_text(title, "可用网络");
+    lv_label_set_text(title, "WiFi");
     lv_obj_set_style_text_font(title, &settings_22, 0);
     lv_obj_set_style_text_color(title, C_TEXT, 0);
+    lv_obj_set_flex_grow(title, 1);
 
-    /* 列表卡片 */
-    lv_obj_t *card = group_card(root, ROW_H * 6 + 5);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    s_scan_list = lv_obj_create(card);
-    lv_obj_remove_style_all(s_scan_list);
-    lv_obj_set_width(s_scan_list, LV_PCT(100));
-    lv_obj_set_height(s_scan_list, LV_PCT(100));
-    lv_obj_set_flex_flow(s_scan_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_add_flag(s_scan_list, LV_OBJ_FLAG_SCROLLABLE);   /* AP 多时要能滚 */
+    lv_obj_t *rf = lv_label_create(bar);
+    lv_label_set_text(rf, "刷新");
+    lv_obj_set_style_text_font(rf, &settings_18, 0);
+    lv_obj_set_style_text_color(rf, lv_color_hex(0x4C9EF5), 0);
+    lv_obj_set_style_pad_all(rf, 6, 0);
+    lv_obj_add_flag(rf, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(rf, on_refresh_cb, LV_EVENT_CLICKED, NULL);
 
-    /* 触发扫描 + 定时收结果 */
-    /* 先取一次（真机上可能还是 0，显示"扫描中"；模拟器里假数据会立刻出来） */
+    /* WiFi 总开关行 */
+    lv_obj_t *sw_row = lv_obj_create(root);
+    lv_obj_remove_style_all(sw_row);
+    lv_obj_set_width(sw_row, CARD_W);
+    lv_obj_set_height(sw_row, ROW_H + 8);
+    lv_obj_set_style_pad_left(sw_row, 18, 0);
+    lv_obj_set_style_pad_right(sw_row, 18, 0);
+    lv_obj_set_flex_flow(sw_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(sw_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *swl = lv_label_create(sw_row);
+    lv_label_set_text(swl, "WiFi");
+    lv_obj_set_style_text_font(swl, &settings_22, 0);
+    lv_obj_set_style_text_color(swl, C_TEXT, 0);
+    s_scan_sw = lv_switch_create(sw_row);
+    lv_obj_set_size(s_scan_sw, 60, 30);
+    lv_obj_set_style_bg_color(s_scan_sw, lv_color_hex(0x2B3240), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_scan_sw, lv_color_hex(0x3E8E5A), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    if (net_wifi_state() != NET_WIFI_IDLE) { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
+    else { s_wifi_on = false; }
+    lv_obj_add_event_cb(s_scan_sw, on_scan_sw, LV_EVENT_VALUE_CHANGED, NULL);
+
+    /* 当前网络 */
+    group_caption(root, "当前网络");
+    lv_obj_t *c1 = group_card(root, ROW_H + 2);
+    s_cur_box = lv_obj_create(c1);
+    lv_obj_remove_style_all(s_cur_box);
+    lv_obj_set_width(s_cur_box, LV_PCT(100));
+    lv_obj_set_height(s_cur_box, LV_PCT(100));
+    lv_obj_set_flex_flow(s_cur_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(s_cur_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* 可用网络 */
+    group_caption(root, "可用网络");
+    lv_obj_t *c2 = group_card(root, ROW_H * 6 + 5);
+    s_ap_box = lv_obj_create(c2);
+    lv_obj_remove_style_all(s_ap_box);
+    lv_obj_set_width(s_ap_box, LV_PCT(100));
+    lv_obj_set_height(s_ap_box, LV_PCT(100));
+    lv_obj_set_flex_flow(s_ap_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(s_ap_box, LV_OBJ_FLAG_SCROLLABLE);
+
     s_ap_n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
-    scan_fill();
     net_wifi_scan_start();
+    scan_refresh_ui();
     lv_timer_create(scan_tick, 200, NULL);
 }
 
@@ -610,23 +842,9 @@ static void scan_page_destroy(void)
     if (s_scan_root == NULL) { return; }
     lv_obj_delete(s_scan_root);
     s_scan_root = NULL;
-    s_scan_list = NULL;
-}
-
-void settings_page_open_scan(void)
-{
-    scan_page_build();
-}
-
-/* 模拟器/调试：直接弹出第 idx 个 AP 的密码层（正常由点击列表行触发） */
-void settings_page_test_pw(int idx)
-{
-    if (s_scan_root == NULL) { scan_page_build(); }
-    lv_event_cb_t saved = NULL;
-    (void)saved;
-    /* 构造一个等价事件：直接走 on_ap_click 的逻辑 */
-    extern void sim_open_pw(int);
-    sim_open_pw(idx);
+    s_cur_box = NULL;
+    s_ap_box = NULL;
+    s_scan_sw = NULL;
 }
 
 static void scan_back_cb(lv_event_t *e)
@@ -641,12 +859,21 @@ static void on_open_scan(lv_event_t *e)
     scan_page_build();
 }
 
+/* 调试/模拟器入口 */
+void settings_page_open_scan(void)
+{
+    scan_page_build();
+}
+
+void settings_page_test_pw(int idx)
+{
+    if (s_scan_root == NULL) { scan_page_build(); }
+    sim_open_pw(idx);
+}
 
 /* ================= 密码输入（LVGL 自带键盘，暗色） ================= */
 
-static lv_obj_t *s_pw_modal = NULL;
-static char      s_pw_ssid[33];
-static lv_obj_t *s_pw_ta = NULL;
+
 
 static void pw_close(void)
 {
