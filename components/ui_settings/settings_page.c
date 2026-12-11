@@ -631,6 +631,16 @@ static void scan_refresh_ui(void)
         const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
                            strcmp(s_aps[i].ssid, info.ssid) == 0);
         if (conn) { continue; }                 /* 已连的归"当前网络"，不重复列 */
+        if (lv_obj_get_child_count(s_ap_box) > 0) {
+            /* 行间分隔线（1px、左缩进 18） */
+            lv_obj_t *sp = lv_obj_create(s_ap_box);
+            lv_obj_remove_style_all(sp);
+            lv_obj_set_size(sp, LV_PCT(100), 1);
+            lv_obj_set_style_margin_left(sp, 18, 0);
+            lv_obj_set_style_bg_color(sp, C_LINE, 0);
+            lv_obj_set_style_bg_opa(sp, LV_OPA_COVER, 0);
+            lv_obj_remove_flag(sp, LV_OBJ_FLAG_CLICKABLE);
+        }
         scan_row(s_ap_box, &s_aps[i], false, (i == s_target_idx), i);
     }
 }
@@ -641,9 +651,17 @@ static void scan_tick(lv_timer_t *t)
     if (s_scan_root == NULL) { return; }
     static int ticks = 0;
     ticks++;
-    if (s_wifi_on && ticks % 3 == 0) {          /* 600ms 收一次结果 */
+    /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
+     *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
+     *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
+    if (s_wifi_on && s_ap_n == 0 && ticks % 3 == 0) {
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
-        if (n > 0) { s_ap_n = n; }
+        if (n > 0) {
+            s_ap_n = n;
+            ESP_LOGI(TAG, "scan got %d ap(s), first='%s' rssi=%d", n, s_aps[0].ssid, s_aps[0].rssi);
+        } else if (ticks % 15 == 0) {
+            ESP_LOGW(TAG, "scan still empty (state=%d)", (int)net_wifi_state());
+        }
     }
     /* ★★★ 2026-12-12 03:5x：**只在状态真的变了才重建列表**。
      *   原来每 200ms 无条件 scan_refresh_ui()（lv_obj_clean + 重建 ~36 个对象），
@@ -842,7 +860,7 @@ static void scan_page_build(void)
     lv_obj_set_flex_flow(s_ap_box, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(s_ap_box, LV_OBJ_FLAG_SCROLLABLE);
 
-    s_ap_n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
+    s_ap_n = 0;                     /* 交给 tick 取一次（get 会清空底层结果，绝不能多次取） */
     net_wifi_scan_start();
     scan_refresh_ui();
     lv_timer_create(scan_tick, 200, NULL);
