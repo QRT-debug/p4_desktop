@@ -36,6 +36,7 @@ static int                s_retry;
  *   否则 WIFI_EVENT_STA_DISCONNECTED 会走自动重连，把用户刚关掉的 WiFi 又连上
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
 static volatile bool      s_manual_off;
+static volatile bool      s_scan_done;   /* WIFI_EVENT_SCAN_DONE 置位；由 net_wifi_scan_done_take() 取走 */
 static char               s_ssid[33];
 static char               s_pass[64];
 
@@ -105,6 +106,9 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             xEventGroupSetBits(s_evt, BIT_FAILED);
             ESP_LOGE(TAG, "connect failed after %d retries", WIFI_MAX_RETRY);
         }
+
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
+        s_scan_done = true;             /* 只置标志，取结果交给 UI 侧（避免在 wifi 任务里做 SDIO 回读） */
 
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
@@ -234,6 +238,13 @@ static int cmp_rssi(const void *a, const void *b)
     const net_wifi_ap_t *x = (const net_wifi_ap_t *)a;
     const net_wifi_ap_t *y = (const net_wifi_ap_t *)b;
     return (int)y->rssi - (int)x->rssi;      /* 强的在前 */
+}
+
+bool net_wifi_scan_done_take(void)
+{
+    const bool v = s_scan_done;
+    s_scan_done = false;
+    return v;
 }
 
 int net_wifi_scan_get(net_wifi_ap_t *out, int max)

@@ -13,3 +13,4 @@ esp_err_t_sim2 net_wifi_start(const char *ssid, const char *pass);
 esp_err_t_sim2 net_wifi_disconnect(void);
 esp_err_t_sim2 net_wifi_reconnect(void);
 int net_wifi_scan_get(net_wifi_ap_t *out, int max);
+bool net_wifi_scan_done_take(void);

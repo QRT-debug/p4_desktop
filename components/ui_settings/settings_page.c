@@ -619,12 +619,27 @@ static void scan_tick(lv_timer_t *t)
 {
     (void)t;
     if (s_scan_root == NULL) { return; }
+    /* ★★ 密码弹层打开时**完全停手**：之前 tick 还在刷下面的列表，键盘输入明显卡 */
+    if (s_pw_modal != NULL) { return; }
+
+    /* ★★ 连接超时：C6 侧不回报失败时状态会永远停在 CONNECTING（用户实测"一直卡在正在连接"）。
+     *   20 秒（40 × 500ms）没连上就判失败，并把目标行标红。 */
+    static int s_conn_ticks = 0;
+    if (net_wifi_state() == NET_WIFI_CONNECTING) {
+        if (++s_conn_ticks >= 40) {
+            ESP_LOGW(TAG, "connect timeout -> FAILED");
+            net_wifi_disconnect();
+            s_conn_ticks = 0;
+        }
+    } else {
+        s_conn_ticks = 0;
+    }
     static int ticks = 0;
     ticks++;
     /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
      *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
      *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
-    if (s_wifi_on && s_ap_n == 0 && ticks % 2 == 0) {   /* ★ 每 1 秒探一次（2 秒太晚，用户以为"列表没东西"）：
+    if (s_wifi_on && s_ap_n == 0 && net_wifi_scan_done_take()) {   /* ★ 事件驱动：扫完才取，平时不碰 SDIO（轮询会卡）
                                                *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) {

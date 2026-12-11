@@ -53,6 +53,9 @@ esp_err_t net_wifi_scan_start(void);
 /** 取扫描结果，返回实际条数（按信号强度降序） */
 int net_wifi_scan_get(net_wifi_ap_t *out, int max);
 
+/** 扫描完成事件：取走一次"刚扫完"标志（事件驱动，不用轮询 C6） */
+bool net_wifi_scan_done_take(void);
+
 /** 断开当前连接（图标会立即变"未连接"） */
 esp_err_t net_wifi_disconnect(void);
 
