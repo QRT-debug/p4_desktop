@@ -77,6 +77,9 @@ static lv_obj_t *s_pw_modal;
 static char      s_pw_ssid[33];
 static lv_obj_t *s_pw_ta;
 static lv_obj_t *s_pw_hint;
+/* WiFi 总开关：设置页与可用网络页**共用这一个**（之前各存一份 ⇒ 两处状态错乱） */
+static bool s_wifi_on = true;
+static lv_obj_t *s_scan_sw = NULL;    /* 可用网络页的开关（设置页改开关时同步它） */
 static void pw_close(void);
 static void mask_click_cb(lv_event_t *e);
 static void scan_page_destroy(void);
@@ -197,12 +200,18 @@ static void on_bri_changed(lv_event_t *e)
 static void on_wifi_switch(lv_event_t *e)
 {
     lv_obj_t *sw = lv_event_get_target(e);
-    if (lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+    s_wifi_on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    if (s_wifi_on) {
         net_wifi_reconnect();
         ESP_LOGI(TAG, "wifi switch: reconnect");
     } else {
         net_wifi_disconnect();
         ESP_LOGI(TAG, "wifi switch: disconnect");
+    }
+    /* 同步可用网络页的开关（如果开着） */
+    if (s_scan_sw != NULL) {
+        if (s_wifi_on) { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
+        else { lv_obj_remove_state(s_scan_sw, LV_STATE_CHECKED); }
     }
     /* ★★★ 2026-12-12 03:4x：**绝对不要在这里调 settings_page_refresh()**！
      *   事件回调已持有 LVGL 锁（非递归），而 refresh 内部会再 lock(-1) ⇒ 自锁 ⇒
@@ -293,6 +302,7 @@ static void page_build(void)
 
             lv_obj_t *sw = lv_switch_create(g);
             lv_obj_set_size(sw, 56, 28);
+            if (s_wifi_on) { lv_obj_add_state(sw, LV_STATE_CHECKED); }
             lv_obj_set_style_bg_color(sw, lv_color_hex(0x2B3240), LV_PART_MAIN);
             lv_obj_set_style_bg_color(sw, lv_color_hex(0x3E8E5A), LV_PART_INDICATOR | LV_STATE_CHECKED);
             lv_obj_add_event_cb(sw, on_wifi_switch, LV_EVENT_VALUE_CHANGED, NULL);
@@ -484,11 +494,8 @@ static int  s_ap_n = 0;
 static lv_obj_t *s_scan_root = NULL;
 static lv_obj_t *s_cur_box = NULL;    /* 当前网络卡内容 */
 static lv_obj_t *s_ap_box  = NULL;    /* 可用网络卡内容 */
-static lv_obj_t *s_scan_sw = NULL;    /* 总开关 */
 static int  s_target_idx = -1;        /* 正在连接/失败的目标 AP 下标 */
-static bool s_scanned_once = false;   /* 进入本页后是否已扫过一轮（决定"扫描中"/"未找到网络"） */
-static bool s_wifi_on = true;
-
+static bool s_scanned_once = false;
 static void scan_refresh_ui(void);
 
 /* 一行 AP：名字 + 右侧(信号/状态)。返回行对象 */
@@ -659,7 +666,8 @@ static void scan_tick(lv_timer_t *t)
     /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
      *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
      *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
-    if (s_wifi_on && s_ap_n == 0) {          /* 每次 tick 都探（net_wifi_scan_get 已改为非阻塞） */
+    if (s_wifi_on && s_ap_n == 0 && ticks % 4 == 0) {   /* ★ 每 2 秒才探一次：
+                                               *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) {
             s_ap_n = n;
@@ -762,6 +770,11 @@ static void on_scan_sw(lv_event_t *e)
         net_wifi_scan_start();
     } else {
         net_wifi_disconnect();
+    }
+    /* 同步设置主页的开关 */
+    if (s_wifi_sw != NULL) {
+        if (s_wifi_on) { lv_obj_add_state(s_wifi_sw, LV_STATE_CHECKED); }
+        else { lv_obj_remove_state(s_wifi_sw, LV_STATE_CHECKED); }
     }
     scan_refresh_ui();
 }
