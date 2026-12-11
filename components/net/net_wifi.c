@@ -32,6 +32,10 @@ static SemaphoreHandle_t  s_lock;
 static net_wifi_state_t   s_state = NET_WIFI_IDLE;
 static net_wifi_info_t    s_info;
 static int                s_retry;
+/* ★ 2026-12-12：用户手动关掉 WiFi 时置 true。
+ *   否则 WIFI_EVENT_STA_DISCONNECTED 会走自动重连，把用户刚关掉的 WiFi 又连上
+ *   （用户实测："wifi 图标怎么会自动开启"）。 */
+static volatile bool      s_manual_off;
 static char               s_ssid[33];
 static char               s_pass[64];
 
@@ -86,6 +90,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         esp_wifi_connect();
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_manual_off) {                 /* 用户手动关：绝不自动重连 */
+            state_set(NET_WIFI_FAILED);
+            ESP_LOGI(TAG, "disconnected (manual off, no retry)");
+            return;
+        }
         if (s_retry < WIFI_MAX_RETRY) {
             s_retry++;
             state_set(NET_WIFI_CONNECTING);
@@ -175,6 +184,7 @@ static void net_wifi_task(void *arg)
 
 esp_err_t net_wifi_start(const char *ssid, const char *pass)
 {
+    s_manual_off = false;      /* 主动发起连接：允许自动重连 */
     if (ssid == NULL || ssid[0] == '\0') {
         ESP_LOGW(TAG, "SSID empty -> WiFi disabled (menuconfig: p4_desktop config)");
         return ESP_ERR_INVALID_ARG;
@@ -260,6 +270,7 @@ esp_err_t net_wifi_disconnect(void)
     if (s_state == NET_WIFI_IDLE) {
         return ESP_ERR_INVALID_STATE;
     }
+    s_manual_off = true;
     esp_wifi_disconnect();
     s_state = NET_WIFI_FAILED;          /* 不再自动重连，等用户手动开 */
     s_retry = 0;
@@ -269,6 +280,8 @@ esp_err_t net_wifi_disconnect(void)
 
 esp_err_t net_wifi_reconnect(void)
 {
+    s_manual_off = false;               /* 用户主动开：允许连 */
+    s_retry = 0;
     if (s_ssid[0] == 0) {
         return ESP_ERR_INVALID_STATE;   /* 还没配过 SSID */
     }
