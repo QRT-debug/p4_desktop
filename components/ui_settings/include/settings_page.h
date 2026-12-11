@@ -17,6 +17,8 @@ bool settings_page_visible(void);
 void settings_page_refresh(void);
 /* 播放器改了音量后反向同步设置页（若设置页正在显示） */
 void settings_page_set_volume(int pct);
+/* 启动时读"深色模式"偏好（NVS）；main 用它决定初始主题 */
+bool settings_load_dark(void);
 
 #ifdef __cplusplus
 }

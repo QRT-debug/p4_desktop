@@ -612,7 +612,8 @@ void app_main(void)
     board_sd_hotplug_start();
 
     if (ui_lock()) {
-        ui_theme_set(&UI_THEME_LIGHT, NULL);   /* 白色主题（2026-12-09 用户要求从暗色换回） */
+        /* ★ 2026-12-12：按设置页保存的"深色模式"偏好决定初始主题（默认浅色）。 */
+        ui_theme_set(settings_load_dark() ? &UI_THEME_DARK : &UI_THEME_LIGHT, NULL);
         /* ★ 2026-12-09：播放页换成 AiDoGUI 导出的界面（generated/ui_player）。
          *   旧的手写界面 components/player/player_page.c **保留不删**，需要时把下面
          *   两段对调即可切回（宏 UI_USE_AIDO_PLAYER 控制）。 */

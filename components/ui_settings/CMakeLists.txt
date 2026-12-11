@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "settings_page.c"
-         "fonts/settings_20.c"
-         "fonts/settings_28.c"
+         "fonts/settings_18.c"
+         "fonts/settings_22.c"
     INCLUDE_DIRS "include"
-    REQUIRES lvgl board ui_player
+    REQUIRES lvgl board ui_player ui_theme net spi_flash
 )

@@ -32,7 +32,11 @@ if(NOT EXISTS "${LVGL_DIR}/lvgl.h")
     message(FATAL_ERROR "找不到 LVGL 源码：${LVGL_DIR}（先让板子工程拉过组件）")
 endif()
 
-set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_LIST_DIR}/lv_conf.h" CACHE FILEPATH "" FORCE)
+# ★ 2026-12-12：**不要设 LV_BUILD_CONF_PATH**。
+#   LVGL 的 CMake 会把它变成 -DLV_CONF_PATH=\"C:/...\"（带转义引号），
+#   在 Windows 的 cmd/ninja 下 gcc 解析失败 —— 表现为"FAILED 但没有任何编译错误"。
+#   改用 LV_CONF_INCLUDE_SIMPLE + include 路径（sim 目录里有 lv_conf.h）。
+# set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_LIST_DIR}/lv_conf.h" CACHE FILEPATH "" FORCE)
 add_subdirectory("${LVGL_DIR}" "${CMAKE_BINARY_DIR}/lvgl")
 
 # LVGL 的 SDL 驱动内部是 #include "SDL2/SDL.h"，所以要暴露 mingw 的 include 根目录
@@ -239,4 +243,28 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
                     "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
                     "$<TARGET_FILE_DIR:p4_sim_uiplayer>")
     endif()
+endif()
+
+# ---------------------------------------------------------------- 设置页模拟器
+# 只编 settings_page.c + 它自己的字库；板级依赖用 shim/*.h + stubs_settings.c 顶掉。
+add_executable(p4_sim_settings
+    main_settings.c
+    stubs_settings.c
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/settings_page.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/fonts/settings_18.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/fonts/settings_22.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme/ui_theme.c"
+)
+target_include_directories(p4_sim_settings PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme/include"
+)
+target_compile_definitions(p4_sim_settings PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_settings PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_settings POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_settings>")
 endif()

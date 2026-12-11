@@ -1,0 +1,8 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+typedef enum { NET_WIFI_IDLE=0, NET_WIFI_CONNECTING, NET_WIFI_CONNECTED, NET_WIFI_FAILED } net_wifi_state_t;
+typedef struct { char ip[16]; char ssid[33]; int rssi; } net_wifi_info_t;
+net_wifi_state_t net_wifi_state(void);
+bool net_wifi_get_info(net_wifi_info_t *out);
+const char *net_wifi_state_text(net_wifi_state_t st);
