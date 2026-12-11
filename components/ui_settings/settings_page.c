@@ -193,7 +193,13 @@ static void on_wifi_switch(lv_event_t *e)
         net_wifi_disconnect();
         ESP_LOGI(TAG, "wifi switch: disconnect");
     }
-    settings_page_refresh();
+    /* ★★★ 2026-12-12 03:4x：**绝对不要在这里调 settings_page_refresh()**！
+     *   事件回调已持有 LVGL 锁（非递归），而 refresh 内部会再 lock(-1) ⇒ 自锁 ⇒
+     *   LVGL 任务卡死 ⇒ 看门狗复位（用户实测"点开关就崩溃"）。
+     *   本回调已持锁，直接改控件即可。 */
+    if (s_wifi_l) {
+        lv_label_set_text(s_wifi_l, net_wifi_state_text(net_wifi_state()));
+    }
 }
 
 /* 兼容旧接口（深色开关已去掉，固定暗色） */
