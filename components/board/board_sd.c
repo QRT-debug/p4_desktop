@@ -153,6 +153,23 @@ static esp_err_t sd_mount_impl(bool power_cycle)
         return ESP_ERR_TIMEOUT;
     }
 
+    /* ★★★ 2026-12-12 02:4x：**冷启动等卡醒**（放在最底层、持锁执行，覆盖所有调用路径）。
+     *   实测：卡从上电到响应 ≈7 秒；2.5s 就握手的话，ACMD41 轮询 3.06s 后报 0x107
+     *   （该上限在 sdmmc 的轮询循环里，host.command_timeout_ms 管不到）。
+     *   ★ 之前只加在 hotplug 分支 —— 被 board_diag / 播放器的早期 mount 抢先，
+     *     等到 hotplug 时 noc_tries 已非 0，等待被跳过 ⇒ 4 次尝试全失败。
+     *   static 标志保证**只等一次**（启动 10 秒内的第一次挂载）。 */
+    {
+        static bool s_boot_wait_done = false;
+        if (!s_boot_wait_done) {
+            s_boot_wait_done = true;
+            if (esp_timer_get_time() < 10 * 1000 * 1000) {
+                ESP_LOGI(TAG, "cold boot: wait 6s for card self-init");
+                vTaskDelay(pdMS_TO_TICKS(6000));
+            }
+        }
+    }
+
     if (s_card != NULL) {
         if (!s_lost) {
             out = ESP_OK;                   /* 幂等 */
@@ -437,16 +454,6 @@ static void sd_hotplug_task(void *arg)
              *   改 host.command_timeout_ms 管不到它（那个只作用于单条命令）。
              *   ⇒ 唯一有效的做法：冷启动时**先等 6 秒**，等卡自己醒过来再挂，一次成功。
              *   （热启动/插拔不走这条等待，不会变慢。） */
-            /* ★ 2026-12-12 02:4x：**不用 esp_reset_reason()**。
-             *   实测发现：抓日志时 PC 打开串口会触发一次 USB 复位，
-             *   reset_reason 从 POWERON 变成 "USB 串口复位" ⇒ 条件永远不成立，
-             *   6 秒等待从未执行（attempt 1 依然 3.06s 超时）。
-             *   改用"启动后 10 秒内的第一次挂载"：冷/热启动都等，
-             *   运行中热插卡（时间早已 >10s）不受影响。 */
-            if (noc_tries == 0 && esp_timer_get_time() < 10 * 1000 * 1000) {
-                ESP_LOGI(TAG, "cold boot: wait 6s for card self-init before first mount");
-                vTaskDelay(pdMS_TO_TICKS(6000));
-            }
             esp_err_t e = (noc_tries++ == 0) ? board_sd_mount() : board_sd_mount_quick();
             if (e == ESP_OK) {
                 noc_tries = 0;
