@@ -995,7 +995,7 @@ void sim_open_pw(int idx)
     lv_obj_set_style_text_font(hint, &settings_18, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xE05A5A), 0);
     lv_textarea_set_one_line(ta, true);
-    lv_textarea_set_password_mode(ta, true);
+    lv_textarea_set_password_mode(ta, false);   /* 用户要求明文显示（自家设备，不遮） */
     lv_textarea_set_placeholder_text(ta, "请输入密码");
     lv_obj_set_style_bg_color(ta, C_BG, 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);

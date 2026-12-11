@@ -36,7 +36,8 @@ static int                s_retry;
  *   否则 WIFI_EVENT_STA_DISCONNECTED 会走自动重连，把用户刚关掉的 WiFi 又连上
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
 static volatile bool      s_manual_off;
-static volatile bool      s_scan_done;   /* WIFI_EVENT_SCAN_DONE 置位；由 net_wifi_scan_done_take() 取走 */
+static volatile bool      s_scan_done;
+static bool               s_task_up;   /* wifi 初始化任务只建一次 */   /* WIFI_EVENT_SCAN_DONE 置位；由 net_wifi_scan_done_take() 取走 */
 static char               s_ssid[33];
 static char               s_pass[64];
 
@@ -201,17 +202,32 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
     }
 
     snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
-    if (pass != NULL) {
-        snprintf(s_pass, sizeof(s_pass), "%s", pass);
+    /* 无条件覆盖：开放网络传 "" 时必须把旧密码清掉，否则会拿上个网络���密码去连 */
+    snprintf(s_pass, sizeof(s_pass), "%s", pass ? pass : "");
+
+    /* ★★★ 2026-12-12 04:3x：**已启动时不能只"不建任务"就算完** ——
+     *   任务里的 esp_wifi_set_config 不会重跑，esp_wifi_connect() 用的还是**上一次**的 SSID，
+     *   于是"从列表里选任何网络都连不上/连回原来那个"（用户实测"连接失败"）。
+     *   已启动就**直接改配置再连**。 */
+    if (s_task_up) {
+        wifi_config_t cfg = { 0 };
+        memcpy(cfg.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(cfg.sta.ssid)));
+        memcpy(cfg.sta.password, s_pass, strnlen(s_pass, sizeof(cfg.sta.password)));
+        esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+        if (e != ESP_OK) {
+            ESP_LOGE(TAG, "set_config(%s) failed: %s", s_ssid, esp_err_to_name(e));
+            return e;
+        }
+        state_set(NET_WIFI_CONNECTING);
+        s_retry = 0;
+        s_manual_off = false;
+        ESP_LOGI(TAG, "reconfig -> %s, connecting", s_ssid);
+        return esp_wifi_connect();
     }
 
-    /* 幂等：任务已建过就不再建第二个（否则会重复 esp_wifi_init -> abort） */
-    static bool s_task_up = false;
-    if (!s_task_up) {
-        BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
-        if (ok != pdPASS) return ESP_ERR_NO_MEM;
-        s_task_up = true;
-    }
+    BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
+    if (ok != pdPASS) return ESP_ERR_NO_MEM;
+    s_task_up = true;
 
     /* 任务还没跑到 STA_START，先把状态置为"连接中"，
      * 避免 UI 上短暂闪一下"未配置" */
