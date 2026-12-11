@@ -645,7 +645,18 @@ static void scan_tick(lv_timer_t *t)
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) { s_ap_n = n; }
     }
-    scan_refresh_ui();                          /* 状态每轮都刷（连接中会变） */
+    /* ★★★ 2026-12-12 03:5x：**只在状态真的变了才重建列表**。
+     *   原来每 200ms 无条件 scan_refresh_ui()（lv_obj_clean + 重建 ~36 个对象），
+     *   拖动滚动时列表被反复销毁重建 ⇒ 用户实测"滑动好卡"。 */
+    static net_wifi_state_t last_st = (net_wifi_state_t)0xFF;
+    static int last_n = -1, last_tg = -2;
+    const net_wifi_state_t st = net_wifi_state();
+    if (st != last_st || s_ap_n != last_n || s_target_idx != last_tg) {
+        scan_refresh_ui();
+        last_st = st;
+        last_n  = s_ap_n;
+        last_tg = s_target_idx;
+    }
 }
 
 /* 点"当前网络"：弹断开确认 */
