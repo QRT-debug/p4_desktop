@@ -51,7 +51,7 @@ static lv_obj_t *s_dev_up  = NULL;
 #define C_DOT_AUD lv_color_hex(0x4CD08A)   /* 音频 绿 */
 #define C_DOT_DEV lv_color_hex(0xA666F1)   /* 设备 紫 */
 
-#define ROW_H   44
+#define ROW_H   40   /* 44 时整页 595px 溢出，底部"运行"被切；压到 40 后 559px */
 #define CARD_W  (s_scr_w - 48)
 
 static int32_t s_scr_w = 1024;
@@ -253,8 +253,14 @@ static void page_build(void)
         row_sep(c_net);
         lv_obj_t *r3 = make_row(c_net, C_DOT_NET, "可用网络");
         {
-            lv_obj_t *v = row_value(r3, ">");
-            (void)v;
+            /* ★ 2026-12-12：">" 之前用 row_value（18px、靠右贴边）显得又小又"乱入"。
+             *   改成和标题同字号（22px）、固定小宽度、右对齐。 */
+            lv_obj_t *v = lv_label_create(r3);
+            lv_label_set_text(v, ">");
+            lv_obj_set_style_text_font(v, &settings_22, 0);
+            lv_obj_set_style_text_color(v, C_SUB, 0);
+            lv_obj_set_width(v, 14);
+            lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
             /* 整行可点：点了进扫描列表 */
             lv_obj_add_flag(r3, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_event_cb(r3, on_open_scan, LV_EVENT_CLICKED, NULL);
