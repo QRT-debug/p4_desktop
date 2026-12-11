@@ -98,3 +98,7 @@ CONFIG_LV_USE_PPA=n
 #   ★ 教训：**删/换 sdkconfig 前，先确认 defaults 里没有漏掉的开关**。
 CONFIG_BOARD_DIAG_ENABLE=y
 CONFIG_BOARD_DIAG_WAV_PLAYER=y
+
+# WiFi（之前只写在 sdkconfig 里，删 sdkconfig 会丢 —— 2026-12-12 补进 defaults）
+CONFIG_APP_WIFI_SSID="CU_zruk"
+CONFIG_APP_WIFI_PASSWORD=""

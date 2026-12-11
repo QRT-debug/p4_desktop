@@ -46,6 +46,10 @@ static char               s_pass[64];
 
 static void state_set(net_wifi_state_t st)
 {
+    /* ★★★ 2026-12-12 05:0x：**s_lock 可能还没创建**（SSID 为空时 net_wifi_start 提前返回，
+     *   锁没建，但 main 仍然启动了 net_status_task ⇒ xQueueSemaphoreTake(NULL) ⇒ assert 崩溃，
+     *   coredump 现场：net_wifi_state -> queue.c:1709。所有访问点都要先判空。 */
+    if (s_lock == NULL) { s_state = st; return; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_state = st;
     xSemaphoreGive(s_lock);
@@ -53,6 +57,7 @@ static void state_set(net_wifi_state_t st)
 
 net_wifi_state_t net_wifi_state(void)
 {
+    if (s_lock == NULL) { return s_state; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     net_wifi_state_t st = s_state;
     xSemaphoreGive(s_lock);
@@ -63,6 +68,7 @@ bool net_wifi_get_info(net_wifi_info_t *out)
 {
     if (out == NULL) return false;
     bool ok;
+    if (s_lock == NULL) { *out = s_info; return s_state == NET_WIFI_CONNECTED; }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     *out = s_info;
     ok = (s_state == NET_WIFI_CONNECTED);
