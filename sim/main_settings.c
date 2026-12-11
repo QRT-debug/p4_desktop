@@ -98,13 +98,13 @@ int main(int argc, char **argv)
     printf("[sim] renderer=%p\n", (void *)ren);
 
     const uint32_t t0 = SDL_GetTicks();
-    const uint32_t run_ms = (shot != NULL) ? 1200u : 600000u;
+    const uint32_t run_ms = (shot != NULL) ? 2500u : 600000u;   /* 等扫描结果（500ms tick） */
     bool shot_done = false;
 
     while (SDL_GetTicks() - t0 < run_ms) {
         lv_timer_handler();
         SDL_Delay(5);
-        if (shot != NULL && !shot_done && SDL_GetTicks() - t0 > 800u) {
+        if (shot != NULL && !shot_done && SDL_GetTicks() - t0 > 2000u) {
             if (ren != NULL) { save_shot(ren, shot); }
             shot_done = true;
             break;

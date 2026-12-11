@@ -241,6 +241,8 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
     if (out == NULL || max <= 0 || s_state == NET_WIFI_IDLE) {
         return 0;
     }
+    /* ★ 先用非阻塞的 get_ap_num 探一下：扫描还没出结果就立刻返回 0，
+     *   否则 get_ap_records 会**阻塞到扫描完成**（在 LVGL 任务里调 = 卡界面）。 */
     uint16_t num = 0;
     if (esp_wifi_scan_get_ap_num(&num) != ESP_OK || num == 0) {
         return 0;

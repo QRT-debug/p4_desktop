@@ -659,7 +659,7 @@ static void scan_tick(lv_timer_t *t)
     /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
      *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
      *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
-    if (s_wifi_on && s_ap_n == 0 && ticks % 3 == 0) {
+    if (s_wifi_on && s_ap_n == 0) {          /* 每次 tick 都探（net_wifi_scan_get 已改为非阻塞） */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) {
             s_ap_n = n;
@@ -870,7 +870,7 @@ static void scan_page_build(void)
     s_target_idx = -1;
     net_wifi_scan_start();
     scan_refresh_ui();
-    lv_timer_create(scan_tick, 200, NULL);
+    lv_timer_create(scan_tick, 500, NULL);   /* 500ms：200ms 时拖动滚动会明显加重负担 */
 }
 
 static void scan_page_destroy(void)
@@ -904,6 +904,11 @@ void settings_page_open_scan(void)
 void settings_page_test_pw(int idx)
 {
     if (s_scan_root == NULL) { scan_page_build(); }
+    /* 调试入口是"立刻"弹层，tick 还没跑，先手动取一次数据 */
+    if (s_ap_n == 0) {
+        s_ap_n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
+        scan_refresh_ui();
+    }
     sim_open_pw(idx);
 }
 
@@ -980,7 +985,7 @@ void sim_open_pw(int idx)
     /* 卡片 */
     lv_obj_t *card = lv_obj_create(m);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 700, 380);
+    lv_obj_set_size(card, 700, 450);   /* 标题+输入框+提示+键盘(250) 要 450，380 会把键盘挤出卡片 */
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, C_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
