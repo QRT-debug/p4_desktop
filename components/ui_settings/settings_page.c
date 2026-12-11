@@ -51,8 +51,8 @@ static lv_obj_t *s_dev_up  = NULL;
 #define C_DOT_AUD lv_color_hex(0x4CD08A)   /* 音频 绿 */
 #define C_DOT_DEV lv_color_hex(0xA666F1)   /* 设备 紫 */
 
-#define ROW_H   40   /* 44 时整页 595px 溢出，底部"运行"被切；压到 40 后 559px */
-#define CARD_W  (s_scr_w - 48)
+#define ROW_H   48   /* 手机的行约 48-56；40 太挤（用户"每个行比较宽"） */
+#define CARD_W  (s_scr_w - 8)    /* 左右各 4：实测 24→8 只差 9px 肉眼不可见，这里直接贴边 */
 
 static int32_t s_scr_w = 1024;
 
@@ -93,8 +93,8 @@ static lv_obj_t *make_row(lv_obj_t *card, lv_color_t dot_col, const char *title)
     lv_obj_remove_style_all(r);
     lv_obj_set_width(r, LV_PCT(100));
     lv_obj_set_height(r, ROW_H);
-    lv_obj_set_style_pad_left(r, 18, 0);
-    lv_obj_set_style_pad_right(r, 18, 0);
+    lv_obj_set_style_pad_left(r, 24, 0);
+    lv_obj_set_style_pad_right(r, 24, 0);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     /* 两端对齐 + 交叉轴居中 ⇒ 圆点/标题/值 自动一条线 */
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -141,7 +141,7 @@ static void row_sep(lv_obj_t *card)
     lv_obj_t *s = lv_obj_create(card);
     lv_obj_remove_style_all(s);
     lv_obj_set_size(s, CARD_W - 48, 1);
-    lv_obj_set_style_margin_left(s, 18, 0);
+    lv_obj_set_style_margin_left(s, 24, 0);
     lv_obj_set_style_bg_color(s, C_LINE, 0);
     lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s, LV_OBJ_FLAG_CLICKABLE);
@@ -246,8 +246,8 @@ static void page_build(void)
     lv_obj_set_size(root, SCR_W, SCR_H);
     lv_obj_set_style_bg_color(root, C_BG, 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_left(root, 24, 0);
-    lv_obj_set_style_pad_right(root, 24, 0);
+    lv_obj_set_style_pad_left(root, 4, 0);
+    lv_obj_set_style_pad_right(root, 4, 0);
     lv_obj_set_style_pad_top(root, 12, 0);
     lv_obj_set_style_pad_row(root, 10, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
@@ -464,8 +464,8 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
     lv_obj_remove_style_all(r);
     lv_obj_set_width(r, LV_PCT(100));
     lv_obj_set_height(r, ROW_H);
-    lv_obj_set_style_pad_left(r, 18, 0);
-    lv_obj_set_style_pad_right(r, 18, 0);
+    lv_obj_set_style_pad_left(r, 24, 0);
+    lv_obj_set_style_pad_right(r, 24, 0);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -547,8 +547,8 @@ static void scan_refresh_ui(void)
         lv_obj_remove_style_all(r);
         lv_obj_set_width(r, LV_PCT(100));
         lv_obj_set_height(r, ROW_H);
-        lv_obj_set_style_pad_left(r, 18, 0);
-        lv_obj_set_style_pad_right(r, 18, 0);
+        lv_obj_set_style_pad_left(r, 24, 0);
+        lv_obj_set_style_pad_right(r, 24, 0);
         lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -606,7 +606,7 @@ static void scan_refresh_ui(void)
             lv_obj_t *sp = lv_obj_create(s_ap_box);
             lv_obj_remove_style_all(sp);
             lv_obj_set_size(sp, LV_PCT(100), 1);
-            lv_obj_set_style_margin_left(sp, 18, 0);
+            lv_obj_set_style_margin_left(sp, 24, 0);
             lv_obj_set_style_bg_color(sp, C_LINE, 0);
             lv_obj_set_style_bg_opa(sp, LV_OPA_COVER, 0);
             lv_obj_remove_flag(sp, LV_OBJ_FLAG_CLICKABLE);
@@ -751,8 +751,8 @@ static void scan_page_build(void)
     lv_obj_set_size(root, s_scr_w, lv_display_get_vertical_resolution(NULL));
     lv_obj_set_style_bg_color(root, C_BG, 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_left(root, 24, 0);
-    lv_obj_set_style_pad_right(root, 24, 0);
+    lv_obj_set_style_pad_left(root, 4, 0);
+    lv_obj_set_style_pad_right(root, 4, 0);
     lv_obj_set_style_pad_top(root, 12, 0);
     lv_obj_set_style_pad_row(root, 8, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
