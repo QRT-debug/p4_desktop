@@ -456,7 +456,21 @@ static int  s_target_idx = -1;        /* 正在连接/失败的目标 AP 下标 
 static bool s_scanned_once = false;
 static void scan_refresh_ui(void);
 
+/* ★★ 照 S31 scene_system.c 的经验：lv_label_set_text 不比较内容，同串也标脏；
+ *   每帧全量 set 会撞 LVGL 脏区上限（max=16），溢出后退化成整屏同步 —— 这是滚动卡的根因。 */
+static void set_text_if_changed(lv_obj_t *lbl, const char *s)
+{
+    if (lbl == NULL || s == NULL) { return; }
+    const char *old = lv_label_get_text(lbl);
+    if (old == NULL || strcmp(old, s) != 0) {
+        lv_label_set_text(lbl, s);
+    }
+}
+
 /* 一行 AP：名字 + 右侧(信号/状态)。返回行对象 */
+static lv_obj_t *s_ap_badge[WIFI_MAX_AP];   /* 每行的状态 label（刷新只改字，不重建） */
+static lv_obj_t *s_ap_name[WIFI_MAX_AP];    /* 每行的 SSID label */
+
 static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected,
                           bool is_target, int idx)
 {
@@ -474,6 +488,7 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
 
     lv_obj_t *nm = lv_label_create(r);
     lv_label_set_text(nm, ap->ssid[0] ? ap->ssid : "(隐藏网络)");
+    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_name[idx] = nm; }
     lv_obj_set_style_text_font(nm, &settings_22, 0);
     lv_obj_set_style_text_color(nm, C_TEXT, 0);
 
@@ -497,12 +512,11 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
     } else if (is_target && st == NET_WIFI_FAILED) {
         badge = "连接失败"; badge_col = 0xE05A5A;
     }
-    if (badge) {
-        lv_obj_t *bl = lv_label_create(rg);
-        lv_label_set_text(bl, badge);
-        lv_obj_set_style_text_font(bl, &settings_18, 0);
-        lv_obj_set_style_text_color(bl, lv_color_hex(badge_col), 0);
-    }
+    lv_obj_t *bl = lv_label_create(rg);          /* 始终建，状态为空时改字即可 */
+    lv_label_set_text(bl, badge ? badge : "");
+    lv_obj_set_style_text_font(bl, &settings_18, 0);
+    lv_obj_set_style_text_color(bl, lv_color_hex(badge_col), 0);
+    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_badge[idx] = bl; }
 
     const int rssi = ap->rssi;
     const int lit = (rssi > -55) ? 3 : (rssi > -68) ? 2 : 1;
@@ -577,49 +591,92 @@ static void scan_refresh_ui(void)
         lv_obj_set_style_pad_all(l, 18, 0);
     }
 
-    /* ---- 可用网络：除当前已连的那条以外全部列出 ---- */
+    /* ---- 可用网络：除当前已连的那条以外全部列出 ----
+     * ★★ 关键性能改动（照 S31 经验）：**数量不变时只改文字，绝不 lv_obj_clean 重建**。
+     *   重建会让 LVGL 脏区数量爆到上限（max=16），溢出后 flush 退化成整屏同步 ⇒ 滚动只有 10fps。 */
     if (!s_wifi_on) {
-        lv_obj_t *l = lv_label_create(s_ap_box);
-        lv_label_set_text(l, "WiFi 已关闭");
-        lv_obj_set_style_text_font(l, &settings_18, 0);
-        lv_obj_set_style_text_color(l, C_SUB, 0);
-        lv_obj_set_style_pad_all(l, 18, 0);
+        if (lv_obj_get_child_count(s_ap_box) != 1) {
+            lv_obj_clean(s_ap_box);
+            lv_obj_t *l = lv_label_create(s_ap_box);
+            lv_label_set_text(l, "WiFi 已关闭");
+            lv_obj_set_style_text_font(l, &settings_18, 0);
+            lv_obj_set_style_text_color(l, C_SUB, 0);
+            lv_obj_set_style_pad_all(l, 18, 0);
+        }
         return;
     }
     if (!net_wifi_ready()) {
-        lv_obj_t *l = lv_label_create(s_ap_box);
-        lv_label_set_text(l, "WiFi 启动中");
-        lv_obj_set_style_text_font(l, &settings_18, 0);
-        lv_obj_set_style_text_color(l, C_SUB, 0);
-        lv_obj_set_style_pad_all(l, 18, 0);
+        if (lv_obj_get_child_count(s_ap_box) != 1) {
+            lv_obj_clean(s_ap_box);
+            lv_obj_t *l = lv_label_create(s_ap_box);
+            lv_label_set_text(l, "WiFi 启动中");
+            lv_obj_set_style_text_font(l, &settings_18, 0);
+            lv_obj_set_style_text_color(l, C_SUB, 0);
+            lv_obj_set_style_pad_all(l, 18, 0);
+        }
         return;
     }
     if (s_ap_n == 0) {
+        const char *msg = s_scanned_once ? "未找到网络" : "扫描中";
+        if (lv_obj_get_child_count(s_ap_box) == 1) {
+            lv_obj_t *c = lv_obj_get_child(s_ap_box, 0);
+            if (c != NULL && lv_obj_check_type(c, &lv_label_class)) {
+                set_text_if_changed(c, msg);
+                return;
+            }
+        }
+        lv_obj_clean(s_ap_box);
         lv_obj_t *l = lv_label_create(s_ap_box);
-        /* 如果：已经开始扫过一轮还没结果 —— 显示"未找到网络"；
-         * 首次进入（还没扫完）显示"扫描中" */
-        if (s_wifi_on) { s_scanned_once = true; }
-        lv_label_set_text(l, s_scanned_once ? "未找到网络" : "扫描中");
+        lv_label_set_text(l, msg);
         lv_obj_set_style_text_font(l, &settings_18, 0);
         lv_obj_set_style_text_color(l, C_SUB, 0);
         lv_obj_set_style_pad_all(l, 18, 0);
         return;
     }
+
+    /* 当前可见行（排除已连的那条） */
+    int visible = 0;
     for (int i = 0; i < s_ap_n; i++) {
         const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
                            strcmp(s_aps[i].ssid, info.ssid) == 0);
-        if (conn) { continue; }                 /* 已连的归"当前网络"，不重复列 */
-        if (lv_obj_get_child_count(s_ap_box) > 0) {
-            /* 行间分隔线（1px、左缩进 18） */
-            lv_obj_t *sp = lv_obj_create(s_ap_box);
-            lv_obj_remove_style_all(sp);
-            lv_obj_set_size(sp, LV_PCT(100), 1);
-            lv_obj_set_style_margin_left(sp, 24, 0);
-            lv_obj_set_style_bg_color(sp, C_LINE, 0);
-            lv_obj_set_style_bg_opa(sp, LV_OPA_COVER, 0);
-            lv_obj_remove_flag(sp, LV_OBJ_FLAG_CLICKABLE);
+        if (!conn) { visible++; }
+    }
+    const int want_children = (visible > 0) ? (visible * 2 - 1) : 0;   /* 行 + 分隔线 */
+    const bool need_rebuild = (lv_obj_get_child_count(s_ap_box) != want_children);
+
+    if (need_rebuild) {
+        lv_obj_clean(s_ap_box);
+        bool first = true;
+        for (int i = 0; i < s_ap_n; i++) {
+            const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
+                               strcmp(s_aps[i].ssid, info.ssid) == 0);
+            if (conn) { continue; }
+            if (!first) {
+                lv_obj_t *sp = lv_obj_create(s_ap_box);
+                lv_obj_remove_style_all(sp);
+                lv_obj_set_size(sp, LV_PCT(100), 1);
+                lv_obj_set_style_margin_left(sp, 24, 0);
+                lv_obj_set_style_bg_color(sp, C_LINE, 0);
+                lv_obj_set_style_bg_opa(sp, LV_OPA_COVER, 0);
+                lv_obj_remove_flag(sp, LV_OBJ_FLAG_CLICKABLE);
+            }
+            first = false;
+            scan_row(s_ap_box, &s_aps[i], false, (i == s_target_idx), i);
         }
-        scan_row(s_ap_box, &s_aps[i], false, (i == s_target_idx), i);
+        return;
+    }
+
+    /* 数量没变：只改每行的名字与状态文字（金额极小、脏区只有几个） */
+    for (int i = 0; i < s_ap_n; i++) {
+        if (s_ap_name[i] == NULL || s_ap_badge[i] == NULL) { continue; }
+        const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
+                           strcmp(s_aps[i].ssid, info.ssid) == 0);
+        if (conn) { continue; }
+        const char *badge = "";
+        if (i == s_target_idx && st == NET_WIFI_CONNECTING) { badge = "正在连接"; }
+        else if (i == s_target_idx && st == NET_WIFI_FAILED) { badge = "连接失败"; }
+        set_text_if_changed(s_ap_name[i], s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
+        set_text_if_changed(s_ap_badge[i], badge);
     }
 }
 
@@ -915,6 +972,8 @@ static void pw_close(void)
         lv_obj_delete(s_pw_modal);
         s_pw_modal = NULL;
         s_pw_ta = NULL;
+        /* ★ 立即刷新状态（原来要等 500ms 的 tick，用户觉得"连接了但界面没变"） */
+        if (s_scan_root != NULL) { scan_refresh_ui(); }
     }
 }
 
