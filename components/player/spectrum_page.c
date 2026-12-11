@@ -90,6 +90,9 @@ static uint8_t    s_bins[48];
  *   这样 spectrum_page_show() 能在进页时把它清零 —— 否则用户"放完歌再进频谱页"
  *   会看到上一首的最后一帧先弹一下才衰减归零。 */
 static float      s_prev[N_BARS];
+/* ★ 2026-12-11 21:0x：静音时的提示（不放歌三个模式都是空的，用户会以为坏了） */
+static lv_obj_t  *s_hint = NULL;
+static bool       s_hint_shown = false;
 static void (*s_close_cb)(void);
 
 void spectrum_page_set_mode(int m)
@@ -471,6 +474,16 @@ void spectrum_page_step(void)
         }
         all_silent = !any;
     }
+    /* 提示与"空页"同步：只在状态变化时切，避免每帧触发重绘 */
+    if (s_hint != NULL && all_silent != s_hint_shown) {
+        if (all_silent) {
+            lv_obj_remove_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
+        }
+        s_hint_shown = all_silent;
+    }
+
     if (all_silent) {
         /* 只在"从有柱子 → 变成空"这一帧重绘一次；
          * 之后每帧都直接返回，不再重绘（静音时不该烧 CPU）。 */
@@ -662,6 +675,15 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
     lv_obj_set_style_bg_opa(s_plot, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(s_plot, 0, 0);
     lv_obj_add_event_cb(s_plot, plot_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+
+    /* 静音提示：不放歌时三个模式都是空的 ⇒ 给一句话，免得以为坏了 */
+    s_hint = lv_label_create(s_plot);
+    lv_label_set_text(s_hint, "No signal - play music");
+    lv_obj_set_style_text_font(s_hint, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_color(s_hint, lv_color_hex(0x7A8290), 0);
+    lv_obj_center(s_hint);
+    lv_obj_add_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
+    s_hint_shown = false;
     /* 手势：短按切模式、长按冻结（见 plot_touch_cb） */
     lv_obj_add_flag(s_plot, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_plot, plot_touch_cb, LV_EVENT_PRESSED, NULL);
@@ -738,6 +760,8 @@ void spectrum_page_show(bool show)
         lv_obj_delete_async(s_root);
         s_root = NULL;
         s_plot = NULL;
+        s_hint = NULL;
+        s_hint_shown = false;
         if (s_close_cb != NULL) {
             s_close_cb();
         }
