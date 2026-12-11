@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include "esp_vfs_fat.h"
 #include "esp_timer.h"
+#include "esp_system.h"
 #include "sdmmc_cmd.h"
 #include "driver/sdmmc_host.h"
 #include "driver/gpio.h"
@@ -428,6 +429,18 @@ static void sd_hotplug_task(void *arg)
              *   ⇒ 用户看到"SD 图标一直灰的，等多久都不行"（已实测）。
              *   现在：首次给一次干净的 power cycle，失败后让卡持续通电，只反复握手。 */
             static int noc_tries = 0;
+            /* ★★★ 2026-12-12 02:4x：**冷启动先等 6 秒，别在卡自检期间去敲它**。
+             *   实测（断电 11 分钟的真冷启动）：
+             *     2.55s 发起第一次 mount → 5.61s 报 ESP_ERR_TIMEOUT（3.06s 后放弃）
+             *     7.17s 第三次才成功（只用 6ms）⇒ **卡从上电到就绪 ≈7 秒**。
+             *   而那个 3.06 秒是 ACMD41 轮询循环的内部上限（见 sdmmc_init.c），
+             *   改 host.command_timeout_ms 管不到它（那个只作用于单条命令）。
+             *   ⇒ 唯一有效的做法：冷启动时**先等 6 秒**，等卡自己醒过来再挂，一次成功。
+             *   （热启动/插拔不走这条等待，不会变慢。） */
+            if (noc_tries == 0 && esp_reset_reason() == ESP_RST_POWERON) {
+                ESP_LOGI(TAG, "cold boot: wait 6s for card self-init before first mount");
+                vTaskDelay(pdMS_TO_TICKS(6000));
+            }
             esp_err_t e = (noc_tries++ == 0) ? board_sd_mount() : board_sd_mount_quick();
             if (e == ESP_OK) {
                 noc_tries = 0;
