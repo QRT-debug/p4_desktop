@@ -37,7 +37,8 @@ static int                s_retry;
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
 static volatile bool      s_manual_off;
 static volatile bool      s_scan_done;
-static bool               s_task_up;   /* wifi 初始化任务只建一次 */   /* WIFI_EVENT_SCAN_DONE 置位；由 net_wifi_scan_done_take() 取走 */
+static bool               s_task_up;   /* wifi 初始化任务只建一次 */
+static volatile bool      s_ready;     /* esp_wifi_start() 之后置位（启动期 UI 靠它禁用操作） */
 static char               s_ssid[33];
 static char               s_pass[64];
 
@@ -183,6 +184,7 @@ static void net_wifi_task(void *arg)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
 
+    s_ready = true;                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
     vTaskDelete(NULL);
 }
@@ -238,7 +240,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
 /* ================= 扫描 ================= */
 esp_err_t net_wifi_scan_start(void)
 {
-    if (s_state == NET_WIFI_IDLE) {      /* 还没 net_wifi_start() */
+    if (!s_ready) {                      /* ★ 启动未完成：明确拒绝，不让 UI 以为"扫着不动" */
         return ESP_ERR_INVALID_STATE;
     }
     wifi_scan_config_t cfg = { 0 };
@@ -254,6 +256,11 @@ static int cmp_rssi(const void *a, const void *b)
     const net_wifi_ap_t *x = (const net_wifi_ap_t *)a;
     const net_wifi_ap_t *y = (const net_wifi_ap_t *)b;
     return (int)y->rssi - (int)x->rssi;      /* 强的在前 */
+}
+
+bool net_wifi_ready(void)
+{
+    return s_ready;
 }
 
 bool net_wifi_scan_done_take(void)
@@ -301,7 +308,7 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
 /* ================= 断开 / 重连（设置页开关用） ================= */
 esp_err_t net_wifi_disconnect(void)
 {
-    if (s_state == NET_WIFI_IDLE) {
+    if (!s_ready || s_state == NET_WIFI_IDLE) {
         return ESP_ERR_INVALID_STATE;
     }
     s_manual_off = true;

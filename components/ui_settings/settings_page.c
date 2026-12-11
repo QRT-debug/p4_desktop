@@ -586,6 +586,14 @@ static void scan_refresh_ui(void)
         lv_obj_set_style_pad_all(l, 18, 0);
         return;
     }
+    if (!net_wifi_ready()) {
+        lv_obj_t *l = lv_label_create(s_ap_box);
+        lv_label_set_text(l, "WiFi 启动中");
+        lv_obj_set_style_text_font(l, &settings_18, 0);
+        lv_obj_set_style_text_color(l, C_SUB, 0);
+        lv_obj_set_style_pad_all(l, 18, 0);
+        return;
+    }
     if (s_ap_n == 0) {
         lv_obj_t *l = lv_label_create(s_ap_box);
         /* 如果：已经开始扫过一轮还没结果 —— 显示"未找到网络"；
@@ -639,6 +647,10 @@ static void scan_tick(lv_timer_t *t)
     /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
      *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
      *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
+    if (!net_wifi_ready()) {
+        /* ★ 启动期：不发起任何扫描/取结果；"启动中"文案由 build 时的 scan_refresh_ui() 给出 */
+        return;
+    }
     if (s_wifi_on && s_ap_n == 0 && net_wifi_scan_done_take()) {   /* ★ 事件驱动：扫完才取，平时不碰 SDIO（轮询会卡）
                                                *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);

@@ -56,6 +56,9 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max);
 /** 扫描完成事件：取走一次"刚扫完"标志（事件驱动，不用轮询 C6） */
 bool net_wifi_scan_done_take(void);
 
+/** WiFi 栈是否就绪（esp_wifi_start 之后）。启动期 UI 应禁用操作。 */
+bool net_wifi_ready(void);
+
 /** 断开当前连接（图标会立即变"未连接"） */
 esp_err_t net_wifi_disconnect(void);
 
