@@ -201,8 +201,13 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
         snprintf(s_pass, sizeof(s_pass), "%s", pass);
     }
 
-    BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
-    if (ok != pdPASS) return ESP_ERR_NO_MEM;
+    /* 幂等：任务已建过就不再建第二个（否则会重复 esp_wifi_init -> abort） */
+    static bool s_task_up = false;
+    if (!s_task_up) {
+        BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
+        if (ok != pdPASS) return ESP_ERR_NO_MEM;
+        s_task_up = true;
+    }
 
     /* 任务还没跑到 STA_START，先把状态置为"连接中"，
      * 避免 UI 上短暂闪一下"未配置" */
@@ -285,5 +290,14 @@ esp_err_t net_wifi_reconnect(void)
     if (s_ssid[0] == 0) {
         return ESP_ERR_INVALID_STATE;   /* 还没配过 SSID */
     }
-    return net_wifi_start(s_ssid, s_pass);   /* 复用已有流程（含重试计数重置） */
+    /* ★★★ 2026-12-12 03:4x：**绝不能调 net_wifi_start()**！
+     *   它每次都 xTaskCreate 一个新任务，任务里 esp_wifi_init/start 是 ESP_ERROR_CHECK，
+     *   第二次初始化直接 abort（用户实测"点 wifi 开启又崩溃"）。
+     *   这里只用当前配置重新 connect —— wifi 栈和配置都已经在。 */
+    if (s_state == NET_WIFI_IDLE) {
+        return net_wifi_start(s_ssid, s_pass);   /* 真没启动过才走完整流程 */
+    }
+    state_set(NET_WIFI_CONNECTING);
+    ESP_LOGI(TAG, "reconnect to %s", s_ssid);
+    return esp_wifi_connect();
 }
