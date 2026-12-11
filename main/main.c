@@ -382,23 +382,21 @@ static void nav_to_home(lv_event_t *e)
 /* 右上角两个状态图标：连上/插卡就绿，否则灰。
  * ★ 只改**颜色**，不改文字 —— 图标是图标字体里的私有码点，运行时换字要重出字库。 */
 /* WiFi 三档图标：按 RSSI 切图（1/2/3 段弧）。断开时显示 1 档但染成暗色。 */
+/* 画布上的 WiFi 图标（generated/ui_p4/images/ui_img_wifi_l3_1_png.c，无独立头文件） */
+extern const lv_image_dsc_t ui_img_wifi_l3_1_png;
+
 static void wifi_icon_update(int wifi_state)
 {
     lv_obj_t *img = aidogui_ui.screen1.imgWifi;
     if (img == NULL) {
         return;
     }
-    /* 未连接时**保持满格形状**、只染暗色（像手机的飞行模式），
-     * 不用"只剩一个点"的 0 档——26px 下那看着几乎什么都没有（模拟器实拍）。 */
-    const lv_image_dsc_t *src = &ui_icon_wifi_l3;
+    /* ★★★ 2026-12-12 04:4x：**只用画布上那张 WiFi 图标**（ui_img_wifi_l3_1_png）。
+     *   原来这里按 RSSI 切成 ui_icon_wifi_l1/l2/l3（我自己用 tools/make_wifi_icon.py
+     *   画的三格），每次刷新都把用户画布上的设计覆盖掉（用户："为什么还留着老的三格"）。
+     *   现在形状固定 = 画布那张，只靠 recolor 表达"连上/断开"。 */
+    const lv_image_dsc_t *src = &ui_img_wifi_l3_1_png;
     bool on = (wifi_state == NET_WIFI_CONNECTED);
-    if (on) {
-        net_wifi_info_t info;
-        int rssi = net_wifi_get_info(&info) ? info.rssi : -100;
-        src = (rssi >= -60) ? &ui_icon_wifi_l3
-            : (rssi >= -70) ? &ui_icon_wifi_l2
-                            : &ui_icon_wifi_l1;
-    }
     /* ★★ 2026-12-10 01:5x：**必须清 padding**。lv_obj 默认 padAll=18，
      *   图片会被推到控件外 20 多像素处露出一小块（真机 framebuffer 实测：
      *   控件 x=899，可 x=876 处多出一个孤立的点）。 */
