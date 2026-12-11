@@ -76,6 +76,7 @@ static void on_refresh_cb(lv_event_t *e);
 static lv_obj_t *s_pw_modal;
 static char      s_pw_ssid[33];
 static lv_obj_t *s_pw_ta;
+static lv_obj_t *s_pw_hint;
 static void pw_close(void);
 static void mask_click_cb(lv_event_t *e);
 static void scan_page_destroy(void);
@@ -485,6 +486,7 @@ static lv_obj_t *s_cur_box = NULL;    /* 当前网络卡内容 */
 static lv_obj_t *s_ap_box  = NULL;    /* 可用网络卡内容 */
 static lv_obj_t *s_scan_sw = NULL;    /* 总开关 */
 static int  s_target_idx = -1;        /* 正在连接/失败的目标 AP 下标 */
+static bool s_scanned_once = false;   /* 进入本页后是否已扫过一轮（决定"扫描中"/"未找到网络"） */
 static bool s_wifi_on = true;
 
 static void scan_refresh_ui(void);
@@ -621,7 +623,10 @@ static void scan_refresh_ui(void)
     }
     if (s_ap_n == 0) {
         lv_obj_t *l = lv_label_create(s_ap_box);
-        lv_label_set_text(l, "扫描中");
+        /* 如果：已经开始扫过一轮还没结果 —— 显示"未找到网络"；
+         * 首次进入（还没扫完）显示"扫描中" */
+        if (s_wifi_on) { s_scanned_once = true; }
+        lv_label_set_text(l, s_scanned_once ? "未找到网络" : "扫描中");
         lv_obj_set_style_text_font(l, &settings_18, 0);
         lv_obj_set_style_text_color(l, C_SUB, 0);
         lv_obj_set_style_pad_all(l, 18, 0);
@@ -861,6 +866,8 @@ static void scan_page_build(void)
     lv_obj_add_flag(s_ap_box, LV_OBJ_FLAG_SCROLLABLE);
 
     s_ap_n = 0;                     /* 交给 tick 取一次（get 会清空底层结果，绝不能多次取） */
+    s_scanned_once = false;
+    s_target_idx = -1;
     net_wifi_scan_start();
     scan_refresh_ui();
     lv_timer_create(scan_tick, 200, NULL);
@@ -934,6 +941,22 @@ static void mask_click_cb(lv_event_t *e) { (void)e; pw_close(); }
 void sim_open_pw(int idx)
 {
     if (idx < 0 || idx >= s_ap_n) { return; }
+    /* 如果：正在连别的 —— 忽略，避免同时发起两个连接 */
+    if (net_wifi_state() == NET_WIFI_CONNECTING) {
+        ESP_LOGW(TAG, "connecting in progress, ignore tap on idx=%d", idx);
+        return;
+    }
+    /* 如果：当前已连着别的网络 —— 先断开，再连新的（切网） */
+    {
+        net_wifi_info_t cur;
+        if (net_wifi_state() == NET_WIFI_CONNECTED && net_wifi_get_info(&cur) &&
+            strcmp(cur.ssid, s_aps[idx].ssid) != 0) {
+            ESP_LOGI(TAG, "switching %s -> %s", cur.ssid, s_aps[idx].ssid);
+            net_wifi_disconnect();
+        }
+    }
+    s_target_idx = idx;
+
     /* ★ 开放网络（无密码）直接连，不弹键盘 */
     if (!s_aps[idx].auth) {
         net_wifi_start(s_aps[idx].ssid, "");
@@ -979,6 +1002,12 @@ void sim_open_pw(int idx)
     /* 密码框（星号显示，暗色） */
     lv_obj_t *ta = lv_textarea_create(card);
     lv_obj_set_size(ta, LV_PCT(100), 46);
+    (void)ta;
+    lv_obj_t *hint = lv_label_create(card);      /* 错误提示（空密码等） */
+    s_pw_hint = hint;
+    lv_label_set_text(hint, "");
+    lv_obj_set_style_text_font(hint, &settings_18, 0);
+    lv_obj_set_style_text_color(hint, lv_color_hex(0xE05A5A), 0);
     lv_textarea_set_one_line(ta, true);
     lv_textarea_set_password_mode(ta, true);
     lv_textarea_set_placeholder_text(ta, "请输入密码");
@@ -1009,7 +1038,12 @@ static void kb_key_cb(lv_event_t *e)
     const char code = (char)(intptr_t)lv_obj_get_user_data(b);
     if (s_pw_ta == NULL) { return; }
     if (code == 10) {                       /* 确定 */
-        net_wifi_start(s_pw_ssid, lv_textarea_get_text(s_pw_ta));
+        const char *pw = lv_textarea_get_text(s_pw_ta);
+        if (pw == NULL || pw[0] == 0) {     /* 如果：密码为空 —— 不连，提示 */
+            lv_label_set_text(s_pw_hint, "请输入密码");
+            return;
+        }
+        net_wifi_start(s_pw_ssid, pw);
         ESP_LOGI(TAG, "connect ssid=%s", s_pw_ssid);
         pw_close();
     } else if (code == 27) {                /* 取消 */
