@@ -36,7 +36,6 @@ static lv_obj_t *s_vol_sl = NULL;
 static lv_obj_t *s_vol_l  = NULL;
 static lv_obj_t *s_bri_l  = NULL;
 static lv_obj_t *s_wifi_l = NULL;
-static lv_obj_t *s_wifi_sw = NULL;
 static lv_obj_t *s_ip_l   = NULL;
 static lv_obj_t *s_dev_mem = NULL;
 static lv_obj_t *s_dev_up  = NULL;
@@ -208,11 +207,6 @@ static void on_wifi_switch(lv_event_t *e)
         net_wifi_disconnect();
         ESP_LOGI(TAG, "wifi switch: disconnect");
     }
-    /* 同步可用网络页的开关（如果开着） */
-    if (s_scan_sw != NULL) {
-        if (s_wifi_on) { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
-        else { lv_obj_remove_state(s_scan_sw, LV_STATE_CHECKED); }
-    }
     /* ★★★ 2026-12-12 03:4x：**绝对不要在这里调 settings_page_refresh()**！
      *   事件回调已持有 LVGL 锁（非递归），而 refresh 内部会再 lock(-1) ⇒ 自锁 ⇒
      *   LVGL 任务卡死 ⇒ 看门狗复位（用户实测"点开关就崩溃"）。
@@ -285,47 +279,17 @@ static void page_build(void)
 
     /* ---- 网络 ---- */
     group_caption(root, "网络");
-    lv_obj_t *c_net = group_card(root, ROW_H * 3 + 2);
+    lv_obj_t *c_net = group_card(root, ROW_H * 2 + 1);
     {
         lv_obj_t *r1 = make_row(c_net, C_DOT_NET, "WiFi");
-        /* 右侧：状态文字 + 开关（开=重连，关=断开） */
-        {
-            lv_obj_t *g = lv_obj_create(r1);
-            lv_obj_remove_style_all(g);
-            lv_obj_set_size(g, LV_SIZE_CONTENT, ROW_H);
-            lv_obj_set_flex_flow(g, LV_FLEX_FLOW_ROW);
-            lv_obj_set_flex_align(g, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-            lv_obj_set_style_pad_column(g, 12, 0);
-            lv_obj_remove_flag(g, LV_OBJ_FLAG_CLICKABLE);
-
-            s_wifi_l = row_value(g, "—");
-
-            lv_obj_t *sw = lv_switch_create(g);
-            lv_obj_set_size(sw, 56, 28);
-            if (s_wifi_on) { lv_obj_add_state(sw, LV_STATE_CHECKED); }
-            lv_obj_set_style_bg_color(sw, lv_color_hex(0x2B3240), LV_PART_MAIN);
-            lv_obj_set_style_bg_color(sw, lv_color_hex(0x3E8E5A), LV_PART_INDICATOR | LV_STATE_CHECKED);
-            lv_obj_add_event_cb(sw, on_wifi_switch, LV_EVENT_VALUE_CHANGED, NULL);
-            s_wifi_sw = sw;
-        }
+        /* ★ 手机的 WLAN 是"一个界面"：这里**只显示状态**，点整行进 WLAN 页；
+         *   WLAN 页里才有一个总开关（之前两页各一个开关 ⇒ 状态互相错乱）。 */
+        s_wifi_l = row_value(r1, "—");
+        lv_obj_add_flag(r1, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(r1, on_open_scan, LV_EVENT_CLICKED, NULL);
         row_sep(c_net);
         lv_obj_t *r2 = make_row(c_net, C_DOT_NET, "IP 地址");
         s_ip_l = row_value(r2, "—");
-        row_sep(c_net);
-        lv_obj_t *r3 = make_row(c_net, C_DOT_NET, "可用网络");
-        {
-            /* ★ 2026-12-12：">" 之前用 row_value（18px、靠右贴边）显得又小又"乱入"。
-             *   改成和标题同字号（22px）、固定小宽度、右对齐。 */
-            lv_obj_t *v = lv_label_create(r3);
-            lv_label_set_text(v, ">");
-            lv_obj_set_style_text_font(v, &settings_22, 0);
-            lv_obj_set_style_text_color(v, C_SUB, 0);
-            lv_obj_set_width(v, 14);
-            lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
-            /* 整行可点：点了进扫描列表 */
-            lv_obj_add_flag(r3, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(r3, on_open_scan, LV_EVENT_CLICKED, NULL);
-        }
     }
 
     /* ---- 显示 ---- */
@@ -458,13 +422,7 @@ void settings_page_refresh(void)
     if (s_root == NULL) { return; }
     if (esp_lv_adapter_lock(-1) != ESP_OK) { return; }
     if (s_wifi_l) { lv_label_set_text(s_wifi_l, net_wifi_state_text(net_wifi_state())); }
-    if (s_wifi_sw) {
-        if (net_wifi_state() == NET_WIFI_CONNECTED) {
-            lv_obj_add_state(s_wifi_sw, LV_STATE_CHECKED);
-        } else {
-            lv_obj_remove_state(s_wifi_sw, LV_STATE_CHECKED);
-        }
-    }
+
     if (s_ip_l) {
         net_wifi_info_t info;
         lv_label_set_text(s_ip_l, (net_wifi_get_info(&info) && info.ip[0]) ? info.ip : "—");
@@ -666,7 +624,7 @@ static void scan_tick(lv_timer_t *t)
     /* ★★★ 2026-12-12 04:0x：**esp_wifi_scan_get_ap_records() 取一次就清空底层结果**！
      *   原来每 600ms 取一次 ⇒ 实测 9→11→5→1→0，列表被自己掏空（用户"可用列表没东西"）。
      *   现在：**只在还没有结果时取一次**；刷新/重进时才重新扫、重新取。 */
-    if (s_wifi_on && s_ap_n == 0 && ticks % 4 == 0) {   /* ★ 每 2 秒才探一次：
+    if (s_wifi_on && s_ap_n == 0 && ticks % 2 == 0) {   /* ★ 每 1 秒探一次（2 秒太晚，用户以为"列表没东西"）：
                                                *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) {
@@ -770,11 +728,6 @@ static void on_scan_sw(lv_event_t *e)
         net_wifi_scan_start();
     } else {
         net_wifi_disconnect();
-    }
-    /* 同步设置主页的开关 */
-    if (s_wifi_sw != NULL) {
-        if (s_wifi_on) { lv_obj_add_state(s_wifi_sw, LV_STATE_CHECKED); }
-        else { lv_obj_remove_state(s_wifi_sw, LV_STATE_CHECKED); }
     }
     scan_refresh_ui();
 }
@@ -883,7 +836,7 @@ static void scan_page_build(void)
     s_target_idx = -1;
     net_wifi_scan_start();
     scan_refresh_ui();
-    lv_timer_create(scan_tick, 500, NULL);   /* 500ms：200ms 时拖动滚动会明显加重负担 */
+    lv_timer_create(scan_tick, 500, NULL);
 }
 
 static void scan_page_destroy(void)
