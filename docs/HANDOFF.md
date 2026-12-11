@@ -108,6 +108,11 @@ Refresh this file after substantial work. Treat work as substantial when at leas
 | `lv_canvas` 全屏直写像素 | — | **0**（屏幕不刷新） | 本工程的画布路径走不通，别再试 |
 | **`lv_chart` BAR 单对象** | **16.3 ms** | **50** | 96 根柱装在 1 个对象里，**每帧 1 个 draw task** |
 
+> ★ **以上三行是 2026-12-08 的历史实验数据，三个实现都已不再使用。**
+> **当前实现（单对象自绘：32 柱 + 12 粒子，`LV_EVENT_DRAW_MAIN` 一次画完）**：
+> **约 40 fps（≈25 ms/帧）** —— 2026-12-11 用户实测（柱状模式；折线模式不计入）。
+> ⚠ 引用性能数字时必须说清"哪一版实现"，别拿旧实验值当现状（2026-12-11 我犯过这个错）。
+
 **结论（下次画任何"很多柱子/很多点"的界面直接照这个做）**
 1. **能用 `lv_chart` 就别用一堆对象**。柱状频谱 = `LV_CHART_TYPE_BAR` + `lv_chart_set_point_count(N)`，
    刷值用 `lv_chart_set_value_by_id()` 循环 + **最后 `lv_chart_refresh()` 一次**。
