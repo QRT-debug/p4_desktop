@@ -144,7 +144,10 @@ static esp_err_t sd_mount_impl(bool power_cycle)
     if (s_lock == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(600)) != pdTRUE) {
+    /* ★ 2026-12-12 02:2x：锁等待 600ms → **8000ms**。
+     *   一次挂载最长要 command_timeout(5s) × 若干命令；600ms 必然误判 busy，
+     *   冷启动日志里那条 "mount busy, skip this round" 就是这么来的。 */
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(8000)) != pdTRUE) {
         ESP_LOGW(TAG, "mount busy, skip this round");   /* 别的任务正在挂/卸 */
         return ESP_ERR_TIMEOUT;
     }
@@ -236,7 +239,10 @@ static esp_err_t sd_mount_impl(bool power_cycle)
      *   用户报"冷启动 SD 一直挂不上"：卡上电自检要 6~7 秒才响应，
      *   而默认 1 秒/条命令 ⇒ `sdmmc_init_ocr: send_op_cond returned 0x107` 提前放弃。
      *   加大超时后 ACMD41 会一直轮询到卡就绪，**一次挂载就能成功**，不必靠反复重试。 */
-    host.command_timeout_ms = 3000;
+    /* ★★★ 2026-12-12 02:2x：3000 → **5000**。
+     *   隔 2 小时的冷启动实测：卡从上电到响应要 **≈7.1 秒**（attempt 3 在 7.18s 成功，只用 6ms）。
+     *   3 秒超时 ⇒ 2.56s 开始的第一次挂载必然失败（ESP_ERR_TIMEOUT），白等到 5.62s。 */
+    host.command_timeout_ms = 5000;
 
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
