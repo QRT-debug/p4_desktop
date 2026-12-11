@@ -85,6 +85,10 @@ static int32_t    s_bar_h[N_BARS];
 static lv_color_t s_col[N_BARS];      /* 每帧按柱高算好的颜色 */
 static dot_t      s_dots[N_DOTS];
 static uint8_t    s_bins[48];
+/* ★ 2026-12-11 20:4x：平滑状态提到文件级（原来在 step() 里 static），
+ *   这样 spectrum_page_show() 能在进页时把它清零 —— 否则用户"放完歌再进频谱页"
+ *   会看到上一首的最后一帧先弹一下才衰减归零。 */
+static float      s_prev[N_BARS];
 static void (*s_close_cb)(void);
 
 void spectrum_page_set_mode(int m)
@@ -392,7 +396,11 @@ static void plot_draw_cb(lv_event_t *e)
     /* 柱子 */
     const bool mirror = (s_mode == MODE_MIRROR);
     for (int i = 0; i < N_BARS; i++) {
-        int32_t h = (s_bar_h[i] > 0) ? s_bar_h[i] : 1;
+        /* ★ 2026-12-11 20:4x：h=0 表示**真静音**，直接不画（原来抬到 1px，静音时会留一排细线） */
+        if (s_bar_h[i] <= 0) {
+            continue;
+        }
+        int32_t h = s_bar_h[i];
         if (mirror) {
             h = h * 135 / 100;           /* 镜像模式柱子纵向只有一半，放大 1.35 倍才不显矮胖 */
         }
@@ -437,8 +445,6 @@ void spectrum_page_step(void)
      *   三重过载 ⇒ 所有柱子钳到 255 ⇒ 整屏顶格红光（用户当场发现）。
      *   现在只做 48→32 的插值 + 轻平滑，量纲直接用 0~255。 */
 
-    static float prev[N_BARS];
-
     for (int i = 0; i < N_BARS; i++) {
         const float f = (float)i * 47.0f / (float)(N_BARS - 1);
         const int i0 = (int)f;
@@ -446,11 +452,17 @@ void spectrum_page_step(void)
         const float fr = f - (float)i0;
         float v = (float)bins[i0] * (1.0f - fr) + (float)bins[i1] * fr;
 
-        v = v * 0.70f + prev[i] * 0.30f;        /* 轻平滑 */
-        prev[i] = v;
+        v = v * 0.70f + s_prev[i] * 0.30f;      /* 轻平滑 */
+        s_prev[i] = v;
 
         int32_t h = (int32_t)(v * (float)MAX_H / 255.0f);
-        if (h < 3) {
+        /* ★ 2026-12-11 20:4x：**真静音时不画**（原来一律抬到 3px 底线）。
+         *   用户要求"歌停了再进频谱页应该什么都没有"；
+         *   3px 底线会让静音时留下 32 根小短条。现在：v≈0 ⇒ h=0（不画），
+         *   有信号时才保证至少 3px 可见。 */
+        if (v < 2.0f) {
+            h = 0;
+        } else if (h < 3) {
             h = 3;
         }
         s_bar_h[i] = h;
@@ -654,6 +666,16 @@ void spectrum_page_show(bool show)
         return;
     }
     if (show) {
+        /* ★★★ 2026-12-11 20:4x：**进页先清空残留**。
+         *   用户报"歌放完停了，再进频谱页会先弹一下旧频谱才归零"。
+         *   原因：s_bins / s_bar_h / s_col / s_prev 还留着上一首的最后一帧，
+         *   spectrum_page_step() 第一帧就照着旧值画了一次，之后平滑才衰减到 0。
+         *   这里把四组状态全部清零 ⇒ 进页第一帧就是空的。 */
+        memset(s_bins,  0, sizeof(s_bins));
+        memset(s_bar_h, 0, sizeof(s_bar_h));
+        memset(s_col,   0, sizeof(s_col));
+        memset(s_prev,  0, sizeof(s_prev));
+
         lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_root);
         dots_reset();
