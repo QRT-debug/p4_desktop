@@ -437,7 +437,13 @@ static void sd_hotplug_task(void *arg)
              *   改 host.command_timeout_ms 管不到它（那个只作用于单条命令）。
              *   ⇒ 唯一有效的做法：冷启动时**先等 6 秒**，等卡自己醒过来再挂，一次成功。
              *   （热启动/插拔不走这条等待，不会变慢。） */
-            if (noc_tries == 0 && esp_reset_reason() == ESP_RST_POWERON) {
+            /* ★ 2026-12-12 02:4x：**不用 esp_reset_reason()**。
+             *   实测发现：抓日志时 PC 打开串口会触发一次 USB 复位，
+             *   reset_reason 从 POWERON 变成 "USB 串口复位" ⇒ 条件永远不成立，
+             *   6 秒等待从未执行（attempt 1 依然 3.06s 超时）。
+             *   改用"启动后 10 秒内的第一次挂载"：冷/热启动都等，
+             *   运行中热插卡（时间早已 >10s）不受影响。 */
+            if (noc_tries == 0 && esp_timer_get_time() < 10 * 1000 * 1000) {
                 ESP_LOGI(TAG, "cold boot: wait 6s for card self-init before first mount");
                 vTaskDelay(pdMS_TO_TICKS(6000));
             }
