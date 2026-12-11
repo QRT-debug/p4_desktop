@@ -21,6 +21,7 @@ void settings_page_set_volume(int pct);
 bool settings_load_dark(void);
 /* 直接打开"可用网络"扫描列表（模拟器/调试用；正常由点击"可用网络"行触发） */
 void settings_page_open_scan(void);
+void settings_page_test_pw(int idx);   /* 调试：直接弹第 idx 个 AP 的密码层 */
 
 #ifdef __cplusplus
 }

@@ -9,4 +9,5 @@ net_wifi_state_t net_wifi_state(void);
 bool net_wifi_get_info(net_wifi_info_t *out);
 const char *net_wifi_state_text(net_wifi_state_t st);
 esp_err_t_sim2 net_wifi_scan_start(void);
+esp_err_t_sim2 net_wifi_start(const char *ssid, const char *pass);
 int net_wifi_scan_get(net_wifi_ap_t *out, int max);

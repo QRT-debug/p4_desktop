@@ -68,3 +68,5 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
     }
     return n;
 }
+
+esp_err_t_sim2 net_wifi_start(const char *ssid, const char *pass) { (void)ssid; (void)pass; return 0; }

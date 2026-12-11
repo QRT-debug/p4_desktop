@@ -63,6 +63,9 @@ static void page_destroy(void);
 static void on_open_scan(lv_event_t *e);
 static void scan_page_build(void);
 static void scan_back_cb(lv_event_t *e);
+static void on_ap_click(lv_event_t *e);
+static void kb_event_cb(lv_event_t *e);
+static void kb_key_cb(lv_event_t *e);
 static void scan_page_destroy(void);
 static lv_obj_t *s_scan_root = NULL;   /* 扫描列表（覆盖在设置页之上） */
 static lv_obj_t *s_scan_list = NULL;   /* 列表容器（重填用） */
@@ -435,6 +438,9 @@ static void scan_fill(void)
         lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+        /* 点整行进密码输入 */
+        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(r, on_ap_click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *nm = lv_label_create(r);
         lv_label_set_text(nm, s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
@@ -558,6 +564,17 @@ void settings_page_open_scan(void)
     scan_page_build();
 }
 
+/* 模拟器/调试：直接弹出第 idx 个 AP 的密码层（正常由点击列表行触发） */
+void settings_page_test_pw(int idx)
+{
+    if (s_scan_root == NULL) { scan_page_build(); }
+    lv_event_cb_t saved = NULL;
+    (void)saved;
+    /* 构造一个等价事件：直接走 on_ap_click 的逻辑 */
+    extern void sim_open_pw(int);
+    sim_open_pw(idx);
+}
+
 static void scan_back_cb(lv_event_t *e)
 {
     (void)e;
@@ -568,6 +585,189 @@ static void on_open_scan(lv_event_t *e)
 {
     (void)e;
     scan_page_build();
+}
+
+
+/* ================= 密码输入（LVGL 自带键盘，暗色） ================= */
+
+static lv_obj_t *s_pw_modal = NULL;
+static char      s_pw_ssid[33];
+static lv_obj_t *s_pw_ta = NULL;
+
+static void pw_close(void)
+{
+    if (s_pw_modal != NULL) {
+        lv_obj_delete(s_pw_modal);
+        s_pw_modal = NULL;
+        s_pw_ta = NULL;
+    }
+}
+
+static void kb_event_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_READY) {
+        lv_obj_t *ta = lv_keyboard_get_textarea(lv_event_get_target(e));
+        if (ta != NULL) {
+            const char *pw = lv_textarea_get_text(ta);
+            net_wifi_start(s_pw_ssid, pw);
+            ESP_LOGI(TAG, "connect ssid=%s", s_pw_ssid);
+        }
+        pw_close();
+    } else if (code == LV_EVENT_CANCEL) {
+        pw_close();
+    }
+}
+
+static void mask_click_cb(lv_event_t *e) { (void)e; pw_close(); }
+
+void sim_open_pw(int idx)
+{
+    if (idx < 0 || idx >= s_ap_n) { return; }
+    if (s_pw_modal != NULL) { pw_close(); }
+
+    snprintf(s_pw_ssid, sizeof(s_pw_ssid), "%s", s_aps[idx].ssid);
+
+    lv_obj_t *m = lv_obj_create(lv_layer_top());
+    s_pw_modal = m;
+    lv_obj_remove_style_all(m);
+    lv_obj_set_size(m, s_scr_w, lv_display_get_vertical_resolution(NULL));
+    lv_obj_set_style_bg_color(m, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(m, 150, 0);          /* 半透明遮罩 */
+    lv_obj_add_flag(m, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(m, mask_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_clear_flag(m, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* 卡片 */
+    lv_obj_t *card = lv_obj_create(m);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_size(card, 620, 430);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, C_CARD, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, C_LINE, 0);
+    lv_obj_set_style_radius(card, 16, 0);
+    lv_obj_set_style_pad_all(card, 18, 0);
+    lv_obj_set_style_pad_row(card, 10, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+
+    char ttl[64];
+    snprintf(ttl, sizeof(ttl), "连接到 %s", s_pw_ssid);
+    lv_obj_t *t = lv_label_create(card);
+    lv_label_set_text(t, ttl);
+    lv_obj_set_style_text_font(t, &settings_22, 0);
+    lv_obj_set_style_text_color(t, C_TEXT, 0);
+
+    /* 密码框（星号显示，暗色） */
+    lv_obj_t *ta = lv_textarea_create(card);
+    lv_obj_set_size(ta, LV_PCT(100), 46);
+    lv_textarea_set_one_line(ta, true);
+    lv_textarea_set_password_mode(ta, true);
+    lv_textarea_set_placeholder_text(ta, "请输入密码");
+    lv_obj_set_style_bg_color(ta, C_BG, 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+    lv_obj_set_style_border_color(ta, C_LINE, 0);
+    lv_obj_set_style_radius(ta, 10, 0);
+    lv_obj_set_style_text_color(ta, C_TEXT, 0);
+    lv_obj_set_style_text_font(ta, &settings_18, 0);
+    lv_obj_set_style_text_color(ta, C_SUB, LV_PART_TEXTAREA_PLACEHOLDER);
+    s_pw_ta = ta;
+
+    /* ★ 自绘键盘（lv_keyboard 的按键底纹被默认主题锁死，set_style/add_style 都压不住
+     *   —— 实测两版都一样是白键）。自绘：完全可控的暗色，且只保留密码需要的键。 */
+    lv_obj_t *kb = lv_obj_create(card);
+    lv_obj_remove_style_all(kb);
+    lv_obj_set_width(kb, LV_PCT(100));
+    lv_obj_set_height(kb, 270);
+    lv_obj_set_style_pad_row(kb, 6, 0);
+    lv_obj_set_style_pad_column(kb, 4, 0);
+    lv_obj_set_flex_flow(kb, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(kb, LV_OBJ_FLAG_SCROLLABLE);
+    static const char *rows[4] = {
+        "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"
+    };
+    for (int ri = 0; ri < 4; ri++) {
+        lv_obj_t *line = lv_obj_create(kb);
+        lv_obj_remove_style_all(line);
+        lv_obj_set_size(line, LV_PCT(100), 50);
+        lv_obj_set_style_pad_column(line, 4, 0);
+        lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        for (const char *c = rows[ri]; *c; c++) {
+            char txt[2] = { *c, 0 };
+            lv_obj_t *b = lv_button_create(line);
+            lv_obj_set_size(b, 54, 44);
+            lv_obj_set_style_bg_color(b, C_LINE, 0);
+            lv_obj_set_style_radius(b, 8, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_set_user_data(b, (void *)(intptr_t)(unsigned char)*c);
+            lv_obj_add_event_cb(b, kb_key_cb, LV_EVENT_CLICKED, b);
+            lv_obj_t *l = lv_label_create(b);
+            lv_label_set_text(l, txt);
+            lv_obj_set_style_text_font(l, &settings_22, 0);
+            lv_obj_set_style_text_color(l, C_TEXT, 0);
+            lv_obj_center(l);
+        }
+    }
+    /* 底部行：删除 / 空格 / 确定 / 取消 */
+    lv_obj_t *line = lv_obj_create(kb);
+    lv_obj_remove_style_all(line);
+    lv_obj_set_size(line, LV_PCT(100), 50);
+    lv_obj_set_style_pad_column(line, 4, 0);
+    lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    {
+        struct { const char *t; char code; int w; uint32_t col; } btns[] = {
+            { "删",   8,  90, 0x8A94A3 },
+            { "空格", 32, 140, 0x2B3240 },
+            { "确定", 10, 100, 0x3E8E5A },
+            { "取消", 27, 100, 0x8A4A4A },
+        };
+        for (int i = 0; i < 4; i++) {
+            lv_obj_t *b = lv_button_create(line);
+            lv_obj_set_size(b, btns[i].w, 44);
+            lv_obj_set_style_bg_color(b, lv_color_hex(btns[i].col), 0);
+            lv_obj_set_style_radius(b, 8, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_set_user_data(b, (void *)(intptr_t)(unsigned char)btns[i].code);
+            lv_obj_add_event_cb(b, kb_key_cb, LV_EVENT_CLICKED, b);
+            lv_obj_t *l = lv_label_create(b);
+            lv_label_set_text(l, btns[i].t);
+            lv_obj_set_style_text_font(l, &settings_18, 0);
+            lv_obj_set_style_text_color(l, lv_color_white(), 0);
+            lv_obj_center(l);
+        }
+    }
+}
+
+
+/* 自绘键盘：code 8=退格 10=确定 27=取消 32=空格，其它=字符 */
+static void kb_key_cb(lv_event_t *e)
+{
+    lv_obj_t *b = lv_event_get_target(e);
+    const char code = (char)(intptr_t)lv_obj_get_user_data(b);
+    if (s_pw_ta == NULL) { return; }
+    if (code == 10) {                       /* 确定 */
+        net_wifi_start(s_pw_ssid, lv_textarea_get_text(s_pw_ta));
+        ESP_LOGI(TAG, "connect ssid=%s", s_pw_ssid);
+        pw_close();
+    } else if (code == 27) {                /* 取消 */
+        pw_close();
+    } else if (code == 8) {                 /* 退格 */
+        lv_textarea_delete_char(s_pw_ta);
+    } else if (code == 32) {                /* 空格 */
+        lv_textarea_add_char(s_pw_ta, ' ');
+    } else {
+        lv_textarea_add_char(s_pw_ta, (uint32_t)code);
+    }
+}
+
+static void on_ap_click(lv_event_t *e)
+{
+    sim_open_pw((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 /* 字库重新生成（改文案后）：

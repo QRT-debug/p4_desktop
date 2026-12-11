@@ -16,6 +16,7 @@
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define SIM_HOR_RES 1024
 #define SIM_VER_RES 600
@@ -57,11 +58,14 @@ int main(int argc, char **argv)
     const char *theme = "light";
     const char *shot  = NULL;
     bool want_scan = false;
+    int  want_pw = -1;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
             shot = argv[++i];
         } else if (strcmp(argv[i], "--scan") == 0) {
             want_scan = true;
+        } else if (strcmp(argv[i], "--pw") == 0 && i + 1 < argc) {
+            want_pw = atoi(argv[++i]);
         } else {
             theme = argv[i];
         }
@@ -82,8 +86,11 @@ int main(int argc, char **argv)
     lv_screen_load(scr);
 
     settings_page_show_from_cb();
-    if (want_scan) {
+    if (want_scan || want_pw >= 0) {
         settings_page_open_scan();     /* 直接展示扫描列表 */
+    }
+    if (want_pw >= 0) {
+        settings_page_test_pw(want_pw);
     }
     printf("[sim] settings page built (theme=%s)\n", theme);
 
