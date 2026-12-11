@@ -36,6 +36,7 @@ static lv_obj_t *s_vol_sl = NULL;
 static lv_obj_t *s_vol_l  = NULL;
 static lv_obj_t *s_bri_l  = NULL;
 static lv_obj_t *s_wifi_l = NULL;
+static lv_obj_t *s_wifi_sw = NULL;
 static lv_obj_t *s_ip_l   = NULL;
 static lv_obj_t *s_dev_mem = NULL;
 static lv_obj_t *s_dev_up  = NULL;
@@ -66,6 +67,7 @@ static void scan_back_cb(lv_event_t *e);
 static void on_ap_click(lv_event_t *e);
 static void kb_event_cb(lv_event_t *e);
 static void kb_key_cb(lv_event_t *e);
+static void on_wifi_switch(lv_event_t *e);
 static void scan_page_destroy(void);
 static lv_obj_t *s_scan_root = NULL;   /* 扫描列表（覆盖在设置页之上） */
 static lv_obj_t *s_scan_list = NULL;   /* 列表容器（重填用） */
@@ -180,6 +182,20 @@ static void on_bri_changed(lv_event_t *e)
     if (s_bri_l) { char b[8]; snprintf(b, sizeof(b), "%d", v); lv_label_set_text(s_bri_l, b); }
 }
 
+/* WiFi 开关：开=重连，关=断开 */
+static void on_wifi_switch(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_target(e);
+    if (lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+        net_wifi_reconnect();
+        ESP_LOGI(TAG, "wifi switch: reconnect");
+    } else {
+        net_wifi_disconnect();
+        ESP_LOGI(TAG, "wifi switch: disconnect");
+    }
+    settings_page_refresh();
+}
+
 /* 兼容旧接口（深色开关已去掉，固定暗色） */
 bool settings_load_dark(void) { return true; }
 
@@ -246,7 +262,25 @@ static void page_build(void)
     lv_obj_t *c_net = group_card(root, ROW_H * 3 + 2);
     {
         lv_obj_t *r1 = make_row(c_net, C_DOT_NET, "WiFi");
-        s_wifi_l = row_value(r1, "—");
+        /* 右侧：状态文字 + 开关（开=重连，关=断开） */
+        {
+            lv_obj_t *g = lv_obj_create(r1);
+            lv_obj_remove_style_all(g);
+            lv_obj_set_size(g, LV_SIZE_CONTENT, ROW_H);
+            lv_obj_set_flex_flow(g, LV_FLEX_FLOW_ROW);
+            lv_obj_set_flex_align(g, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+            lv_obj_set_style_pad_column(g, 12, 0);
+            lv_obj_remove_flag(g, LV_OBJ_FLAG_CLICKABLE);
+
+            s_wifi_l = row_value(g, "—");
+
+            lv_obj_t *sw = lv_switch_create(g);
+            lv_obj_set_size(sw, 56, 28);
+            lv_obj_set_style_bg_color(sw, lv_color_hex(0x2B3240), LV_PART_MAIN);
+            lv_obj_set_style_bg_color(sw, lv_color_hex(0x3E8E5A), LV_PART_INDICATOR | LV_STATE_CHECKED);
+            lv_obj_add_event_cb(sw, on_wifi_switch, LV_EVENT_VALUE_CHANGED, NULL);
+            s_wifi_sw = sw;
+        }
         row_sep(c_net);
         lv_obj_t *r2 = make_row(c_net, C_DOT_NET, "IP 地址");
         s_ip_l = row_value(r2, "—");
@@ -397,6 +431,13 @@ void settings_page_refresh(void)
     if (s_root == NULL) { return; }
     if (esp_lv_adapter_lock(-1) != ESP_OK) { return; }
     if (s_wifi_l) { lv_label_set_text(s_wifi_l, net_wifi_state_text(net_wifi_state())); }
+    if (s_wifi_sw) {
+        if (net_wifi_state() == NET_WIFI_CONNECTED) {
+            lv_obj_add_state(s_wifi_sw, LV_STATE_CHECKED);
+        } else {
+            lv_obj_remove_state(s_wifi_sw, LV_STATE_CHECKED);
+        }
+    }
     if (s_ip_l) {
         net_wifi_info_t info;
         lv_label_set_text(s_ip_l, (net_wifi_get_info(&info) && info.ip[0]) ? info.ip : "—");

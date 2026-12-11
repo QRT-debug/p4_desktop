@@ -253,3 +253,24 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
     free(recs);
     return n;
 }
+
+/* ================= 断开 / 重连（设置页开关用） ================= */
+esp_err_t net_wifi_disconnect(void)
+{
+    if (s_state == NET_WIFI_IDLE) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    esp_wifi_disconnect();
+    s_state = NET_WIFI_FAILED;          /* 不再自动重连，等用户手动开 */
+    s_retry = 0;
+    memset(&s_info, 0, sizeof(s_info));
+    return ESP_OK;
+}
+
+esp_err_t net_wifi_reconnect(void)
+{
+    if (s_ssid[0] == 0) {
+        return ESP_ERR_INVALID_STATE;   /* 还没配过 SSID */
+    }
+    return net_wifi_start(s_ssid, s_pass);   /* 复用已有流程（含重试计数重置） */
+}

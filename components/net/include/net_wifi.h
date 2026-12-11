@@ -53,6 +53,12 @@ esp_err_t net_wifi_scan_start(void);
 /** 取扫描结果，返回实际条数（按信号强度降序） */
 int net_wifi_scan_get(net_wifi_ap_t *out, int max);
 
+/** 断开当前连接（图标会立即变"未连接"） */
+esp_err_t net_wifi_disconnect(void);
+
+/** 用上次的 SSID/密码重连（设置页的 WiFi 开关用它） */
+esp_err_t net_wifi_reconnect(void);
+
 #ifdef __cplusplus
 }
 #endif
