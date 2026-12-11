@@ -464,16 +464,14 @@ void spectrum_page_step(void)
      *   ⇒ 用户看到的"黑色基线/暗线"其实就是那排矮柱。
      *   现在：**没在播放 ⇒ 一根都不画**（频谱数据源就是播放的 PCM，没播就没数据，
      *   语义上也对）；在播放 ⇒ 正常画（每根柱至少 3px，基线连贯）。 */
+    /* ★★★ 2026-12-11 21:0x：**只看"是否在播"，不再看 bins 是否全 0**。
+     *   上一次修的时候同时用了两个条件（播放状态 + bins 全 0），结果：
+     *   打开页面时刚把 g_bins48 清空 ⇒ 第一帧 bins 全 0 ⇒ 被误判成静音
+     *   ⇒ 有歌的情况下也会闪一帧 "No signal" 提示。
+     *   现在只用播放状态：在播 ⇒ 永远不显示提示（第一帧即使数据还没来，
+     *   也只是一片空白，不会出现那句提示）；没播 ⇒ 显示提示。 */
     const bool playing = board_diag_player_is_playing();
-    bool all_silent = !playing;
-    if (!all_silent) {
-        /* 播放中但整段确实静音（数据全 0）也当空页处理 */
-        bool any = false;
-        for (int i = 0; i < 48; i++) {
-            if (bins[i] >= 2) { any = true; break; }
-        }
-        all_silent = !any;
-    }
+    const bool all_silent = !playing;
     /* 提示与"空页"同步：只在状态变化时切，避免每帧触发重绘 */
     if (s_hint != NULL && all_silent != s_hint_shown) {
         if (all_silent) {
