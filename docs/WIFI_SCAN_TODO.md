@@ -122,3 +122,36 @@ WIFI_SEL: IP event: got IP               ← 连上
 ⇒ 明天改：把取结果从 `scan_tick`（延迟 500ms）搬到 `WIFI_EVENT_SCAN_DONE`
 事件回调里立即执行，和微雪 `wifi_scan_handle_done()` 一致；
 并让 UI 只在结构变化时重建行，键盘做独立图层。
+
+---
+
+## 2026-12-12 21:1x · ★★★ 扫描漏 AP 已解决（实机验证）
+
+### 根因（终于定死）
+**把取结果放在 UI 的 500ms tick 里 = C6 上拿到的是残留/滞后数据**
+（get_ap_num 实测 2，只回 7~12 个 AP，CU_zruk 必丢）。
+微雪是在 `WIFI_EVENT_SCAN_DONE` 回调里**当场**取，get_ap_num=23、全拿到。
+
+### 修法（net_wifi.c + settings_page.c）
+1. `wifi_scan_fetch_to_cache()`：**SCAN_DONE 回调里立即** get_ap_num + get_ap_records，
+   结果存进 `s_ap_cache[32]` / `s_ap_cache_n`。SDIO 只在事件任务里跑一次，不卡 LVGL。
+2. `net_wifi_scan_get()`：**只读缓存 memcpy**，绝不再调 get_ap_records
+   （重复调用会拿到被清空的底层——这正是之前 9→11→5→1→0 自己掏空列表的原因）。
+3. 启动后 1.5s 预热扫描一次（`initial warm-up scan`），进设置页立刻有列表。
+4. `scan_page_build()` 先读缓存显示，再发一轮扫描刷新；
+   `scan_tick` 去掉 `s_ap_n==0` 条件，扫描完成照样能刷新（刷新按钮不失效）。
+
+### 实机判据（2026-12-12 13:14 UTC，最后一次烧录）
+```
+10.61s  initial warm-up scan
+13.70s  SCAN_DONE: get_ap_num=ESP_OK num=38
+13.72s  ap[0] CU_zruk  rssi=-48 auth=1        ← 全场最强，第一
+14.67s  settings: scan page: showing 24 cached ap(s), first='CU_zruk'  ← UI 读缓存成功
+```
+`get_ap_num` 从 2 → 38；取回 32 条（缓存上限，38 条里取最强的 32 条，够用）。
+15.23s 又出现 num=0 但 get_records 回 32 条 —— 连接中触发扫描时 num 会暂时 0，
+fallback 用容量取回，逻辑正确。
+
+### 顺带解决
+- WiFi 列表滑动/键盘卡顿：UI 线程不再做 SDIO 远程调用（只读内存缓存）。
+- 页面切换流畅度接近微雪：结构只在必要时重建。

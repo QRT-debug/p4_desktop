@@ -43,6 +43,15 @@ static int                s_retry;
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
 static atomic_bool        s_manual_off;
 static atomic_bool        s_scan_done;
+/* ★★★ 2026-12-12 21:0x：扫描结果缓存。
+ *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
+ *   当场把结果取回结构体数组**，UI tick 只读缓存、不再碰 SDIO。
+ *   原因：C6/esp_hosted 上把 get_ap_num/get_ap_records 推迟到 UI 侧 500ms tick 才调，
+ *   实测只拿回 7~12 个（微雪同场景 23 个，CU_zruk 就丢在这批里）；而且 SDIO 远程
+ *   调用放在 LVGL 线程会卡界面。事件回调里一次取全，两个问题一起解决。 */
+#define WIFI_SCAN_CACHE_MAX 32
+static net_wifi_ap_t      s_ap_cache[WIFI_SCAN_CACHE_MAX];
+static atomic_int         s_ap_cache_n = 0;
 static bool               s_task_up;   /* wifi 初始化任务只建一次 */
 static atomic_bool        s_ready;     /* esp_wifi_start() 之后置位（启动期 UI 靠它禁用操作） */
 static char               s_ssid[33];
@@ -95,6 +104,48 @@ const char *net_wifi_state_text(net_wifi_state_t st)
 
 /* ---------------- 事件 ---------------- */
 
+/* ★ 在 SCAN_DONE 事件回调里当场取回全部扫描结果（照微雪 wifi_scan_handle_done）。
+ *   注意：esp_wifi_scan_get_ap_records() 会清空底层结果，所以**只能取一次**；
+ *   取回后存进 s_ap_cache，UI 只读缓存。 */
+static void wifi_scan_fetch_to_cache(void)
+{
+    uint16_t num = 0;
+    esp_err_t e_num = esp_wifi_scan_get_ap_num(&num);
+    ESP_LOGI(TAG, "SCAN_DONE: get_ap_num=%s num=%d", esp_err_to_name(e_num), (int)num);
+
+    /* 参照微雪：用 get_ap_num 的返回值分配/取回；C6 上它为 0 或偏小时，
+     * 退回用缓存容量取，避免 0 条。 */
+    uint16_t cap = WIFI_SCAN_CACHE_MAX;
+    uint16_t want = (e_num == ESP_OK && num > 0 && num <= cap) ? num : cap;
+    wifi_ap_record_t *recs = calloc(want, sizeof(wifi_ap_record_t));
+    if (recs == NULL) {
+        atomic_store(&s_ap_cache_n, 0);
+        return;
+    }
+    uint16_t got = want;
+    esp_err_t e = esp_wifi_scan_get_ap_records(&got, recs);
+    if (got > want) { got = want; }
+    ESP_LOGI(TAG, "SCAN_DONE: get_records=%s got=%d (want=%d)", esp_err_to_name(e), (int)got, (int)want);
+
+    int n = 0;
+    if (e == ESP_OK) {
+        for (int i = 0; i < got && n < WIFI_SCAN_CACHE_MAX; i++) {
+            if (recs[i].rssi == 0 && recs[i].ssid[0] == 0) { continue; }   /* 空槽 */
+            strncpy(s_ap_cache[n].ssid, (const char *)recs[i].ssid, sizeof(s_ap_cache[n].ssid) - 1);
+            s_ap_cache[n].ssid[sizeof(s_ap_cache[n].ssid) - 1] = 0;
+            s_ap_cache[n].rssi = recs[i].rssi;
+            s_ap_cache[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
+            n++;
+        }
+    }
+    free(recs);
+    atomic_store(&s_ap_cache_n, n);
+    for (int i = 0; i < n; i++) {
+        ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d",
+                 i, s_ap_cache[i].ssid, s_ap_cache[i].rssi, (int)s_ap_cache[i].auth);
+    }
+}
+
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -139,8 +190,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         }
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
-        atomic_store(&s_scan_done, true);             /* 只置标志，取结果交给 UI 侧（避免在 wifi 任务里做 SDIO 回读） */
         ESP_LOGI(TAG, "WIFI_EVENT_SCAN_DONE");
+        /* ★ 当场取回结果（微雪做法）：延迟到 UI tick 会因为 C6 结果被清/滞后而只剩零星几条。
+         *   这一步走 SDIO，但发生在 wifi 事件任务、每轮扫描只一次，不卡 LVGL。 */
+        wifi_scan_fetch_to_cache();
+        atomic_store(&s_scan_done, true);             /* 通知 UI 去缓存读新列表 */
 
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
@@ -253,6 +307,12 @@ static void net_wifi_task(void *arg)
         }
     }
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
+    /* ★ 2026-12-12 21:1x：启动后预热一次扫描。
+     *   结果存进 s_ap_cache，用户进设置页时列表立刻有数据，不必等下一轮。
+     *   （也是 SCAN_DONE 当场取结果这条路径的自检：日志里能看到 ap[0]=CU_zruk） */
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    ESP_LOGI(TAG, "initial warm-up scan");
+    net_wifi_scan_start();
     vTaskDelete(NULL);
 }
 
@@ -373,82 +433,16 @@ bool net_wifi_scan_done_take(void)
 
 int net_wifi_scan_get(net_wifi_ap_t *out, int max)
 {
-    /* ★★★ 2026-12-12 17:1x：**这里曾经卡死整个扫描功能**。
-     *   原来条件是 `s_state == NET_WIFI_IDLE` —— 而"未配置 SSID / 还没连上"时
-     *   状态就一直是 IDLE，于是：扫描启动成功 → SCAN_DONE 到了 → **取结果时被这句丢掉**，
-     *   列表永远空（真机日志：scan_start OK、SCAN_DONE 有、get_ap_num 一次都没打印过）。
-     *   扫描只依赖"栈是否就绪"，跟"连没连上"无关 ⇒ 改用 s_ready。 */
-    if (out == NULL || max <= 0 || !atomic_load(&s_ready)) {
-        ESP_LOGW(TAG, "scan_get: not ready (out=%p max=%d ready=%d)", (void *)out, max, (int)atomic_load(&s_ready));
-        return 0;
-    }
-    /* ★ 先用非阻塞的 get_ap_num 探一下；但 **esp_hosted(C6) 上这个调用实测返回 0**
-     *   （真机日志：SCAN_DONE 已到、ready=1，num 却是 0，列表永远空）。
-     *   ⇒ num=0 时退回直接取 records（扫描已完成，get_ap_records 不会再阻塞）。 */
-    uint16_t num = 0;
-    esp_err_t e_num = esp_wifi_scan_get_ap_num(&num);
-    if (e_num != ESP_OK || num == 0) {
-        ESP_LOGW(TAG, "get_ap_num: err=%s num=%d -> fallback to get_records",
-                 esp_err_to_name(e_num), (int)num);
-        uint16_t want = (uint16_t)((max < 32) ? max : 32);
-        wifi_ap_record_t *recs = calloc(want, sizeof(wifi_ap_record_t));
-        if (recs == NULL) { return 0; }
-        uint16_t got = want;
-        esp_err_t e2 = esp_wifi_scan_get_ap_records(&got, recs);
-        ESP_LOGI(TAG, "get_records fallback: err=%s got=%d", esp_err_to_name(e2), (int)got);
-        int n = 0;
-        if (e2 == ESP_OK) {
-            for (int i = 0; i < got; i++) {
-                if (recs[i].rssi == 0 && recs[i].ssid[0] == 0) { continue; }   /* 空槽（C6 不报实际条数） */
-                strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
-                out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
-                out[n].rssi = recs[i].rssi;
-                out[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
-                n++;
-            }
-            qsort(out, n, sizeof(out[0]), cmp_rssi);
-            for (int i = 0; i < n; i++) {
-                ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d", i, out[i].ssid, out[i].rssi, (int)out[i].auth);
-            }
-        }
-        free(recs);
-        return n;
-    }
-    /* ★★★ 2026-12-12 17:2x：**这里之前把所有 AP 都截断了**。
-     *   esp_wifi_scan_get_ap_records() 的 number 是「入参=要多少 / 出参=实际」，
-     *   原来我填的是 get_ap_num() 报的 num —— 而 C6 上 num 偏小/滞后（实测 2），
-     *   于是每次都只取回 num 个，其余全丢：用户的 CU_zruk（92% 信号）永远扫不到，
-     *   列表数量还忽多忽少（2 / 2 / 7）。改用**缓冲区容量**去取。 */
-    uint16_t cap = (uint16_t)((max < 32) ? max : 32);
-    wifi_ap_record_t *recs = calloc(cap, sizeof(wifi_ap_record_t));
-    if (recs == NULL) {
-        return 0;
-    }
-    uint16_t got = cap;                 /* 入参 = 容量，不是 num */
-    esp_err_t e = esp_wifi_scan_get_ap_records(&got, recs);
-    if (got > cap) { got = cap; }
-    int n = 0;
-    if (e == ESP_OK) {
-        for (int i = 0; i < got; i++) {
-            /* ★★★ 2026-12-12 17:2x：**C6 不更新"实际条数"** —— 传容量 24 它就回 24，
-             *   但只填了最后几条，前面是 calloc 的 0（ssid 空 + rssi 0）。
-             *   不过滤的话：降序排序把 rssi=0 顶到最前 ⇒ 界面全是"(隐藏网络)"，
-             *   行数虚增到 24 ⇒ 又慢又乱。空槽丢掉，真正的隐藏 AP（rssi 有效）保留。 */
-            if (recs[i].rssi == 0 && recs[i].ssid[0] == 0) {
-                continue;
-            }
-            strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
-            out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
-            out[n].rssi = recs[i].rssi;
-            out[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
-            n++;
-        }
-        qsort(out, n, sizeof(out[0]), cmp_rssi);
-        for (int i = 0; i < n; i++) {
-            ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d", i, out[i].ssid, out[i].rssi, (int)out[i].auth);
-        }
-    }
-    free(recs);
+    /* ★★★ 2026-12-12 21:0x：**改成只读缓存，不再调 esp_wifi_scan_get_ap_records()。
+     *   结果已在 SCAN_DONE 事件回调里一次取全存进 s_ap_cache；这里若再次调用
+     *   get_ap_records 会拿到"已被清空的底层"，正是之前只剩 7~12 个 AP 的原因。
+     *   UI 读缓存：零 SDIO、不卡、不丢结果。 */
+    if (out == NULL || max <= 0) { return 0; }
+    int cached = atomic_load(&s_ap_cache_n);
+    int n = (cached < max) ? cached : max;
+    if (n > WIFI_SCAN_CACHE_MAX) { n = WIFI_SCAN_CACHE_MAX; }
+    memcpy(out, s_ap_cache, (size_t)n * sizeof(net_wifi_ap_t));
+    ESP_LOGI(TAG, "scan_get: from cache n=%d (cached=%d)", n, cached);
     return n;
 }
 

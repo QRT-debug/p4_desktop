@@ -711,8 +711,10 @@ static void scan_tick(lv_timer_t *t)
     if (s_wifi_on && s_ap_n == 0 && ticks % 6 == 0) {
         ESP_LOGW(TAG, "waiting scan result: ready=%d done=%d", (int)net_wifi_ready(), (int)0);
     }
-    if (s_wifi_on && s_ap_n == 0 && net_wifi_scan_done_take()) {   /* ★ 事件驱动：扫完才取，平时不碰 SDIO（轮询会卡）
-                                               *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
+    /* ★ 事件驱动：扫完才读缓存（net_wifi_scan_get 只读内存、不碰 SDIO）。
+     *   2026-12-12 21:1x：去掉 s_ap_n==0 条件 —— 进页面时先显示了预热缓存，
+     *   之后新一轮扫描完成时也要能把新结果刷新进来（否则刷新按钮失效）。 */
+    if (s_wifi_on && net_wifi_scan_done_take()) {
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
         if (n > 0) {
             s_ap_n = n;
@@ -918,7 +920,13 @@ static void scan_page_build(void)
     lv_obj_set_flex_flow(s_ap_box, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(s_ap_box, LV_OBJ_FLAG_SCROLLABLE);
 
-    s_ap_n = 0;                     /* 交给 tick 取一次（get 会清空底层结果，绝不能多次取） */
+    /* ★ 2026-12-12 21:1x：结果已改为 SCAN_DONE 回调里一次取全存进 net 层缓存，
+     *   net_wifi_scan_get() 只读缓存、可重复读，不再清空底层。
+     *   ⇒ 进页面先把预热扫描的缓存读出来立刻显示，再发起一轮扫描刷新。 */
+    s_ap_n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);
+    if (s_ap_n > 0) {
+        ESP_LOGI(TAG, "scan page: showing %d cached ap(s), first='%s'", s_ap_n, s_aps[0].ssid);
+    }
     s_scanned_once = false;
     s_target_idx = -1;
     net_wifi_scan_start();
