@@ -56,6 +56,9 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max);
 /** 扫描完成事件：取走一次"刚扫完"标志（事件驱动，不用轮询 C6） */
 bool net_wifi_scan_done_take(void);
 
+/** 是否有被连接推迟的扫描（UI timer 据此补扫，照微雪 processPendingEvents） */
+bool net_wifi_scan_is_deferred(void);
+
 /** WiFi 栈是否就绪（esp_wifi_start 之后）。启动期 UI 应禁用操作。 */
 bool net_wifi_ready(void);
 

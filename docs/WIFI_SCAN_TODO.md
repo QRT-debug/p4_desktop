@@ -374,3 +374,33 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
   （内置字体，永不缺字），照微雪；加了 LV_PART_ITEMS 的 radius/pad。
 - 卡片 860→960 宽（整页宽，留32边距）。
 - 键盘 380 高、pad 8/6/6。
+
+---
+
+## 2026-12-12 22:0x · ★★★ 完整读透微雪扫描服务后的架构对齐（不再读片段）
+
+### 微雪 esp_wifi_service 完整机制（src/scan/esp_wifi_service_scan.c 499行全读）
+1. `esp_wifi_service_scan_request(cb)`：扫描请求进队列，不立即丢弃
+2. **`wifi_scan_handle_done()` 在 WIFI_EVENT_SCAN_DONE 回调里当场取结果**
+   （`wifi_scan_fetch_records`: get_ap_num → calloc(num) → get_ap_records），
+   然后通过 cb 把 (ap_count, ap_records) 送给调用方
+3. WlanPage 的 `wifi_scan_done_cb` 只把 records 拷进 `scan_records` + 置 pending 事件
+4. `processPendingEvents()`（LVGL timer 100ms）→ `applyScanRecords()`：
+   **按 SSID 去重（留最强）+ 排序 + MAX_AP_NUM 截断**
+5. **`requestScan()` 关键**：`link_is_joining()` 时不扫描，设 `scan_deferred=true`；
+   `processPendingEvents` 里 `if (scan_deferred && !joining) requestScan()` 自动补扫
+
+### 我们的差距（这就是"半天扫描不出来"的架构根因）
+- 连接中 `scan_start` 返回 ESP_ERR_WIFI_STATE 直接丢弃，**永不重试**
+- 实测日志：20.45s 连接中扫描 num=0 → 下一次扫描 34.93s，**14 秒空窗**
+  ⇒ 用户进页面时若正好在连接，列表一直空等下一轮
+
+### 本次改动（照微雪）
+1. `net_wifi.c`: 加 `s_scan_deferred`；`net_wifi_scan_start()` 连接中改 DEFER（返回OK，不报错）
+2. GOT_IP / connect failed → 自动补扫
+3. 加 `net_wifi_scan_is_deferred()` 接口
+4. UI `scan_tick`：**每 500ms 检查 deferred && 不在连接中 → 立即补扫**
+   （对应微雪 processPendingEvents，补上 14 秒空窗）
+
+### 状态
+已编译烧录。无人操作时扫描正常 27 个 AP。defer 补扫链路需用户连接操作触发验证。

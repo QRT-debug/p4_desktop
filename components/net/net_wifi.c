@@ -43,6 +43,10 @@ static int                s_retry;
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
 static atomic_bool        s_manual_off;
 static atomic_bool        s_scan_done;
+/* ★ 2026-12-12 22:0x：照微雪 WlanPage::scan_deferred —— 连接中不能扫描时先记着，
+ *   等连上/断开后自动补扫。没有它 ⇒ 进页面时正好在连接 ⇒ 扫描被 ESP_ERR_WIFI_STATE
+ *   拒绝且永不重试 ⇒ 用户"半天扫描不出来可用网络"。 */
+static atomic_bool        s_scan_deferred;
 /* ★★★ 2026-12-12 21:0x：扫描结果缓存。
  *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
  *   当场把结果取回结构体数组**，UI tick 只读缓存、不再碰 SDIO。
@@ -197,6 +201,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             state_set(NET_WIFI_FAILED);
             xEventGroupSetBits(s_evt, BIT_FAILED);
             ESP_LOGE(TAG, "connect failed after %d retries", WIFI_MAX_RETRY);
+            /* ★ 连接最终失败也要补做推迟的扫描，否则列表一直空 */
+            if (atomic_load(&s_scan_deferred)) {
+                ESP_LOGI(TAG, "connect failed -> retry deferred scan");
+                net_wifi_scan_start();
+            }
         }
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
@@ -217,6 +226,12 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         s_retry = 0;
         xEventGroupSetBits(s_evt, BIT_CONNECTED);
         ESP_LOGI(TAG, "got ip: " IPSTR, IP2STR(&e->ip_info.ip));
+
+        /* ★ 照微雪：连接完成后补做之前推迟的扫描 */
+        if (atomic_load(&s_scan_deferred)) {
+            ESP_LOGI(TAG, "link settled -> retry deferred scan");
+            net_wifi_scan_start();
+        }
 
         /* RSSI 只在连接后有意义 */
         wifi_ap_record_t ap;
@@ -381,6 +396,13 @@ esp_err_t net_wifi_scan_start(void)
         ESP_LOGW(TAG, "scan_start REJECTED: not ready (state=%d)", (int)atomic_load(&s_state));
         return ESP_ERR_INVALID_STATE;
     }
+    /* ★★★ 照微雪 requestScan()：连接中不硬扫，标记 deferred 等连接完成后补扫。
+     *   以前直接把 ESP_ERR_WIFI_STATE 丢给 UI，没人重试 ⇒ 列表一直空。 */
+    if ((net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_CONNECTING) {
+        atomic_store(&s_scan_deferred, true);
+        ESP_LOGI(TAG, "scan_start DEFERRED (connecting); will rescan when link settles");
+        return ESP_OK;   /* 告诉 UI "请求已受理"，避免它报错/卡在失败态 */
+    }
     wifi_scan_config_t cfg = { 0 };
     /* ★★★ 2026-12-12 17:1x：用户报"扫不到自己的 CU_zruk"。
      *   原因可能有三类：① 名字隐藏（原 show_hidden=false 直接过滤）；
@@ -400,6 +422,7 @@ esp_err_t net_wifi_scan_start(void)
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
+    if (e == ESP_OK) { atomic_store(&s_scan_deferred, false); }
     /* ★ 诊断日志（2026-12-12 晚）：把扫描全参数 + 当前信道打出来。
      *   排查"某些 AP 扫不到"时，这四行能直接区分是参数、信道、还是固件层：
      *     - type/min/max: 扫描方式与每信道停留
@@ -432,6 +455,12 @@ static int cmp_rssi(const void *a, const void *b)
 bool net_wifi_ready(void)
 {
     return atomic_load(&s_ready);
+}
+
+/* ★ 2026-12-12 22:0x：是否有被推迟的扫描（UI timer 用它决定补扫，照微雪 processPendingEvents） */
+bool net_wifi_scan_is_deferred(void)
+{
+    return atomic_load(&s_scan_deferred);
 }
 
 bool net_wifi_scan_done_take(void)
