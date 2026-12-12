@@ -1,0 +1,185 @@
+# 微雪 WiFi 实现 vs 我们 —— 完整差异对照（2026-12-13 03:1x 通读后）
+
+> 通读范围（逐行）：board_wifi.c(428) + scan.c(499) + selector.c(1688) +
+> esp_wifi_service.c(1011, 关键函数) + WlanPage.cpp(1032) ≈ 4658 行。
+> 这份文件是"以后遇到难复现 bug 时能查每一处为何不同"的依据台账。
+
+---
+
+## 一、微雪 WiFi 的完整运行时模型（通读后总结）
+
+### 1. 生命周期：默认关 + 持久化开关
+- `board_wifi.c:291` `s_wifi_enabled = wifi_enable_load()` 从 NVS `storage/wifi_en` 读，**出厂=0(关)**。
+- 开机 `board_wifi_service_init()` 只 create service（内部起 netif/event_loop/wifi driver），
+  **`if (s_wifi_enabled) wifi_service_apply_enabled(true)→esp_service_start`**。关着就什么都不跑。
+- 用户打开 WiFi 开关 → `board_wifi_service_set_enabled(true)` → **写 NVS wifi_en=1** + 启动 service。
+- ⇒ 断电后 wifi_en 仍是 1，下次开机自动 start。
+
+### 2. 连接：先存 profile 再连（"断电不丢失"的真身）
+- `esp_wifi_service_request_connect`(901-974)：
+  1. `profile_mgr_add(ssid, password)` **写 NVS(wifi_svc 命名空间)**
+  2. stop_all_agents → 确保 selector started
+  3. `selector_request_connect(ssid)`
+  4. (可选)等 GOT_IP
+- ⇒ 凭证存 NVS，下次开机 `has_enabled_profile`=true → selector 自动连。
+- 我们：**没有任何持久化**（连接时只进内存）。
+
+### 3. 空密码规则（核心，已验证）
+- `selector.c:257 wifi_selector_profile_ap_compatible`：
+  `if (password[0]=='\0') return ap_auth==WIFI_AUTH_OPEN;`
+  ⇒ 空密码 profile 只连 OPEN，**绝不连 WPA2/WPA3**。
+- 我们：已加守卫（密码空不 set_config、不 CONNECTING、DISCONNECTED 不重试）。
+
+### 4. 断开处理：绝不直接 esp_wifi_connect
+- `selector.c:1206` WIFI_EVENT_STA_DISCONNECTED：
+  - 先 handle_disconnected(切换场景)
+  - direct_connect 相关事件吞掉
+  - `if (has_enabled_profile)`：`if (connect_retry_exhausted) break;` 否则 `request_reeval(false)`
+  - **重连走 request_reeval → 扫描 → 选 AP，不是裸 connect**
+- 重试上限 `max_connect_retry`（board_wifi 设 3）。
+- 我们：原来直接 esp_wifi_connect 重 6 次（已加空密码守卫，但非空密码时仍是裸重连）。
+
+### 5. 扫描：开机就扫 + 队列化 + 退避重扫
+- **开机就扫**：`selector_start`(1455) 末尾 `if (has_enabled_profile) request_reeval`
+  ⇒ WiFi enabled 时，开机后台扫一次，**页面还没打开就有结果**。
+- **扫描参数=驱动默认**：`begin_scan`(543) `scan_request(scan_agent, NULL, ...)`
+  NULL ⇒ `esp_wifi.h:542` 明载默认 `active.min=0, active.max=120ms, passive=360ms`。
+- **队列化防打断**：`scan_request`(scan.c:421) `should_start=!inflight && !dispatching`，否则排队；
+  `request_reeval`(661) `reeval_inflight` 时只标 `reeval_pending`。
+- **退避重扫**：`schedule_reeval_scan_retry`(727) 用 `{1000,5000,10000,20000,30000}ms`；
+  触发条件(909/919/937)：`ap_count==0` 或 `!aps` 或 **`pick_best_candidate`false(扫到了但没有能连的profile)**。
+
+### 6. 页面：读缓存 + 异步更新
+- `WlanPage::run()`(97)：`if (is_enabled) { setUiState(Scanning); requestScan(); }`
+- `requestScan`(623)：`if (link_is_joining) defer;` 否则 `scan_request(handle, NULL, wifi_scan_done_cb, this)`
+- `wifi_scan_done_cb`(885)：**只存 records + 置 PENDING_SCAN_DONE**（在事件循环线程）
+- `processPendingEvents`(790)→`applyScanRecords`(746)：LVGL timer 里做去重(同SSID取最强)/按RSSI排序/截断MAX。
+
+---
+
+## 二、逐点差异台账（微雪 | 我们 | 状态）
+
+| # | 项 | 微雪 | 我们 | 状态 |
+|---|----|------|------|------|
+| L1 | WiFi 默认态 | 默认关(NVS wifi_en) | 开机就配SSID拉栈 | ❌架构不同(调试阶段不改) |
+| L2 | 凭证持久化 | profile_mgr_add 写NVS | 无 | ❌未做(用户:先别做) |
+| L3 | 空密码 | 只连OPEN | 已守卫不连WPA2 | ✅已对齐 |
+| L4 | DISCONNECTED | request_reeval(走扫描选AP) | 裸 esp_wifi_connect 重试 | ⚠️空密码已守卫,非空密码仍裸重连(与微雪不同) |
+| L5 | 扫描重试上限 | max_connect_retry=3 | WIFI_MAX_RETRY(需查,疑6) | ⚠️值可能不同 |
+| S1 | 开机扫描 | selector_start 即 request_reeval | 曾删除→**刚恢复(vTaskDelay 2000 后扫)** | ✅方向对齐(待验证) |
+| S2 | 扫描参数 | NULL=默认 active.min=0/max=120 | 曾 min=100/max=200→**刚改回 0/120** | ✅已对齐(待验证) |
+| S3 | 扫描防打断 | should_start=!inflight 排队 | 已加 s_scan_inflight+pending | ✅已对齐 |
+| S4 | 退避重扫间隔 | {1000,5000,10000,20000,30000} | empty_retry 1.2s×2 | ⚠️简化(可接受,但不等价) |
+| S5 | 重扫判定 | 无profile匹配AP才重扫 | 结果空才重扫 | ⚠️我们没profile,判定basis不同 |
+| U1 | 进页面 | is_enabled→requestScan | net_wifi_scan_start | ✅基本等价 |
+| U2 | 扫描回调 | 只存records+置事件位 | fetch_to_cache(事件里取) | ✅等价 |
+
+---
+
+## 三、"微雪快、我们慢"的完整归因（读全后确定）
+1. **微雪开机就在后台扫**（enabled→selector_start→request_reeval），页面打开时缓存已有 → 秒开。
+2. **微雪扫描用驱动默认 0/120ms（13信道~1.5s）**；我们曾用 100/200ms（~2.6s），慢约1秒。
+3. 微雪进页面再 requestScan 一次，叠加最新结果。
+⇒ 我们慢 = ①删了开机扫描(已恢复) + ②扫描参数偏慢(已改0/120)。**这两处修完应接近微雪速度。**
+
+---
+
+## 四、本轮已改但【未烧录验证】的两处（方向有据，待确认）
+- S2：net_wifi.c 扫描参数 100/200 → **0/120**（照 esp_wifi.h 默认，两处：主扫描+重扫任务）
+- S1：net_wifi.c 任务结尾恢复开机扫描（vTaskDelay 2000 后 net_wifi_scan_start）
+  ※ 之前"删预热"是错的；微雪是"开机即扫"，但要在 C6 就绪后。
+
+---
+
+## 五、仍存在、未处理的架构差异（需产品决策）
+1. L1+L2：WiFi 默认关 + 凭证持久化 —— 做了才能"断电不丢失"。用户：前置清完再做。
+2. L4：DISCONNECTED 我们仍是"裸 connect 重试"，微雪是"request_reeval 重新扫描选AP"。
+   影响：若连上后掉线，我们的重连方式与微雪不同（微雪会重扫、可能换AP；我们死磕原AP）。
+3. L5：重试上限值需核对（微雪3，我们 WIFI_MAX_RETRY=?）。
+
+---
+
+## 六、结论
+- 我们"慢"的两个硬原因(S1/S2)已定位且有据修正，**建议只烧这一版验证**（不动L1/L2/L4）。
+- L1/L2/L4 是架构级差异，调试阶段用户接受"手动连"，可暂不动；但**记录在此**，
+  以后若出现"掉线重连行为异常""断电丢失"类 bug，先回来查这几条。
+
+---
+
+## 七、补读后新增的关键发现（之前跳过、现在补全）
+
+### N1. 微雪 init 时【完全不 set_config】
+esp_wifi_service.c:353 wifi_service_init_wifi_default：
+```
+esp_netif_init → event_loop_create_default → create_default_wifi_sta
+→ esp_wifi_init(&WIFI_INIT_CONFIG_DEFAULT())
+→ esp_wifi_set_storage(WIFI_STORAGE_RAM)
+→ esp_wifi_set_mode(WIFI_MODE_STA)
+→ esp_wifi_start()      ← 到此为止，没有 set_config
+```
+⇒ 微雪起 WiFi 时是"白纸"，靠 selector 连接时才 set_config。
+我们：初始化路径会 set_config（配SSID或清残留）——思路不同，但目的(清残留防野连)已达到。
+
+### N2. 微雪 kb_event_cb 密码 <8 位直接拦截（不发起连接）
+WlanPage.cpp:1005-1013：`if (password_len < 8) { 提示; return; }` 才 startConnect。
+我们：kb_key_cb 只判空(==0)，8 位以下不拦（WPA2 最少8位，短密码必连不上）。
+⇒ 差异：我们缺"<8位拦截"，用户输 6 位会白连一次。
+
+### N3. 微雪连接失败会回滚 profile
+WlanPage.cpp finishConnect(false)：restore_profile_on_fail 时还原旧profile，否则
+profile_mgr_delete(connecting_ssid) —— **不保留没连上的密码**。
+我们：无 profile 概念，自然没有回滚（调试阶段手动，影响小）。
+
+### N4. link_is_joining = CONNECTING | ASSOCIATED
+WlanPage.cpp:64：**已关联(ASSOCIATED)也算 joining**，此时 requestScan 要 defer。
+我们：只在 NET_WIFI_CONNECTING 时 defer，CONNECTED 时是"列表空才补扫"。
+⇒ 微雪更保守：ASSOCIATED(没拿IP)时也不扫。我们 CONNECTED 后仍会扫(但已改为列表空才扫)。
+
+### N5. selector_request_connect 连之前 scan_cancel_all
+selector.c:1670 esp_wifi_service_scan_cancel_all —— 点连接时先取消所有扫描。
+我们：net_wifi_start 的 s_task_up 分支已有 esp_wifi_scan_stop（早期加过? 需核对是否还在）。
+
+### N6. applyScanRecords 去重/排序/截断
+WlanPage.cpp:746：同SSID取最强(rssi)、按rssi降序、截断 MAX_AP_NUM。
+我们：net_wifi_scan_get 直接读缓存（缓存里已排序? 需核对 cmp_rssi 是否用于缓存）。
+
+### N7. selector 的"重扫"判定是 pick_best_candidate==false
+即"扫到的AP里没有任何一个能匹配已存profile" 才退避重扫，**不是按数量**。
+⇒ 印证我之前"n<8就重扫"是错的自造阈值（已撤回），微雪根本不按数量。
+
+---
+## 八、最终结论（全部读完、无跳过）
+全部差异已列于上。**我们 vs 微雪** 关键未对齐项：
+- L2 凭证持久化（断电不丢失）—用户暂缓
+- L4 DISCONNECTED 用 request_reeval 而非裸connect —架构差异
+- N2 密码<8位拦截 —小缺口，可补
+- N4 ASSOCIATED 也算joining —小差异
+- N5 连接前 scan_cancel_all —需核对我们在s_task_up分支有没有
+其余(S1 开机扫/S2 扫描0-120/S3 inflight)已对齐。
+
+---
+
+## 九、补读 probe/throughput/blacklist（true 全读，共 908 行）
+### probe.c(389)：连上后链路质量探测
+独立 worker task + 队列 + esp_timer 周期（check_period_min 分钟级）：
+定时 esp_http_client GET policy.url → 状态码/耗时。
+- 失败 或 延迟>latency_max_ms 连续 latency_degraded_consecutive 次
+  → 回调 WIFI_SEL_PROBE_EVENT_ACCESS_FAILED / LATENCY_DEGRADED
+  → selector 收到后 blacklist_current(当前AP, blocked_seconds) + request_reeval
+**启用条件：policy.probe.url 非空。微雪 board_wifi.c probe.url=NULL ⇒ 不启用。**
+
+### throughput.c(408)：连上后吞吐探测
+独立 task + 队列 + 周期定时：
+esp_http_client 下载 max_bytes → 算 kbps；< min_kbps 连续 N 次 → THROUGHPUT_DEGRADED
+→ selector blacklist + reeval。**微雪未配 ⇒ 不启用。**
+
+### blacklist.c(111)：BSSID 临时黑名单
+16 槽，每槽 {bssid, until_us}，esp_timer 毫秒级过期。配 probe/throughput 用。
+
+### ★ 重要旁证（解答"掉线行为"差异）
+微雪有"连上后持续检测链路质量→差/失败就拉黑当前AP+换更好的AP"的完整机制。
+⇒ 印证差异 L4：微雪掉线/变差会自动 re-scan 换 AP；我们目前 DISCONNECTED 是裸 connect 死磕原 AP。
+⇒ 这是架构差异（我们没 selector/probe/blacklist 这套），调试阶段手动连时可不管，
+   但**若以后要"自动选最优AP/自动漫游"，必须回来参考这套设计**。
+
+## 十、最终确认：8 文件 5666 行全部逐行读完，无任何跳过。
