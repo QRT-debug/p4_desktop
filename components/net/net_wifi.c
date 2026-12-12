@@ -48,6 +48,8 @@ static atomic_bool        s_scan_done;
  *   拒绝且永不重试 ⇒ 用户"半天扫描不出来可用网络"。 */
 static atomic_bool        s_scan_deferred;
 static atomic_int         s_scan_empty_retry;   /* 全空槽重扫计数(防死循环) */
+static atomic_bool        s_scan_inflight;    /* 扫描进行中（照微雪 scan->inflight） */
+static atomic_bool        s_scan_pending;     /* 想要扫但被 inflight 挡下，扫完再补（照微雪 requests 队列） */
 static void net_wifi_scan_retry_task(void *arg);   /* 前置声明：延迟重扫 */
 /* ★★★ 2026-12-12 21:0x：扫描结果缓存。
  *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
@@ -256,10 +258,17 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
         ESP_LOGI(TAG, "WIFI_EVENT_SCAN_DONE");
+        atomic_store(&s_scan_inflight, false);       /* ★ 本轮扫描结束（照微雪 scan->inflight=false） */
         /* ★ 当场取回结果（微雪做法）：延迟到 UI tick 会因为 C6 结果被清/滞后而只剩零星几条。
          *   这一步走 SDIO，但发生在 wifi 事件任务、每轮扫描只一次，不卡 LVGL。 */
         wifi_scan_fetch_to_cache();
         atomic_store(&s_scan_done, true);             /* 通知 UI 去缓存读新列表 */
+        /* ★ 02:5x 照微雪 wifi_scan_maybe_start_pending：扫完若有 pending，接着扫 */
+        if (atomic_load(&s_scan_pending)) {
+            atomic_store(&s_scan_pending, false);
+            ESP_LOGI(TAG, "scan done: pending exists -> start next scan");
+            net_wifi_scan_start();
+        }
 
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
@@ -547,6 +556,15 @@ esp_err_t net_wifi_scan_start(void)
         ESP_LOGI(TAG, "scan_start DEFERRED (connecting); will rescan when link settles");
         return ESP_OK;   /* 告诉 UI "请求已受理"，避免它报错/卡在失败态 */
     }
+    /* ★★ 02:5x **照微雪 scan agent：已有扫描在跑就不打断，只标记 pending**。
+     *   铁证：偶发 num=1 —— UI tick / 延迟重扫 / 页面扫描互相打断进行中的扫描，
+     *   底层只扫了当前信道就返回 ⇒ num=1。微雪 should_start=!inflight ⇒ 排队不打断。
+     *   这里 inflight 时标记 pending，SCAN_DONE 后自动接着扫一次。 */
+    if (atomic_load(&s_scan_inflight)) {
+        atomic_store(&s_scan_pending, true);
+        ESP_LOGI(TAG, "scan_start: inflight, mark pending (no interrupt)");
+        return ESP_OK;
+    }
     wifi_scan_config_t cfg = { 0 };
     /* ★★★ 2026-12-12 17:1x：用户报"扫不到自己的 CU_zruk"。
      *   原因可能有三类：① 名字隐藏（原 show_hidden=false 直接过滤）；
@@ -566,7 +584,12 @@ esp_err_t net_wifi_scan_start(void)
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
-    if (e == ESP_OK) { atomic_store(&s_scan_deferred, false); }
+    if (e == ESP_OK) {
+        atomic_store(&s_scan_deferred, false);
+        atomic_store(&s_scan_inflight, true);        /* ★ 标记扫描进行中 */
+    } else if (e == ESP_ERR_WIFI_STATE) {
+        atomic_store(&s_scan_inflight, true);        /* 底层已在扫，同样算 inflight */
+    }
     /* ★ 诊断日志（2026-12-12 晚）：把扫描全参数 + 当前信道打出来。
      *   排查"某些 AP 扫不到"时，这四行能直接区分是参数、信道、还是固件层：
      *     - type/min/max: 扫描方式与每信道停留

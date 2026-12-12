@@ -95,3 +95,40 @@ RAM storage 清不掉已存在的残留 ⇒ 正确解法：密码空时显式 se
 ### 现状
 210 死循环已消除；进页面约6秒出完整列表；首扫全空+C6一次210 是 esp_hosted 启动固有现象，host侧难根治。
 偶发 num=1 待查(疑UI重复触发扫描互相打断)。
+
+---
+
+## ★★★ 02:5x 通读三文件全文（board_wifi.c 428 + scan.c 499 + esp_wifi_service.c 1011）后的完整结论
+
+### 微雪 WiFi 的完整模型（终于全看清）
+1. **WiFi 默认关**：board_wifi.c:291 s_wifi_enabled=wifi_enable_load(NVS storage/wifi_en，默认0)
+   → 开机不 start、不连、不扫。用户手动开才 wifi_service_apply_enabled(true)→esp_service_start。
+2. **连接=先存profile再连**：esp_wifi_service_request_connect(901-974)
+   → profile_mgr_add(ssid,password) 写 NVS
+   → stop_all_agents → start_selector → selector_request_connect
+   → (可选)等 GOT_IP
+3. **开机自动连**：board_wifi_service_init: if(s_wifi_enabled) start
+   → on_start(634): if(has_enabled_profile) start_selector  ← 有存的profile就自动连
+4. **DISCONNECTED 不自动重连**：service 的事件handler(246-252)只publish事件，
+   重连决策在selector(note_connect_failure, max_connect_retry=3)，不是事件handler里 esp_wifi_connect
+5. **扫描队列化防打断**：scan_request: should_start=!inflight&&!dispatching，否则排队(421)
+
+### 我们的差异 vs 已修
+| 点 | 微雪 | 我们 | 状态 |
+|---|---|---|---|
+| WiFi默认状态 | 关(NVS wifi_en=0) | 开机就配SSID拉栈 | 架构不同(未改) |
+| 空密码 | 不连(profile空密码只连OPEN) | 曾乱连→已修 | ✅守卫已加 |
+| DISCONNECTED | 不自动重连(交给selector) | 曾自动重试6次→已修 | ✅守卫已加 |
+| 扫描防打断 | inflight排队 | 曾互相打断 | ✅inflight已加(刚) |
+| 连接持久化 | profile_mgr_add写NVS | 没有! | ❌未做(用户说先别做) |
+| 首扫数据 | selector起来后扫(已就绪) | 开机~12s就扫(未就绪) | ❌C6首扫num=12只1条有效 |
+
+### 首扫不全的真因(读完后确定)
+不是被打断(inflight已证)，是 **C6/esp_hosted 刚启动头几次扫描数据没同步**。
+微雪规避方式：WiFi默认关+用户手动开，那时C6早稳；且它有scan_retry退避。
+我们规避方式：全空自动重扫(已有) → 约3-6秒补全。这是现阶段的合理折中。
+
+### 结论：剩下的都不是"代码bug"，是架构选择差异
+1. 首扫不全=C6启动固有现象，重扫能补(已有机制)
+2. "断电不丢失"=需要照微雪 request_connect 那样"先 profile_mgr_add 存NVS再连"
+   —— 但用户明确要求前置清了再做，且要先确认识别残留/假连接已彻底干净。
