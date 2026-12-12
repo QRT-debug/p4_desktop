@@ -300,3 +300,22 @@ if (ret) HOSTED_FREE(copy_payload);                          // 982 ★ rx失败
 2. 按"谁释放"二选一: rx失败自己free→删982; rx从不free→留982
 3. 构造rx失败场景验证(难)
 ⚠ 改第三方组件,升级冲突需维护patch;改错方向→内存泄漏更难查。
+
+---
+## ★★ 根本解：升级 esp_hosted（官方已修 SDIO RX heap corruption）
+### 社区反馈（确认不是个案）
+- esp-hosted-mcu #167: ESP32-P4+C6+Waveshare 同款硬件 "Unrecoverable host sdio state" 崩
+- esp-hosted-mcu #226: rpc_wifi_scan_get_ap_records 从NULL payload memcpy, 冷启动6/6 panic,
+  前置 sdmmc_send_cmd 0x109(CRC) → SDIO链路失败致RPC响应丢失
+### 官方修复
+- esp_hosted v2.12.10: "fixed SDIO RX heap corruption on transport deinit and hardened RX buffer allocation"
+  ← 正是我们遇到的 double-free/堆损坏
+- v2.12.12: removed memory leaks caused by mempool
+### 我们的现状
+- 当前 esp_hosted = 1.4.7（差十几个大版本！前面 idf_component.yml 早记录"1.4.7 扫描缺AP"）
+- 1.4.7 是"被迫"：升级2.x必须同时烧C6 slave固件到匹配版本
+### 根治方案（大动作，需专门时间）
+1. 升级 esp_hosted 到 2.12.10+（建议2.13.1或最新）
+2. **同步烧 C6 slave 固件到匹配版本**（host/slave 必须严格对齐，否则通信异常）
+3. 收益：一次根治 double-free + 扫描缺AP + unrecoverable sdio state 三个问题
+4. 替代：若暂不升级，保持现状（已去C6版本查询RPC规避主触发点，6次断开重启不崩）
