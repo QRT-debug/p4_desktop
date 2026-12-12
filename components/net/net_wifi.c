@@ -117,10 +117,20 @@ static void wifi_scan_fetch_to_cache(void)
     esp_err_t e_num = esp_wifi_scan_get_ap_num(&num);
     ESP_LOGI(TAG, "SCAN_DONE: get_ap_num=%s num=%d", esp_err_to_name(e_num), (int)num);
 
-    /* 参照微雪：用 get_ap_num 的返回值分配/取回；C6 上它为 0 或偏小时，
-     * 退回用缓存容量取，避免 0 条。 */
+    /* ★★★ 2026-12-12 22:2x：**num=0 直接返回，绝不调 get_ap_records**！
+     *   照微雪 wifi_scan_fetch_records 的 `if (*ap_count == 0) return`。
+     *   实机证据：连接中那次 num=0 却仍 get_records(32)，之后 internalDMA
+     *   从 37KB 掉到 0KB 且不恢复 ⇒ esp_wifi_remote 在空结果取record时泄漏 DMA，
+     *   耗尽后 sdio_rx_get_buffer / transport_drv_sta_tx 相继 assert 崩溃。
+     *   （之前为"凑列表"写 fallback 取32条，实际是毒药。）
+     *   num=0 时保留旧缓存即可，列表不会空。 */
+    if (e_num != ESP_OK || num == 0) {
+        ESP_LOGW(TAG, "SCAN_DONE: num=%d, skip get_ap_records (keep cache)", (int)num);
+        return;
+    }
+
     uint16_t cap = WIFI_SCAN_CACHE_MAX;
-    uint16_t want = (e_num == ESP_OK && num > 0 && num <= cap) ? num : cap;
+    uint16_t want = (num <= cap) ? num : cap;
     wifi_ap_record_t *recs = calloc(want, sizeof(wifi_ap_record_t));
     if (recs == NULL) {
         atomic_store(&s_ap_cache_n, 0);
@@ -187,6 +197,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         esp_wifi_connect();
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        /* ★ 2026-12-12 22:2x：打印断连原因，定位 CU_zruk 连不上到底是密码错还是别的 */
+        wifi_event_sta_disconnected_t *disc = (wifi_event_sta_disconnected_t *)data;
+        ESP_LOGW(TAG, "STA DISCONNECTED reason=%d ssid='%s'",
+                 disc ? disc->reason : -1, disc ? (const char *)disc->ssid : "");
         if (atomic_load(&s_manual_off)) {                 /* 用户手动关：绝不自动重连 */
             state_set(NET_WIFI_FAILED);
             ESP_LOGI(TAG, "disconnected (manual off, no retry)");

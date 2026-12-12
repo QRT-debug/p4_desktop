@@ -717,11 +717,16 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(10000));
         if (first_alive) {
             first_alive = false;
-            ESP_LOGI(TAG, "alive, free heap = %u KB  |  BOOT: reset_reason=%s [%d]  (1=POWERON 冷启动 / 11=USB 复位)",
+            ESP_LOGI(TAG, "alive, free heap = %u KB | internalDMA=%u KB min=%u KB | BOOT: reset_reason=%s [%d]",
                      (unsigned)(esp_get_free_heap_size() / 1024),
+                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
+                     (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
                      reset_reason_str(esp_reset_reason()), (int)esp_reset_reason());
         } else {
-            ESP_LOGI(TAG, "alive, free heap = %u KB", (unsigned)(esp_get_free_heap_size() / 1024));
+            ESP_LOGI(TAG, "alive, free heap = %u KB | internalDMA=%u KB min=%u KB",
+                     (unsigned)(esp_get_free_heap_size() / 1024),
+                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
+                     (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024));
         }
     }
 }
