@@ -46,30 +46,31 @@ static char               s_pass[64];
 
 static void state_set(net_wifi_state_t st)
 {
-    /* ★★★ 2026-12-12 05:0x：**s_lock 可能还没创建**（SSID 为空时 net_wifi_start 提前返回，
-     *   锁没建，但 main 仍然启动了 net_status_task ⇒ xQueueSemaphoreTake(NULL) ⇒ assert 崩溃，
-     *   coredump 现场：net_wifi_state -> queue.c:1709。所有访问点都要先判空。 */
-    if (s_lock == NULL) { s_state = st; return; }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    /* ★ 2026-12-12 17:1x：写也不需要锁 —— s_state 是 enum（单字），volatile 写原子；
+     *   加锁反而让 UI tick 和 WiFi 任务互相等（卡顿来源）。 */
     s_state = st;
-    xSemaphoreGive(s_lock);
 }
 
 net_wifi_state_t net_wifi_state(void)
 {
-    if (s_lock == NULL) { return s_state; }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    net_wifi_state_t st = s_state;
-    xSemaphoreGive(s_lock);
-    return st;
+    /* ★★★ 2026-12-12 17:1x：**这里原来是卡顿的元凶**。
+     *   每 500ms 的 UI tick 都调本函数，而它要 portMAX_DELAY 等 s_lock；
+     *   WiFi 任务在跑 SDIO（esp_wifi_* 内部耗时可到百毫秒级）时持着锁，
+     *   ⇒ LVGL 每半秒被卡一次 ⇒ 用户看到"滑动/键盘一直卡"。
+     *   s_state 是 enum（单字）赋值，volatile 读天然原子，**根本不需要锁**。 */
+    return s_state;
 }
 
 bool net_wifi_get_info(net_wifi_info_t *out)
 {
     if (out == NULL) return false;
     bool ok;
-    if (s_lock == NULL) { *out = s_info; return s_state == NET_WIFI_CONNECTED; }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    /* ★ 同样不能阻塞：拿不到锁（WiFi 任务正在 SDIO）就直接读当前快照。
+     *   最坏情况是读到半个 IP 字符串，但绝不会把 LVGL 卡住。 */
+    if (s_lock == NULL || xSemaphoreTake(s_lock, 0) != pdTRUE) {
+        *out = s_info;
+        return s_state == NET_WIFI_CONNECTED;
+    }
     *out = s_info;
     ok = (s_state == NET_WIFI_CONNECTED);
     xSemaphoreGive(s_lock);
@@ -264,8 +265,16 @@ esp_err_t net_wifi_scan_start(void)
         return ESP_ERR_INVALID_STATE;
     }
     wifi_scan_config_t cfg = { 0 };
-    cfg.show_hidden = false;
+    /* ★★★ 2026-12-12 17:1x：用户报"扫不到自己的 CU_zruk"。
+     *   原因可能有三类：① 名字隐藏（原 show_hidden=false 直接过滤）；
+     *   ② 每信道只扫 120ms（默认），弱信号/远路由器漏掉；③ 主动扫描 3 次探测发得太快。
+     *   ⇒ 打开隐藏、把每信道时间拉到 300ms、主动扫描参数放松。 */
+    cfg.show_hidden = true;
     cfg.scan_type   = WIFI_SCAN_TYPE_ACTIVE;
+    /* ★ 2026-12-12 17:1x：实测两轮分别只拿到 3 / 12 个，明显不全（用户的 CU_zruk 漏掉）。
+     *   每信道再加长到 400~600ms，宁可刷新慢 1 秒，也不要漏 AP。 */
+    cfg.scan_time.active.min = 400;
+    cfg.scan_time.active.max = 600;
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
@@ -327,6 +336,9 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
                 n++;
             }
             qsort(out, n, sizeof(out[0]), cmp_rssi);
+            for (int i = 0; i < n; i++) {
+                ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d", i, out[i].ssid, out[i].rssi, (int)out[i].auth);
+            }
         }
         free(recs);
         return n;
@@ -350,6 +362,9 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
             n++;
         }
         qsort(out, n, sizeof(out[0]), cmp_rssi);
+        for (int i = 0; i < n; i++) {
+            ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d", i, out[i].ssid, out[i].rssi, (int)out[i].auth);
+        }
     }
     free(recs);
     return n;
