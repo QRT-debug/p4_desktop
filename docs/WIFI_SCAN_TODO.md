@@ -404,3 +404,25 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
 
 ### 状态
 已编译烧录。无人操作时扫描正常 27 个 AP。defer 补扫链路需用户连接操作触发验证。
+
+---
+
+## 2026-12-12 22:1x · defer 补扫实机验证（用户操作全程抓日志）
+
+### ✅ 两个问题确认解决
+```
+87.93s  点连接 → scan_start DEFERRED
+87.97s  假扫描 num=0 → keep previous cache (23)   ← 列表没被清空
+88.35s  scan got 23 ap(s), first='CU_zruk' rssi=-37 ← 列表全程在
+102.41s connect failed after 5 retries → 立刻 retry deferred scan
+105.30s 补扫 num=22                                 ← 3秒内恢复，不是干等14秒
+```
+对比修复前：假扫描清空缓存→列表0，且要等 14 秒才有下一轮。
+⇒ "半天扫描不出来可用网络"已解决（列表保住 + 失败后快速补扫）。
+
+### ⚠️ 新问题（独立于扫描）：CU_zruk 连不上
+两次连接操作都是 `connect failed after 5 retries`（28.61s / 102.41s）。
+扫描正常（CU_zruk ap[0] rssi=-37 满格），是**密码验证/关联失败**，不是扫不到。
+微雪出厂固件曾成功连上 CU_zruk（got IP），所以不是路由器问题。
+可能原因：① 密码输错 ② C6 1.4.7 对 WPA2-CCMP 的关联问题 ③ 空密码/特殊字符。
+下一步：抓连接失败的 specifics（WIFI_EVENT_STA_DISCONNECTED 的 reason code）。
