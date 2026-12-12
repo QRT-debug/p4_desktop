@@ -176,6 +176,26 @@ static void net_wifi_task(void *arg)
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
 
+    /* ★★★ 2026-12-12 17:2x：**必须设国家码**。
+     *   ESP-IDF 默认 "01"（世界通用）= 只扫 2.4G 的 1~11 信道；
+     *   而中国 2.4G 是 1~13。用户的路由器 CU_zruk 在 12/13 信道 ⇒
+     *   电脑能看到（92% 信号）、板子完全扫不到。设成 CN（1~13）即可。 */
+    {
+        wifi_country_t cc = {
+            .cc           = "CN",
+            .schan        = 1,
+            .nchan        = 13,
+            .max_tx_power = 20,
+            .policy       = WIFI_COUNTRY_POLICY_MANUAL,
+        };
+        esp_err_t ce = esp_wifi_set_country(&cc);
+        wifi_country_t rb = { 0 };
+        esp_err_t ge = esp_wifi_get_country(&rb);
+        ESP_LOGI(TAG, "set country CN -> %s ; readback %s: cc=%c%c schan=%d nchan=%d",
+                 esp_err_to_name(ce), esp_err_to_name(ge),
+                 rb.cc[0] ? rb.cc[0] : '?', rb.cc[1] ? rb.cc[1] : '?', rb.schan, rb.nchan);
+    }
+
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
                                                         &wifi_event_handler, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
@@ -273,12 +293,15 @@ esp_err_t net_wifi_scan_start(void)
      *   原因可能有三类：① 名字隐藏（原 show_hidden=false 直接过滤）；
      *   ② 每信道只扫 120ms（默认），弱信号/远路由器漏掉；③ 主动扫描 3 次探测发得太快。
      *   ⇒ 打开隐藏、把每信道时间拉到 300ms、主动扫描参数放松。 */
-    cfg.show_hidden = true;
+    /* ★ 2026-12-12 17:2x：**show_hidden=true 在 C6 上会让所有 SSID 变空**
+     *   （用户实测"怎么全是隐藏网络"）。CU_zruk 不是隐藏网络，不需要它。 */
+    cfg.show_hidden = false;
     cfg.scan_type   = WIFI_SCAN_TYPE_ACTIVE;
     /* ★ 2026-12-12 17:1x：实测两轮分别只拿到 3 / 12 个，明显不全（用户的 CU_zruk 漏掉）。
      *   每信道再加长到 400~600ms，宁可刷新慢 1 秒，也不要漏 AP。 */
-    cfg.scan_time.active.min = 400;
-    cfg.scan_time.active.max = 600;
+    /* 400~600ms × 13 信道 ≈ 6 秒，扫描期间 SDIO 一直被占（用户"好卡"）⇒ 回到 200~300。 */
+    cfg.scan_time.active.min = 200;
+    cfg.scan_time.active.max = 300;
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
@@ -333,6 +356,7 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
         int n = 0;
         if (e2 == ESP_OK) {
             for (int i = 0; i < got; i++) {
+                if (recs[i].rssi == 0 && recs[i].ssid[0] == 0) { continue; }   /* 空槽（C6 不报实际条数） */
                 strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
                 out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
                 out[n].rssi = recs[i].rssi;
@@ -347,18 +371,29 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
         free(recs);
         return n;
     }
-    if (num > max) {
-        num = max;
-    }
-    wifi_ap_record_t *recs = calloc(num, sizeof(wifi_ap_record_t));
+    /* ★★★ 2026-12-12 17:2x：**这里之前把所有 AP 都截断了**。
+     *   esp_wifi_scan_get_ap_records() 的 number 是「入参=要多少 / 出参=实际」，
+     *   原来我填的是 get_ap_num() 报的 num —— 而 C6 上 num 偏小/滞后（实测 2），
+     *   于是每次都只取回 num 个，其余全丢：用户的 CU_zruk（92% 信号）永远扫不到，
+     *   列表数量还忽多忽少（2 / 2 / 7）。改用**缓冲区容量**去取。 */
+    uint16_t cap = (uint16_t)((max < 32) ? max : 32);
+    wifi_ap_record_t *recs = calloc(cap, sizeof(wifi_ap_record_t));
     if (recs == NULL) {
         return 0;
     }
-    uint16_t got = num;
+    uint16_t got = cap;                 /* 入参 = 容量，不是 num */
     esp_err_t e = esp_wifi_scan_get_ap_records(&got, recs);
+    if (got > cap) { got = cap; }
     int n = 0;
     if (e == ESP_OK) {
         for (int i = 0; i < got; i++) {
+            /* ★★★ 2026-12-12 17:2x：**C6 不更新"实际条数"** —— 传容量 24 它就回 24，
+             *   但只填了最后几条，前面是 calloc 的 0（ssid 空 + rssi 0）。
+             *   不过滤的话：降序排序把 rssi=0 顶到最前 ⇒ 界面全是"(隐藏网络)"，
+             *   行数虚增到 24 ⇒ 又慢又乱。空槽丢掉，真正的隐藏 AP（rssi 有效）保留。 */
+            if (recs[i].rssi == 0 && recs[i].ssid[0] == 0) {
+                continue;
+            }
             strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
             out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
             out[n].rssi = recs[i].rssi;
