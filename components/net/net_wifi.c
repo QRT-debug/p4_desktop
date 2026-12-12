@@ -386,20 +386,49 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
      *   于是"从列表里选任何网络都连不上/连回原来那个"（用户实测"连接失败"）。
      *   已启动就**直接改配置再连**。 */
     if (s_task_up) {
+        /* ★ 01:3x **完整移植微雪 selector apply_direct_connect() 的连接流程**（一次写完，不拆段试）：
+         *   微雪连接前会：
+         *     ① scan_cancel_all  — 取消所有扫描
+         *     ② esp_wifi_sta_get_ap_info 探测当前是否已连接
+         *     ③ 若已连接 → 先 esp_wifi_disconnect() 清干净残留连接态
+         *     ④ set_config
+         *     ⑤ esp_wifi_connect()
+         *   我们原来缺 ①②③ 直接 ④⑤ ⇒ 带着上次失败残留的状态 connect → reason 210。
+         *   判据：连 CU_zruk 后 got ip / reason 不再是 210。无效回退。 */
+        wifi_ap_record_t cur = {0};
+        const bool connected = (esp_wifi_sta_get_ap_info(&cur) == ESP_OK);
+
+        (void)esp_wifi_scan_stop();                 /* ① 取消进行中的扫描 */
+
         wifi_config_t cfg = { 0 };
         memcpy(cfg.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(cfg.sta.ssid)));
         memcpy(cfg.sta.password, s_pass, strnlen(s_pass, sizeof(cfg.sta.password)));
-        esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+        esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &cfg);   /* ④ */
         if (e != ESP_OK) {
             ESP_LOGE(TAG, "set_config(%s) failed: %s", s_ssid, esp_err_to_name(e));
             return e;
         }
+
         state_set(NET_WIFI_CONNECTING);
         s_retry = 0;
         atomic_store(&s_manual_off, false);
-        ESP_LOGI(TAG, "reconfig -> %s, connecting", s_ssid);
-        net_wifi_ap_debug_dump(s_ssid);   /* 00:4x 纯诊断：打印扫描看到的真实安全配置 */
-        return esp_wifi_connect();
+
+        if (connected) {                            /* ②③ 先断干净 */
+            ESP_LOGI(TAG, "connect: was connected to '%s', disconnect first", (char *)cur.ssid);
+            esp_err_t de = esp_wifi_disconnect();
+            if (de != ESP_OK && de != ESP_ERR_WIFI_NOT_CONNECT) {
+                ESP_LOGW(TAG, "pre-connect disconnect failed: %s", esp_err_to_name(de));
+            }
+            vTaskDelay(pdMS_TO_TICKS(150));         /* 让断开事件走完，状态落定 */
+            state_set(NET_WIFI_CONNECTING);
+            s_retry = 0;
+        } else {
+            ESP_LOGI(TAG, "connect: not connected, connect directly");
+        }
+
+        ESP_LOGI(TAG, "reconfig -> %s, connecting (connected=%d)", s_ssid, (int)connected);
+        net_wifi_ap_debug_dump(s_ssid);
+        return esp_wifi_connect();                  /* ⑤ */
     }
 
     BaseType_t ok = xTaskCreate(net_wifi_task, "net_wifi", 4096, NULL, 5, NULL);
