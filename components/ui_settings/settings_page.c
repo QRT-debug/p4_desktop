@@ -471,6 +471,11 @@ static void set_text_if_changed(lv_obj_t *lbl, const char *s)
 static lv_obj_t *s_ap_badge[WIFI_MAX_AP];   /* 每行的状态 label（刷新只改字，不重建） */
 static lv_obj_t *s_ap_name[WIFI_MAX_AP];    /* 每行的 SSID label */
 
+/* ★★★ 2026-12-12 21:2x：**每行从 8 个对象压到 2 个**（照微雪 WlanPage：一个按钮 + 文字）。
+ *   之前每行 = 行容器+name+右容器+badge+3个信号点+加密label = 8 个对象，
+ *   24 行 ≈ 200+ 对象 ⇒ 滚动/重建时 LVGL 遍历裁剪这么多对象，明显卡。
+ *   现在把 信号/加密/状态 全塞进**一个 label 的文字**，每行只剩 行容器 + label。
+ *   判据：微雪同名列表约 50 个对象就能流畅滚动，我们把 200+ 降到 ~50。 */
 static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected,
                           bool is_target, int idx)
 {
@@ -480,61 +485,32 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
     lv_obj_set_height(r, ROW_H);
     lv_obj_set_style_pad_left(r, 24, 0);
     lv_obj_set_style_pad_right(r, 24, 0);
-    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(r, on_ap_click, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
 
+    /* 一行文字搞定：SSID  +  信号  加密  状态 */
+    char txt[96];
+    const net_wifi_state_t st = net_wifi_state();
+    const char *sig = (ap->rssi > -55) ? "强" : (ap->rssi > -68) ? "中" : "弱";
+    const char *badge = "";
+    if (connected)                            { badge = " 已连接"; }
+    else if (is_target && st == NET_WIFI_CONNECTING) { badge = " 连接中"; }
+    else if (is_target && st == NET_WIFI_FAILED)     { badge = " 失败"; }
+    snprintf(txt, sizeof(txt), "%.32s  %s%s%s",
+             ap->ssid[0] ? ap->ssid : "(隐藏网络)",
+             sig,
+             ap->auth ? " 加密" : "",
+             badge);
+
     lv_obj_t *nm = lv_label_create(r);
-    lv_label_set_text(nm, ap->ssid[0] ? ap->ssid : "(隐藏网络)");
-    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_name[idx] = nm; }
+    lv_label_set_text(nm, txt);
     lv_obj_set_style_text_font(nm, &settings_22, 0);
     lv_obj_set_style_text_color(nm, C_TEXT, 0);
-
-    /* 右侧：状态文字 + 信号点 + 加密 */
-    lv_obj_t *rg = lv_obj_create(r);
-    lv_obj_remove_style_all(rg);
-    lv_obj_set_size(rg, LV_SIZE_CONTENT, ROW_H);
-    lv_obj_set_flex_flow(rg, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(rg, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(rg, 8, 0);
-    lv_obj_remove_flag(rg, LV_OBJ_FLAG_CLICKABLE);
-
-    /* 状态：已连接打勾 / 正在连接 / 连接失败 */
-    const net_wifi_state_t st = net_wifi_state();
-    const char *badge = NULL;
-    uint32_t badge_col = 0x3E8E5A;
-    if (connected) {
-        badge = "已连接";              /* 只显示文字，勾用圆点代替（'✓' 不在字库） */
-    } else if (is_target && st == NET_WIFI_CONNECTING) {
-        badge = "正在连接"; badge_col = 0x4C9EF5;
-    } else if (is_target && st == NET_WIFI_FAILED) {
-        badge = "连接失败"; badge_col = 0xE05A5A;
-    }
-    lv_obj_t *bl = lv_label_create(rg);          /* 始终建，状态为空时改字即可 */
-    lv_label_set_text(bl, badge ? badge : "");
-    lv_obj_set_style_text_font(bl, &settings_18, 0);
-    lv_obj_set_style_text_color(bl, lv_color_hex(badge_col), 0);
-    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_badge[idx] = bl; }
-
-    const int rssi = ap->rssi;
-    const int lit = (rssi > -55) ? 3 : (rssi > -68) ? 2 : 1;
-    for (int k = 0; k < 3; k++) {
-        lv_obj_t *dot = lv_obj_create(rg);
-        lv_obj_remove_style_all(dot);
-        lv_obj_set_size(dot, 7, 7);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_opa(dot, (k < lit) ? LV_OPA_COVER : 70, 0);
-        lv_obj_set_style_bg_color(dot, (k < lit) ? lv_color_white() : C_LINE, 0);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-    }
-    if (ap->auth) {
-        lv_obj_t *lk = lv_label_create(rg);
-        lv_label_set_text(lk, "加密");
-        lv_obj_set_style_text_font(lk, &settings_18, 0);
-        lv_obj_set_style_text_color(lk, C_SUB, 0);
-    }
+    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_name[idx] = nm; }
+    /* badge 指针不再单独存在，置 NULL 让刷新逻辑跳过（状态变化走整行 set_text） */
+    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_badge[idx] = NULL; }
+    (void)is_target;
     return r;
 }
 
@@ -666,17 +642,25 @@ static void scan_refresh_ui(void)
         return;
     }
 
-    /* 数量没变：只改每行的名字与状态文字（金额极小、脏区只有几个） */
+    /* 数量没变：只改每行那一个 label 的文字（不重建对象）。
+     * ★ 2026-12-12 21:2x：信号/加密/状态已合并进同一个 label，这里要一起更新，
+     *   否则扫描刷新后信号/状态会停在旧文字上。 */
     for (int i = 0; i < s_ap_n; i++) {
-        if (s_ap_name[i] == NULL || s_ap_badge[i] == NULL) { continue; }
+        if (s_ap_name[i] == NULL) { continue; }
         const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
                            strcmp(s_aps[i].ssid, info.ssid) == 0);
         if (conn) { continue; }
+        const char *sig = (s_aps[i].rssi > -55) ? "强" : (s_aps[i].rssi > -68) ? "中" : "弱";
         const char *badge = "";
-        if (i == s_target_idx && st == NET_WIFI_CONNECTING) { badge = "正在连接"; }
-        else if (i == s_target_idx && st == NET_WIFI_FAILED) { badge = "连接失败"; }
-        set_text_if_changed(s_ap_name[i], s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
-        set_text_if_changed(s_ap_badge[i], badge);
+        if (i == s_target_idx && st == NET_WIFI_CONNECTING)      { badge = " 连接中"; }
+        else if (i == s_target_idx && st == NET_WIFI_FAILED)     { badge = " 失败"; }
+        char txt[96];
+        snprintf(txt, sizeof(txt), "%.32s  %s%s%s",
+                 s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)",
+                 sig,
+                 s_aps[i].auth ? " 加密" : "",
+                 badge);
+        set_text_if_changed(s_ap_name[i], txt);
     }
 }
 
