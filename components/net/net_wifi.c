@@ -335,16 +335,33 @@ static bool wifi_cred_load(char *ssid_out, size_t ssid_sz, char *pass_out, size_
 static void wifi_cred_save(const char *ssid, const char *pass)
 {
     if (ssid == NULL || ssid[0] == 0) { return; }
+    const char *pwd = pass ? pass : "";
+
     nvs_handle_t h;
     if (nvs_open(WIFI_CRED_NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
         ESP_LOGW(TAG, "cred save: nvs_open failed"); return;
     }
+
+    /* ★ 03:3x **和已有值相同就不写**，减少 NVS 擦写（got ip 每次都会调本函数）。
+     *   读现有 ssid/pass/en 逐字段比较；完全一致 → 直接返回不 commit。 */
+    char cur_ssid[64] = {0}, cur_pass[96] = {0};
+    size_t sl = sizeof(cur_ssid), pl = sizeof(cur_pass);
+    uint8_t en = 0;
+    bool have_en = (nvs_get_u8(h, WIFI_CRED_KEY_ENABLED, &en) == ESP_OK && en == 1);
+    bool have_ssid = (nvs_get_str(h, WIFI_CRED_KEY_SSID, cur_ssid, &sl) == ESP_OK);
+    bool have_pass = (nvs_get_str(h, WIFI_CRED_KEY_PASS, cur_pass, &pl) == ESP_OK);
+    if (have_en && have_ssid && have_pass &&
+        strcmp(cur_ssid, ssid) == 0 && strcmp(cur_pass, pwd) == 0) {
+        nvs_close(h);
+        return;   /* 完全一致，不写 flash */
+    }
+
     nvs_set_str(h, WIFI_CRED_KEY_SSID, ssid);
-    nvs_set_str(h, WIFI_CRED_KEY_PASS, pass ? pass : "");
+    nvs_set_str(h, WIFI_CRED_KEY_PASS, pwd);
     nvs_set_u8(h, WIFI_CRED_KEY_ENABLED, 1);
     esp_err_t e = nvs_commit(h);
     nvs_close(h);
-    if (e == ESP_OK) { ESP_LOGI(TAG, "cred saved: ssid='%s' (pass_len=%u)", ssid, (unsigned)strlen(pass ? pass : "")); }
+    if (e == ESP_OK) { ESP_LOGI(TAG, "cred saved: ssid='%s' (pass_len=%u)", ssid, (unsigned)strlen(pwd)); }
     else { ESP_LOGW(TAG, "cred save commit failed: %s", esp_err_to_name(e)); }
 }
 

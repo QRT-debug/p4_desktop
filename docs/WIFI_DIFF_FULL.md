@@ -226,3 +226,6 @@ esp_http_client 下载 max_bytes → 算 kbps；< min_kbps 连续 N 次 → THRO
 ### 待优化(非阻塞)
 - got ip 每次都写NVS(可改为"与已有相同则不写"减少flash磨损)。
 - 若存的密码后来错了(路由器改密码)：会一直连不上，需用户手动连新的覆盖(微雪靠失败回滚profile，我们暂未做)。
+### 03:3x 优化：cred_save 值相同不写 NVS
+读现有 ssid/pass/en 逐字段比，完全一致直接返回不 commit，减少 flash 擦写。
+实测：重启后 loaded=1/gotip=1/cred_saved=0（未重写），功能不受影响。
