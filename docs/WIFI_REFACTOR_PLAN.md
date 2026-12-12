@@ -155,3 +155,95 @@ reason=210 × 5 次（和改之前完全一样）
 若 CU_zruk 有多个 BSSID/隐藏 SSID，不 pin BSSID 可能导致选不到兼容的 AP。
 但这需要 net 层缓存里存 bssid/channel/authmode（当前 net_wifi_ap_t 只有 ssid/rssi/auth bool）。
 要动就是结构性改动，先规划再动。
+
+---
+
+## 阶段 2 功课（00:4x，未改代码）
+
+### 扫描现状：已确认正常（本次抓日志）
+```
+SCAN_DONE num=31, ap[0] CU_zruk rssi=-44 auth=1
+```
+"扫不出来"早已解决。31 个 AP 全在，CU_zruk 满信号排第一。
+
+### 安全兼容判定（微雪 selector.c:257 profile_ap_compatible）
+```c
+if (password == "") return ap_auth == OPEN;   // 空密码只能连 OPEN
+// 有密码：要求 ap_auth != OPEN && != WEP（即必须是 WPA/WPA2/WPA3）
+```
+我们 CU_zruk 走 UI 输密码路径，s_pass 非空，所以不是"空密码连 WPA2"的问题。
+
+### reason=210 仍未定位到根因
+- 已排除：authmode 设置（阶段1改了没用，已回退）
+- 已排除：密码空（UI 路径 s_pass 非空）
+- 未验证：是否 mesh 多 BSSID（扫描里有 CU_zruk / CU_ZQRC / CU_H36c 等 CU_ 前缀多个）
+- pin BSSID 需要 net 缓存存 bssid+channel（当前 net_wifi_ap_t 只有 ssid/rssi/auth bool）
+
+### 关键约束
+当前缓存**不打印也不存 bssid**，所以连接失败时看不到到底连的哪个 BSSID。
+在拿到"失败时的 bssid"这个事实前，不改代码（避免又一次猜测）。
+
+### 下一步（需要用户操作）
+用户连一次 CU_zruk，抓 DISCONNECTED reason + bssid。若仍是210，
+则加一个诊断：在 STA_CONNECTED 事件里打印 bssid（只读，不改行为），
+确认是否连到了错误的 BSSID，再决定要不要 pin。
+
+---
+
+## ★ 阶段 2 关键事实（00:45，AP-DUMP 诊断，纯只读改动）
+```
+AP-DUMP 'CU_zruk' authmode=3(WPA2_PSK) bssid=8c:02:cd:f0:f4:b6 ch=5 rssi=-46
+```
+- authmode=3 = WPA2_PSK，扫描看到的没问题
+- 单一 BSSID（排除 mesh 多 BSSID 猜测）
+- ch=5
+- 但连接仍 reason=210（NO_AP_FOUND_W_COMPATIBLE_SECURITY）
+
+已排除：authmode 设置、空密码、多 BSSID。
+诊断改动本身：net_wifi_ap_t 加了 authmode/bssid/channel 字段 + AP-DUMP 打印（不改行为）。
+
+## 阶段 2 正式改动（下一步，有依据）
+微雪 selector.c:475-482：连接时 pin 扫描结果的 BSSID + channel，并从扫描取 authmode：
+```c
+cfg.sta.channel = ap->primary;
+cfg.sta.bssid_set = true;
+memcpy(cfg.sta.bssid, ap->bssid, 6);
+cfg.sta.threshold.authmode = ap->authmode;
+```
+我们数据齐备（缓存已存 bssid/channel/authmode）。改重连路径：按 ssid 从 s_ap_cache 找到该 AP，
+pin 这些字段。判据：reason 不再是 210 / got ip。若仍 210 → 回退。
+一次只改这一处。
+
+---
+
+## 阶段 2 结果：pin BSSID 判据失败，已回退（00:51）
+pin BSSID+ch+authmode 后实测：
+```
+不 pin: 每2.4s 一次 reason=210，5次后失败（明确）
+pin 后: 54.84s 连接，之后直到110s结束——无 DISCONNECTED、无 got ip → 卡在 connecting
+```
+判据"连上"未达成，且引入卡住 ⇒ 已回退 pin 代码（诊断字段/AP-DUMP 保留，无害）。
+
+## 已排除清单（全部实测，不要再猜）
+1. 密码错 —— reason 210 不是密码错（204 才是）；用户确定密码对
+2. authmode 设置 —— 阶段1改了，reason 仍 210
+3. 多 BSSID/mesh —— AP-DUMP 显示单一 BSSID 8c:02:cd:f0:f4:b6 ch5 authmode=3(WPA2)
+4. pin BSSID+channel —— 阶段2改了，卡住不连
+5. 扫描 —— 31个AP，CU_zruk ap[0] -44dBm，完全正常
+
+## 剩余唯一差异（事实）
+微雪用完整 esp_wifi_service + selector + profile manager，**能连同一个 CU_zruk**；
+我们用裸 esp_wifi_connect，reason 210 且穷尽了配置层手段。
+
+reason=210 = NO_AP_FOUND_W_COMPATIBLE_SECURITY 由 **C6/esp_hosted 协处理器侧**产生
+（reason 200+ 是 IDF 扩展码，走 remote 路径时由 C6 固件报）。
+host 侧怎么设 cfg 都试过了，无效 ⇒ **问题在 C6 固件/协处理器连接栈**，host 层无解。
+
+## 建议方向（不再在 host 层猜）
+- 对照微雪固件的 C6 slave 与我们的 hosted 1.4.7 配套 slave 版本差异
+  （微雪 board_wifi.c 有 get_coprocessor_fwversion，我们也有读但只是打印）
+- 或直接验证：把 micro雪的 C6 slave 固件版本刷到我们的 C6（若不匹配则不可行）
+- 这是硬件协处理器层的问题，不是 host 软件能靠改配置解决的
+
+## 当前代码状态
+阶段0(还原补丁)保留并已验证；阶段1/2 均回退；诊断字段+AP-DUMP 保留（只读无害）。

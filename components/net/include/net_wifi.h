@@ -45,7 +45,14 @@ typedef struct {
     char   ssid[33];
     int8_t rssi;      /* dBm，越接近 0 越强 */
     bool   auth;      /* true = 需要密码 */
+    /* ★ 00:4x 纯诊断字段：记录扫描看到的真实安全/BSSID/信道（不改连接行为） */
+    int    authmode;        /* wifi_auth_mode_t 数值 */
+    uint8_t bssid[6];
+    uint8_t channel;
 } net_wifi_ap_t;
+
+/** 纯诊断：按 ssid 打印缓存里的 authmode/bssid/channel（不改任何行为） */
+void net_wifi_ap_debug_dump(const char *ssid);
 
 /** 开始一次异步扫描（结果在几秒内可用；重复调用会重新扫） */
 esp_err_t net_wifi_scan_start(void);

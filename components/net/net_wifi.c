@@ -149,6 +149,10 @@ static void wifi_scan_fetch_to_cache(void)
             s_ap_cache[n].ssid[sizeof(s_ap_cache[n].ssid) - 1] = 0;
             s_ap_cache[n].rssi = recs[i].rssi;
             s_ap_cache[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
+            /* ★ 00:4x 纯诊断：存下扫描看到的真实安全/BSSID/信道 */
+            s_ap_cache[n].authmode = (int)recs[i].authmode;
+            memcpy(s_ap_cache[n].bssid, recs[i].bssid, 6);
+            s_ap_cache[n].channel = recs[i].primary;
             n++;
         }
     }
@@ -390,6 +394,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
         s_retry = 0;
         atomic_store(&s_manual_off, false);
         ESP_LOGI(TAG, "reconfig -> %s, connecting", s_ssid);
+        net_wifi_ap_debug_dump(s_ssid);   /* 00:4x 纯诊断：打印扫描看到的真实安全配置 */
         return esp_wifi_connect();
     }
 
@@ -500,6 +505,21 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
 }
 
 /* ================= 断开 / 重连（设置页开关用） ================= */
+/* ★ 00:4x 纯诊断：打印指定 SSID 在扫描缓存里的真实安全配置（只读，不改行为） */
+void net_wifi_ap_debug_dump(const char *ssid)
+{
+    const int n = atomic_load(&s_ap_cache_n);
+    for (int i = 0; i < n; i++) {
+        if (ssid == NULL || strcmp(s_ap_cache[i].ssid, ssid) == 0) {
+            const uint8_t *b = s_ap_cache[i].bssid;
+            ESP_LOGW(TAG, "AP-DUMP '%s' authmode=%d bssid=%02x:%02x:%02x:%02x:%02x:%02x ch=%u rssi=%d",
+                     s_ap_cache[i].ssid, s_ap_cache[i].authmode,
+                     b[0],b[1],b[2],b[3],b[4],b[5],
+                     (unsigned)s_ap_cache[i].channel, (int)s_ap_cache[i].rssi);
+        }
+    }
+}
+
 esp_err_t net_wifi_disconnect(void)
 {
     if (!atomic_load(&s_ready) || (net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_IDLE) {
