@@ -1,0 +1,77 @@
+# esp_hosted 升级方案（根治 SDIO double-free / 扫描缺 AP / unrecoverable sdio state）
+
+> 状态：**未执行**，供以后专门安排时间做。当前停在 1.4.7（可通信、可连网，有已知 SDIO bug）。
+> 相关台账：`docs/WIFI_DIFF_FULL.md` 第十四、十五、技术债 三节。
+
+---
+
+## 一、为什么要升（根因链）
+
+| 事实 | 来源 |
+|---|---|
+| 当前 esp_hosted = **1.4.7** | `main/idf_component.yml` / `dependencies.lock` |
+| 1.4.7 有 **SDIO RX heap corruption**（double-free 崩溃根因） | 本工程 coredump: `sdio_drv.c:982 HOSTED_FREE(copy_payload)` tlsf double-free |
+| 官方 **v2.12.10 修复** "SDIO RX heap corruption on transport deinit and hardened RX buffer allocation" | esp_hosted changelog（components.espressif.com） |
+| 社区同款硬件也在崩：P4+C6+Waveshare | esp-hosted-mcu issue #167（Unrecoverable host sdio state）、#226（扫描 RPC 丢响应，冷启动 6/6 panic，前置 `sdmmc_send_cmd 0x109` CRC 错） |
+| 1.4.7 还导致**扫描结果缺 AP**（如 CU_zruk 扫不到） | `main/idf_component.yml` 注释原话 |
+
+⇒ 升级到 2.12.10+ 能**一次根治**：double-free 崩溃 + 扫描缺 AP + unrecoverable sdio state。
+
+---
+
+## 二、⚠ 死约束（之前踩过的坑，务必先读）
+
+**host 与 C6 slave 固件版本必须严格配对。**
+- 实测证据（`main/idf_component.yml` 原话）：
+  > "升到 2.13.1 后 `esp_wifi_init()` 直接失败 → abort 重启循环（`net_wifi.c:183`）。⇒ host 版本必须与 C6 里烧的 slave 固件配对。"
+- ⇒ **只改 host 版本号、不烧 C6 slave 固件 = 必崩（esp_wifi_init 失败）**。
+- ⇒ 正确顺序：**先把匹配的 C6 slave 固件烧进去，再改 host 版本**（或两者同步切换）。
+
+---
+
+## 三、升级步骤（草案，标注待确认项）
+
+### Step 1. 确定目标版本
+- 建议 **2.13.1**（之前已尝试的版本）或最新 2.12.12+。
+- 必须同时拿到**同版本的 co-processor(slave) 固件**（C6 侧 .bin 或可编译源码）。
+
+### Step 2. 获取 C6 slave 固件  【待确认具体出处】
+两条路（按可获得性选）：
+- (a) Waveshare 是否提供 P4 板配套的 C6 预编译固件（找卖家资料/官方镜像）。
+- (b) 用 esp_hosted 仓库的 slave 工程自行编译（`esp_hosted/slave`，target=esp32c6，IDF 版本与 host 一致）。
+- ★ 关键：slave 固件版本号必须 = 目标 esp_hosted host 版本。
+
+### Step 3. 烧 C6 slave 固件  【待确认通道】
+- 方式：esp_hosted 的 slave OTA（通过 P4 的 RPC）或 esptool 直连 C6 的串口。
+- ★ 待确认：本板 C6 的烧录通道（是否与 P4 共用 USB？还是单独 UART/USB？GPIO54 是 slave reset）。
+- 烧前记录当前 C6 fwver（本工程已去掉该 RPC；可用 `esp_hosted_get_coprocessor_fwversion` 临时打印，或烧录工具读）。
+
+### Step 4. 改 host 配置
+- `main/idf_component.yml`: `espressif/esp_hosted: version: "1.4.7"` → 目标版本。
+- 可能需要开/关 `CONFIG_ESP_HOSTED_*`、`ESP_WIFI_REMOTE_LIBRARY`（IDF 6.1 默认 HOSTED）。
+- ★ 不要把 `dependencies.lock` 手改，让 `idf.py reconfigure` 重新解析。
+
+### Step 5. 编译 + 烧 host + 验证
+判据（缺一不可）：
+1. 启动不 abort、`esp_wifi_init` 成功；
+2. 扫描能扫到 CU_zruk（且 AP 数正常，不缺）；
+3. **断开→重启 ≥10 次不崩**（重点验证 double-free 是否真被官方修复消除）；
+4. 断电自动连正常。
+
+### Step 6. 回退方案
+- 若升级失败/不稳：`idf_component.yml` 改回 `version: "1.4.7"`，并把 C6 slave 固件**也回退到 1.4.7 对应版本**（否则同样配不上）。当前 1.4.7 状态是可用的。
+
+---
+
+## 四、当前（未升级）的临时处理
+- 已去掉 C6 版本查询 RPC（主要 double-free 触发点）→ 6 次断开重启不崩。
+- 未做"先扫后连"（会倒退秒开，用户决定不做）。
+- 已知残留：其余偶发 double-free 风险（低概率）；扫描缺 AP（1.4.7 固有）。
+
+---
+
+## 五、待确认清单（做之前先补齐）
+- [ ] 目标版本定 2.13.1 还是最新 2.12.12+？两者 slave 固件都要拿到。
+- [ ] C6 slave 固件从哪来（Waveshare 预编译 / 自行编译）？
+- [ ] 本板 C6 烧录通道是什么（与 P4 共用 USB / 单独口）？
+- [ ] 烧完如何验证 host/slave 版本确实配对（读 fwver 对比）？
