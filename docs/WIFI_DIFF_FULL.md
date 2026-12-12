@@ -229,3 +229,29 @@ esp_http_client 下载 max_bytes → 算 kbps；< min_kbps 连续 N 次 → THRO
 ### 03:3x 优化：cred_save 值相同不写 NVS
 读现有 ssid/pass/en 逐字段比，完全一致直接返回不 commit，减少 flash 擦写。
 实测：重启后 loaded=1/gotip=1/cred_saved=0（未重写），功能不受影响。
+
+---
+## 十四、崩溃根因定位与修复（03:43）—— 关键
+### 崩溃现象
+手动断开WiFi → 重启 → 偶尔崩。coredump: sdio_process_rx_task(sdio_drv.c:982) tlsf_free double-free。
+崩溃时 net_wifi 任务卡在 net_wifi.c:498 `esp_hosted_get_coprocessor_fwversion` 等 RPC 响应。
+实测另一次抓到: `rpc_core: Timeout waiting for Resp for Req[0x15e]`（就是该版本查询RPC）。
+
+### 根因
+C6 固件版本查询是 esp_wifi_start 后**第一个主动 RPC**，与"自动连+开机扫描"一起压 SDIO，
+在 esp_hosted sdio rx buffer 管理上制造 double-free 竞态。它是**纯诊断**（只打印版本号）。
+
+### 修复
+去掉 C6 版本查询 RPC（net_wifi.c）。以后要看 C6 版本，在 UI 空闲时单查，别和开机连接/扫描抢。
+
+### 实测（6轮 断开→重启）
+```
+6 次全部: loaded cred → auto-connect(~7s) → got ip → 扫描 → 断开 → 重启
+0 次崩溃；无 RPC 超时；N6去重生效(仅一个305)；按RSSI降序
+```
+⇒ 崩溃解决。**注**: double-free 是竞态，6次不崩是好证据但不 100% 保证；
+   若日后仍偶发，进一步降开机SDIO并发(延后开机扫描到连接稳定后)或做esp_hosted复位握手。
+
+### 同期一起修复的
+- N6: 先去重(同SSID取最强)再排序(照微雪applyScanRecords确切顺序)
+- 扫描循环: inflight时清deferred + 连上后不自动补扫

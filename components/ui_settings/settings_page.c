@@ -709,8 +709,12 @@ static void scan_tick(lv_timer_t *t)
      *   原来条件 `state != CONNECTING` 在 CONNECTED 也成立 ⇒ got ip 瞬间就扫 ⇒
      *   扫描打断刚建立的连接 → reason 8 (ASSOC_LEAVE) → 反复连断。
      *   现改为仅 s_ap_n==0（列表空、用户确实需要数据）才补扫；有列表就不打扰连接。 */
+    /* ★★ 03:3x **连上后不再自动补扫**（照微雪：连上后只在用户点刷新/RSSI低时才扫）。
+     *   原来只要 s_ap_n==0 就补扫，叠加 net 层 deferred 循环 ⇒ 连上后仍不停扫描 ⇒
+     *   大量 rx ⇒ 触发 esp_hosted sdio double-free 崩溃。 */
     if (s_wifi_on && net_wifi_scan_is_deferred() &&
-        net_wifi_state() != NET_WIFI_CONNECTING && s_ap_n == 0) {
+        net_wifi_state() != NET_WIFI_CONNECTING &&
+        net_wifi_state() != NET_WIFI_CONNECTED && s_ap_n == 0) {
         ESP_LOGI(TAG, "deferred scan: link settled & list empty, rescan now");
         net_wifi_scan_start();
     }

@@ -8,6 +8,7 @@
 #include "net_wifi.h"
 #include "esp_hosted.h"
 #include <stdatomic.h>
+#include <stdlib.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -53,6 +54,7 @@ static atomic_bool        s_scan_pending;     /* 想要扫但被 inflight 挡下
 
 /* 凭证持久化（前置声明：wifi_event_handler 里 got ip 会调用） */
 static void wifi_cred_save(const char *ssid, const char *pass);
+static int cmp_rssi(const void *a, const void *b);   /* N6 排序前置声明 */
 static void net_wifi_scan_retry_task(void *arg);   /* 前置声明：延迟重扫 */
 /* ★★★ 2026-12-12 21:0x：扫描结果缓存。
  *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
@@ -170,6 +172,27 @@ static void wifi_scan_fetch_to_cache(void)
      *   用户"可用网络半天扫描不出来，怎么点"。
      *   ⇒ 只有拿到真实 AP 才覆盖；num=0/全空槽时保留上一次结果。 */
     if (n > 0) {
+        /* ★★★ 03:3x N6 **照微雪 applyScanRecords 的确切顺序**：
+         *   ① 先按 SSID 去重（同 SSID 多 BSSID/多band 只留 rssi 最强的）
+         *   ② 再按 rssi 降序排序。
+         *   ★ 03:4x 修正：原写法"先排序再相邻去重"是错的 —— 同 SSID 的不同 BSSID
+         *     rssi 不同，排序后不相邻（如 305 出现 -82/-86/-90 三条间距很远），去不掉。
+         *     必须像微雪那样**先遍历去重(list内find)、再排序**。n<=32 用 O(n²) 无妨。*/
+        int w = 0;
+        for (int r = 0; r < n; r++) {
+            if (s_ap_cache[r].ssid[0] == 0) { continue; }
+            int found = -1;
+            for (int k = 0; k < w; k++) {
+                if (strcmp(s_ap_cache[k].ssid, s_ap_cache[r].ssid) == 0) { found = k; break; }
+            }
+            if (found < 0) {
+                s_ap_cache[w++] = s_ap_cache[r];              /* 新 SSID，加入 */
+            } else if (s_ap_cache[r].rssi > s_ap_cache[found].rssi) {
+                s_ap_cache[found] = s_ap_cache[r];            /* 同 SSID 取更强 */
+            }
+        }
+        n = w;
+        qsort(s_ap_cache, (size_t)n, sizeof(s_ap_cache[0]), cmp_rssi);  /* 再按 rssi 降序 */
         atomic_store(&s_ap_cache_n, n);
         atomic_store(&s_scan_empty_retry, 0);   /* 拿到真实AP，清重试计数 */
     } else {
@@ -476,17 +499,13 @@ static void net_wifi_task(void *arg)
     }
 
     atomic_store(&s_ready, true);                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
-    /* ★ 2026-12-12 18:4x：C6 固件版本查询**必须放在 esp_wifi_start 之后**。
-     *   放在 nvs_flash_init 之前会把整个 wifi 初始化卡死（链路还没起来，RPC 永远不返回）。 */
-    {
-        esp_hosted_coprocessor_fwver_t ver = { 0 };
-        if (esp_hosted_get_coprocessor_fwversion(&ver) == ESP_OK) {
-            ESP_LOGI(TAG, "C6 co-processor fw = %lu.%lu.%lu",
-                     (unsigned long)ver.major1, (unsigned long)ver.minor1, (unsigned long)ver.patch1);
-        } else {
-            ESP_LOGW(TAG, "read C6 fw version failed");
-        }
-    }
+    /* ★★ 03:4x **去掉 C6 固件版本查询（纯诊断 RPC）**。
+     *   实机证据(2次)：
+     *     ① coredump：崩溃时 net_wifi 卡在 esp_hosted_get_coprocessor_fwversion 等响应
+     *     ② 实测：重启后该 RPC "Timeout waiting for Resp for Req[0x15e]"
+     *   它是 esp_wifi_start 之后**第一个主动 RPC**，与"自动连+开机扫描"一起压 SDIO，
+     *   在 esp_hosted sdio rx 上制造 double-free 竞态。只用于打印版本号，去掉不影响功能。
+     *   以后若要看 C6 版本，单独在"UI 空闲时"查，别和开机连接/扫描抢。 */
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
     /* ★★ 03:0x **恢复开机扫描，照微雪 selector_start 的做法**（读 selector.c 得出）：
      *   selector_start 时 if(has_enabled_profile) 立即 wifi_selector_request_reeval → 扫一次，
@@ -645,6 +664,11 @@ esp_err_t net_wifi_scan_start(void)
      *   这里 inflight 时标记 pending，SCAN_DONE 后自动接着扫一次。 */
     if (atomic_load(&s_scan_inflight)) {
         atomic_store(&s_scan_pending, true);
+        /* ★★ 03:3x **必须清 deferred**：请求已转为 pending，deferred 语义已完成。
+         *   原来不清 ⇒ UI tick 每 500ms 看到 deferred 就再调 scan_start ⇒ inflight→pending
+         *   → SCAN_DONE 后扫 → 又 inflight …⇒ **无限扫描循环** ⇒ 大量 rx ⇒ 触发 esp_hosted
+         *   sdio double-free(sdio_drv.c:982 tlsf_free block already free)。*/
+        atomic_store(&s_scan_deferred, false);
         ESP_LOGI(TAG, "scan_start: inflight, mark pending (no interrupt)");
         return ESP_OK;
     }
