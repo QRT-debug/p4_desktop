@@ -355,3 +355,22 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
   `python -m esptool --chip esp32p4 -p COM7 erase-region 0x1ff0000 0x10000`
   注意要用 `C:/Espressif/tools/python/v6.1/venv/Scripts/python.exe`（托管 python 没有 esptool）。
 - 清除后连续抓日志：`0 个 Guru`、board init 6ok、两次 alive 正常 ⇒ 确认是残留误读。
+
+---
+
+## 2026-12-12 21:5x · "点半天唤不出键盘"根因 + 键盘别扭
+
+### 根因（串口埋点抓到）
+```
+13.53s  connecting in progress, ignore tap on idx=1   ← 点击被吞
+```
+`sim_open_pw()` 开头有"CONNECTING 时忽略所有点击"的保护，连接态持续很久时
+点任何网络都没反应。**打开键盘本身不发起连接**（真正连接是在键盘 READY 回调），
+所以这个拦截是错的。已删除。
+验证：修复后 `17.61s pw modal CREATE cost=3ms`，一点就弹出，无 ignore。
+
+### 键盘"别扭"
+- 按键字体默认 montserrat_14，放大后的大按键里字很小很空 ⇒ 改用 montserrat_18
+  （内置字体，永不缺字），照微雪；加了 LV_PART_ITEMS 的 radius/pad。
+- 卡片 860→960 宽（整页宽，留32边距）。
+- 键盘 380 高、pad 8/6/6。

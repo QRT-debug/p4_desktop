@@ -1031,11 +1031,9 @@ static void mask_click_cb(lv_event_t *e) { (void)e; pw_close(); }
 void sim_open_pw(int idx)
 {
     if (idx < 0 || idx >= s_ap_n) { return; }
-    /* 如果：正在连别的 —— 忽略，避免同时发起两个连接 */
-    if (net_wifi_state() == NET_WIFI_CONNECTING) {
-        ESP_LOGW(TAG, "connecting in progress, ignore tap on idx=%d", idx);
-        return;
-    }
+    /* ★ 2026-12-12 21:5x：**删掉"CONNECTING 时忽略点击"**——
+     *   连接态可能持续很久，点任何网络都被吞掉 ⇒ 用户"点半天唤不出来键盘"。
+     *   打开键盘本身不发起连接（真正连接是在键盘 READY 里），无需拦截。 */
     /* 如果：当前已连着别的网络 —— 先断开，再连新的（切网） */
     {
         net_wifi_info_t cur;
@@ -1088,7 +1086,7 @@ void sim_open_pw(int idx)
     /* ★ 2026-12-12 21:5x：照微雪放大键盘。原来 700×450 + 键盘250，
      *   按键挤、点不准；微雪键盘是 960×420（占满整页，隐藏列表）。
      *   这里放到 860×560 + 键盘380，接近微雪观感且改动最小。 */
-    lv_obj_set_size(card, 860, 560);
+    lv_obj_set_size(card, 960, 560);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, C_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -1138,6 +1136,10 @@ void sim_open_pw(int idx)
     lv_obj_set_style_pad_all(kb, 8, LV_PART_MAIN);
     lv_obj_set_style_pad_row(kb, 6, LV_PART_MAIN);
     lv_obj_set_style_pad_column(kb, 6, LV_PART_MAIN);
+    /* ★ 按键字体用内置 montserrat_18（微雪同款）：默认14在放大后的大按键里显得很小很空 = "别扭" */
+    lv_obj_set_style_text_font(kb, &lv_font_montserrat_18, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, 6, LV_PART_ITEMS);
+    lv_obj_set_style_pad_all(kb, 6, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_keyboard_set_textarea(kb, ta);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY, NULL);
