@@ -360,12 +360,29 @@ static void net_wifi_task(void *arg)
     if (s_ssid[0] != 0 && s_pass[0] != 0) {
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     } else if (s_ssid[0] != 0 && s_pass[0] == 0) {
-        ESP_LOGW(TAG, "SSID '%s' has no password -> not auto-connecting (scan-only); "
-                      "connect requires password via UI", s_ssid);
+        /* ★★ 02:3x **关键：密码空时显式 set 空 SSID 配置，清掉 NVS/C6 残留**。
+         *   读 board_wifi.c 全文发现：微雪注释"Earlier firmware stored credentials through
+         *   esp_wifi(WIFI_STORAGE_FLASH)"——旧固件把 CU_zruk 存进了 esp_wifi 配置。
+         *   残留配置在 esp_wifi_start() 时会被底层自动拿去连 WPA2 ⇒ reason 210 死循环 ⇒ 抢射频。
+         *   RAM storage 只影响后续读写，清不掉已存在的残留。正确解法是 set 空配置覆盖它。*/
+        ESP_LOGW(TAG, "SSID '%s' has no password -> clearing residual cfg (scan-only)", s_ssid);
+        wifi_config_t empty = { 0 };
+        esp_err_t ce = esp_wifi_set_config(WIFI_IF_STA, &empty);   /* 空SSID=无配置，start不会连 */
+        if (ce != ESP_OK) { ESP_LOGW(TAG, "clear residual cfg failed: %s", esp_err_to_name(ce)); }
     } else {
         ESP_LOGW(TAG, "no SSID configured -> init only, connect from UI");
+        wifi_config_t empty = { 0 };
+        (void)esp_wifi_set_config(WIFI_IF_STA, &empty);   /* 同样清残留 */
     }
     ESP_ERROR_CHECK(esp_wifi_start());
+
+    /* ★ 诊断：start 后读回配置，确认残留已清（ssid 应为空） */
+    {
+        wifi_config_t rb = { 0 };
+        if (esp_wifi_get_config(WIFI_IF_STA, &rb) == ESP_OK) {
+            ESP_LOGI(TAG, "post-start STA cfg ssid='%s' (empty=good)", (char *)rb.sta.ssid);
+        }
+    }
 
     atomic_store(&s_ready, true);                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
     /* ★ 2026-12-12 18:4x：C6 固件版本查询**必须放在 esp_wifi_start 之后**。

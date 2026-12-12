@@ -72,3 +72,26 @@ scan_start → num=13 got=13 全空
 微雪无此现象，因它"WiFi init 放在 UI 装完后最后启动"(main 注释)。
 我们 init 在 main 早期。要对齐需把 net_wifi_start 推迟到 UI 起来之后。
 → 记 TODO，非本轮。
+
+## 02:3x 清残留配置（照 board_wifi.c 全文读出的关键点）
+board_wifi.c:199-223 wifi_import_legacy_config 注释：
+"Earlier firmware stored credentials through esp_wifi (WIFI_STORAGE_FLASH)"
+⇒ 旧固件用 FLASH 把 CU_zruk 存进 esp_wifi 配置。密码空时 esp_wifi_start 会拿残留自动连 WPA2→210。
+RAM storage 清不掉已存在的残留 ⇒ 正确解法：密码空时显式 set 空 SSID 配置覆盖。
+
+### 实测
+```
+4.19s post-start STA cfg ssid='' (empty=good)   ← 残留已清
+13.35s 首扫 → num=10 全空
+16.32s reason=210 仅1次 → empty password -> idle, no retry
+19.44s num=41 CU_zruk ✅  （进页面约6秒出列表，此前20+秒）
+47.85s 偶发 num=1（扫描被打断，仍有）
+```
+
+### 架构级差异（读 board_wifi.c 全文才看清）
+微雪 WiFi 默认关：NVS storage/wifi_en=0，开机不 start/不连/不扫，用户手动开才工作。
+我们：开机就 net_wifi_start(CU_zruk,"")，直接拉栈 ⇒ 撞上 C6 启动同步现象。
+
+### 现状
+210 死循环已消除；进页面约6秒出完整列表；首扫全空+C6一次210 是 esp_hosted 启动固有现象，host侧难根治。
+偶发 num=1 待查(疑UI重复触发扫描互相打断)。
