@@ -296,12 +296,12 @@ esp_err_t net_wifi_scan_start(void)
     /* ★ 2026-12-12 17:2x：**show_hidden=true 在 C6 上会让所有 SSID 变空**
      *   （用户实测"怎么全是隐藏网络"）。CU_zruk 不是隐藏网络，不需要它。 */
     cfg.show_hidden = false;
-    cfg.scan_type   = WIFI_SCAN_TYPE_ACTIVE;
-    /* ★ 2026-12-12 17:1x：实测两轮分别只拿到 3 / 12 个，明显不全（用户的 CU_zruk 漏掉）。
-     *   每信道再加长到 400~600ms，宁可刷新慢 1 秒，也不要漏 AP。 */
-    /* 400~600ms × 13 信道 ≈ 6 秒，扫描期间 SDIO 一直被占（用户"好卡"）⇒ 回到 200~300。 */
-    cfg.scan_time.active.min = 200;
-    cfg.scan_time.active.max = 300;
+    /* ★★★ 2026-12-12 17:2x：**主动扫描在 C6 上漏得很厉害** —— 实测每次只回 2~4 个，
+     *   用户 92% 信号的 CU_zruk 完全看不到；而早上"已配 SSID、正在连接"时能扫到 9 个。
+     *   主动扫描要发 probe request，C6 侧发包受限/被丢 ⇒ 收不全。
+     *   被动扫描只听 beacon（所有 AP 都在周期发），覆盖更全，代价是慢一点。 */
+    cfg.scan_type = WIFI_SCAN_TYPE_PASSIVE;
+    cfg.scan_time.passive = 300;        /* 每信道 300ms，13 信道 ≈ 4 秒 */
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
