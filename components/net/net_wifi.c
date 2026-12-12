@@ -521,7 +521,11 @@ static void net_wifi_task(void *arg)
     vTaskDelete(NULL);
 }
 
-esp_err_t net_wifi_start(const char *ssid, const char *pass)
+/* 内部实现：allow_open=true 表示"用户明确要连开放网络"，密码空也允许连。
+ *   → 编译期自动连(net_wifi_start)=false（密码空不连，scan-only）
+ *   → UI 连开放网络(net_wifi_connect_open)=true（密码空也连 OPEN）
+ *   用参数而非全局标志：无共享状态、无残留、无优先级问题。 */
+static esp_err_t net_wifi_start_internal(const char *ssid, const char *pass, bool allow_open)
 {
     atomic_store(&s_manual_off, false);   /* 主动发起连接：允许自动重连 */
     /* ★★★ 2026-12-12 05:0x：**SSID 为空也要把栈初始化好**（只是不自动连）。
@@ -571,8 +575,8 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
          *   第二次调用时进本分支，原代码无条件 set_config+connect，密码空也去连 WPA2→210
          *   → DEFERRED(connecting) → 首扫被打断全空。
          *   照微雪：password=="" 的 profile 不发起 connect。 */
-        if (s_pass[0] == 0) {
-            ESP_LOGW(TAG, "start(taskup): empty password -> clear cfg & idle, no connect");
+        if (s_pass[0] == 0 && !allow_open) {
+            ESP_LOGW(TAG, "start(taskup): empty password & not-open-request -> clear cfg & idle, no connect");
             wifi_config_t empty = { 0 };
             (void)esp_wifi_set_config(WIFI_IF_STA, &empty);
             state_set(NET_WIFI_IDLE);
@@ -621,6 +625,19 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
         state_set(NET_WIFI_IDLE);   /* 有SSID无密码：配置好但不连，射频留给扫描 */
     }
     return ESP_OK;
+}
+
+/* 对外入口 1：普通连接（编译期自动连 / 用户输密码连 WPA2）。
+ *   密码空 ⇒ 不连（scan-only）。语义与改造前完全一致。 */
+esp_err_t net_wifi_start(const char *ssid, const char *pass)
+{
+    return net_wifi_start_internal(ssid, pass, false);
+}
+
+/* 对外入口 2：用户明确连【开放网络】（无密码）。密码空也允许 connect（微雪: password=="" 只连 OPEN）。 */
+esp_err_t net_wifi_connect_open(const char *ssid)
+{
+    return net_wifi_start_internal(ssid, "", true);
 }
 
 /* ================= 扫描 ================= */

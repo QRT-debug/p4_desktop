@@ -255,3 +255,22 @@ C6 固件版本查询是 esp_wifi_start 后**第一个主动 RPC**，与"自动�
 ### 同期一起修复的
 - N6: 先去重(同SSID取最强)再排序(照微雪applyScanRecords确切顺序)
 - 扫描循环: inflight时清deferred + 连上后不自动补扫
+
+---
+## 十五、开放网络(无密码)连接修复 + 实测（04:01）
+### 问题
+"空密码不连"守卫(o'pen网络)挡住了用户手动连开放网络。
+### 修复(不用全局标志，参数传递，无共享状态)
+- net_wifi_start_internal(ssid,pass,allow_open)；外部两个入口:
+  - net_wifi_start(ssid,pass) → allow_open=false（编译期自动连,密码空不连）
+  - net_wifi_connect_open(ssid) → allow_open=true（用户连开放网络,密码空也连）
+- UI 开放网络调用改 net_wifi_connect_open。
+### 实测
+```
+connect open ssid=U-RFR9F1A → got ip 192.168.0.5   ← 开放网络连上
+切回 reconfig->CU_zruk → got ip 192.168.1.20        ← 家WPA2正常
+两者互不干扰，无死锁
+```
+### 发现副作用(记录,未改)
+got ip 都存凭证 ⇒ 连开放网络会覆盖家网络凭证(NVS)。若连完不切回,下次开机连开放网络。
+→ 可接受(单凭证策略固有);如需要可改:只在用户"主动标记为常用"时才存,或做多profile。

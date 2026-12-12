@@ -31,6 +31,9 @@ typedef struct {
 /** @brief 启动 WiFi（非阻塞）。ssid 为空则直接返回 ESP_ERR_INVALID_ARG */
 esp_err_t net_wifi_start(const char *ssid, const char *pass);
 
+/* 用户明确连【开放网络】(无密码)：密码空也允许连 OPEN（照微雪 password=="" 只连 OPEN） */
+esp_err_t net_wifi_connect_open(const char *ssid);
+
 /** @brief 当前状态（任意线程可读） */
 net_wifi_state_t net_wifi_state(void);
 

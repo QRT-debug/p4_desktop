@@ -1067,7 +1067,7 @@ void sim_open_pw(int idx)
 
     /* ★ 开放网络（无密码）直接连，不弹键盘 */
     if (!s_aps[idx].auth) {
-        net_wifi_start(s_aps[idx].ssid, "");
+        net_wifi_connect_open(s_aps[idx].ssid);   /* 开放网络：走独立入口，允许空密码连 OPEN */
         ESP_LOGI(TAG, "connect open ssid=%s", s_aps[idx].ssid);
         return;
     }
