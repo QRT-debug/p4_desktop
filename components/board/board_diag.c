@@ -463,10 +463,13 @@ static void cpu_stat_task(void *arg)
 
 void board_diag_start(void)
 {
-    xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL);
+    /* ★04:8x **默认不建 touchprobe / cpustat**：触摸坐标每动一下打一次 ESP_LOGI，
+     *   手指滚动时串口(115200)被坐标日志刷屏阻塞 ⇒ 界面明显顿(用户"感觉没40-50帧"真因之一)。
+     *   cpustat 同样每2秒刷日志。只保留 fps(每2秒1条, 轻)。要调触摸坐标/CPU 时临时开下面两行。 */
+    /* xTaskCreate(touch_probe_task, "touchprobe", 4096, NULL, 2, NULL); */
     xTaskCreate(fps_task, "fps", 3072, NULL, 1, NULL);
 
-    xTaskCreate(cpu_stat_task, "cpustat", 4096, NULL, 1, NULL);
+    /* xTaskCreate(cpu_stat_task, "cpustat", 4096, NULL, 1, NULL); */
 
 
     /* 渲染耗时计：挂到 display 上（LVGL 9 把这两个事件发给 display） */
