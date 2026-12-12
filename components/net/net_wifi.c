@@ -6,6 +6,7 @@
  */
 
 #include "net_wifi.h"
+#include <stdatomic.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -29,16 +30,20 @@ static const char *TAG = "net.wifi";
 
 static EventGroupHandle_t s_evt;
 static SemaphoreHandle_t  s_lock;
-static net_wifi_state_t   s_state = NET_WIFI_IDLE;
+/* ★★★ 2026-12-12 17:2x：**volatile 不保证原子性**（用户指出，我之前的说法是错的）。
+ *   volatile 只保证"每次都真的读内存"，C 标准不承诺单次访问不可拆分。
+ *   这几个变量在多任务间共享（WiFi 任务写、LVGL 任务读），改用 C11 atomic，
+ *   由编译器/运行时给出真正的原子语义。 */
+static atomic_int         s_state = NET_WIFI_IDLE;
 static net_wifi_info_t    s_info;
 static int                s_retry;
 /* ★ 2026-12-12：用户手动关掉 WiFi 时置 true。
  *   否则 WIFI_EVENT_STA_DISCONNECTED 会走自动重连，把用户刚关掉的 WiFi 又连上
  *   （用户实测："wifi 图标怎么会自动开启"）。 */
-static volatile bool      s_manual_off;
-static volatile bool      s_scan_done;
+static atomic_bool        s_manual_off;
+static atomic_bool        s_scan_done;
 static bool               s_task_up;   /* wifi 初始化任务只建一次 */
-static volatile bool      s_ready;     /* esp_wifi_start() 之后置位（启动期 UI 靠它禁用操作） */
+static atomic_bool        s_ready;     /* esp_wifi_start() 之后置位（启动期 UI 靠它禁用操作） */
 static char               s_ssid[33];
 static char               s_pass[64];
 
@@ -46,9 +51,8 @@ static char               s_pass[64];
 
 static void state_set(net_wifi_state_t st)
 {
-    /* ★ 2026-12-12 17:1x：写也不需要锁 —— s_state 是 enum（单字），volatile 写原子；
-     *   加锁反而让 UI tick 和 WiFi 任务互相等（卡顿来源）。 */
-    s_state = st;
+    /* 写不需要锁（atomic 保证），也就不会让 UI tick 和 WiFi 任务互相等。 */
+    atomic_store(&s_state, (int)st);
 }
 
 net_wifi_state_t net_wifi_state(void)
@@ -57,8 +61,8 @@ net_wifi_state_t net_wifi_state(void)
      *   每 500ms 的 UI tick 都调本函数，而它要 portMAX_DELAY 等 s_lock；
      *   WiFi 任务在跑 SDIO（esp_wifi_* 内部耗时可到百毫秒级）时持着锁，
      *   ⇒ LVGL 每半秒被卡一次 ⇒ 用户看到"滑动/键盘一直卡"。
-     *   s_state 是 enum（单字）赋值，volatile 读天然原子，**根本不需要锁**。 */
-    return s_state;
+     *   s_state 现在是 C11 atomic，读不需要锁、也不会撕裂。 */
+    return (net_wifi_state_t)atomic_load(&s_state);
 }
 
 bool net_wifi_get_info(net_wifi_info_t *out)
@@ -69,10 +73,10 @@ bool net_wifi_get_info(net_wifi_info_t *out)
      *   最坏情况是读到半个 IP 字符串，但绝不会把 LVGL 卡住。 */
     if (s_lock == NULL || xSemaphoreTake(s_lock, 0) != pdTRUE) {
         *out = s_info;
-        return s_state == NET_WIFI_CONNECTED;
+        return (net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_CONNECTED;
     }
     *out = s_info;
-    ok = (s_state == NET_WIFI_CONNECTED);
+    ok = ((net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_CONNECTED);
     xSemaphoreGive(s_lock);
     return ok;
 }
@@ -108,7 +112,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         esp_wifi_connect();
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        if (s_manual_off) {                 /* 用户手动关：绝不自动重连 */
+        if (atomic_load(&s_manual_off)) {                 /* 用户手动关：绝不自动重连 */
             state_set(NET_WIFI_FAILED);
             ESP_LOGI(TAG, "disconnected (manual off, no retry)");
             return;
@@ -125,7 +129,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         }
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
-        s_scan_done = true;             /* 只置标志，取结果交给 UI 侧（避免在 wifi 任务里做 SDIO 回读） */
+        atomic_store(&s_scan_done, true);             /* 只置标志，取结果交给 UI 侧（避免在 wifi 任务里做 SDIO 回读） */
         ESP_LOGI(TAG, "WIFI_EVENT_SCAN_DONE");
 
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -133,7 +137,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         xSemaphoreTake(s_lock, portMAX_DELAY);
         snprintf(s_info.ip, sizeof(s_info.ip), IPSTR, IP2STR(&e->ip_info.ip));
         snprintf(s_info.ssid, sizeof(s_info.ssid), "%s", s_ssid);
-        s_state = NET_WIFI_CONNECTED;
+        atomic_store(&s_state, (int)NET_WIFI_CONNECTED);
         xSemaphoreGive(s_lock);
 
         s_retry = 0;
@@ -204,14 +208,14 @@ static void net_wifi_task(void *arg)
     }
     ESP_ERROR_CHECK(esp_wifi_start());
 
-    s_ready = true;                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
+    atomic_store(&s_ready, true);                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
     vTaskDelete(NULL);
 }
 
 esp_err_t net_wifi_start(const char *ssid, const char *pass)
 {
-    s_manual_off = false;      /* 主动发起连接：允许自动重连 */
+    atomic_store(&s_manual_off, false);   /* 主动发起连接：允许自动重连 */
     /* ★★★ 2026-12-12 05:0x：**SSID 为空也要把栈初始化好**（只是不自动连）。
      *   原来这里直接 return ⇒ 锁没建 → net_wifi_state assert（已崩过一次）；
      *   而且用户想在设置里手动选网络时，栈没起来就什么都做不了。 */
@@ -242,7 +246,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
         }
         state_set(NET_WIFI_CONNECTING);
         s_retry = 0;
-        s_manual_off = false;
+        atomic_store(&s_manual_off, false);
         ESP_LOGI(TAG, "reconfig -> %s, connecting", s_ssid);
         return esp_wifi_connect();
     }
@@ -260,8 +264,8 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
 /* ================= 扫描 ================= */
 esp_err_t net_wifi_scan_start(void)
 {
-    if (!s_ready) {                      /* ★ 启动未完成：明确拒绝，不让 UI 以为"扫着不动" */
-        ESP_LOGW(TAG, "scan_start REJECTED: not ready (state=%d)", (int)s_state);
+    if (!atomic_load(&s_ready)) {                      /* ★ 启动未完成：明确拒绝，不让 UI 以为"扫着不动" */
+        ESP_LOGW(TAG, "scan_start REJECTED: not ready (state=%d)", (int)atomic_load(&s_state));
         return ESP_ERR_INVALID_STATE;
     }
     wifi_scan_config_t cfg = { 0 };
@@ -278,7 +282,7 @@ esp_err_t net_wifi_scan_start(void)
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
-    ESP_LOGI(TAG, "scan_start: ready=%d state=%d -> %s", (int)s_ready, (int)s_state, esp_err_to_name(e));
+    ESP_LOGI(TAG, "scan_start: ready=%d state=%d -> %s", (int)atomic_load(&s_ready), (int)atomic_load(&s_state), esp_err_to_name(e));
     return e;
 }
 
@@ -291,13 +295,13 @@ static int cmp_rssi(const void *a, const void *b)
 
 bool net_wifi_ready(void)
 {
-    return s_ready;
+    return atomic_load(&s_ready);
 }
 
 bool net_wifi_scan_done_take(void)
 {
-    const bool v = s_scan_done;
-    s_scan_done = false;
+    const bool v = atomic_load(&s_scan_done);
+    atomic_store(&s_scan_done, false);
     return v;
 }
 
@@ -308,8 +312,8 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
      *   状态就一直是 IDLE，于是：扫描启动成功 → SCAN_DONE 到了 → **取结果时被这句丢掉**，
      *   列表永远空（真机日志：scan_start OK、SCAN_DONE 有、get_ap_num 一次都没打印过）。
      *   扫描只依赖"栈是否就绪"，跟"连没连上"无关 ⇒ 改用 s_ready。 */
-    if (out == NULL || max <= 0 || !s_ready) {
-        ESP_LOGW(TAG, "scan_get: not ready (out=%p max=%d ready=%d)", (void *)out, max, (int)s_ready);
+    if (out == NULL || max <= 0 || !atomic_load(&s_ready)) {
+        ESP_LOGW(TAG, "scan_get: not ready (out=%p max=%d ready=%d)", (void *)out, max, (int)atomic_load(&s_ready));
         return 0;
     }
     /* ★ 先用非阻塞的 get_ap_num 探一下；但 **esp_hosted(C6) 上这个调用实测返回 0**
@@ -373,12 +377,12 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
 /* ================= 断开 / 重连（设置页开关用） ================= */
 esp_err_t net_wifi_disconnect(void)
 {
-    if (!s_ready || s_state == NET_WIFI_IDLE) {
+    if (!atomic_load(&s_ready) || (net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_IDLE) {
         return ESP_ERR_INVALID_STATE;
     }
-    s_manual_off = true;
+    atomic_store(&s_manual_off, true);
     esp_wifi_disconnect();
-    s_state = NET_WIFI_FAILED;          /* 不再自动重连，等用户手动开 */
+    atomic_store(&s_state, (int)NET_WIFI_FAILED);          /* 不再自动重连，等用户手动开 */
     s_retry = 0;
     memset(&s_info, 0, sizeof(s_info));
     return ESP_OK;
@@ -386,7 +390,7 @@ esp_err_t net_wifi_disconnect(void)
 
 esp_err_t net_wifi_reconnect(void)
 {
-    s_manual_off = false;               /* 用户主动开：允许连 */
+    atomic_store(&s_manual_off, false);  /* 用户主动开：允许连 */
     s_retry = 0;
     if (s_ssid[0] == 0) {
         return ESP_ERR_INVALID_STATE;   /* 还没配过 SSID */
