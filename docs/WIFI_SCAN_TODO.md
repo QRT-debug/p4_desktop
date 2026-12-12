@@ -426,3 +426,48 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
 微雪出厂固件曾成功连上 CU_zruk（got IP），所以不是路由器问题。
 可能原因：① 密码输错 ② C6 1.4.7 对 WPA2-CCMP 的关联问题 ③ 空密码/特殊字符。
 下一步：抓连接失败的 specifics（WIFI_EVENT_STA_DISCONNECTED 的 reason code）。
+
+---
+
+## 2026-12-12 22:2x · ★★★ 崩溃根因彻底查清（SDIO DMA 耗尽）
+
+### coredump 铁证（完整 backtrace）
+```
+Panic: assert failed: sdio_rx_get_buffer sdio_drv.c:670 (*buf)
+  #3 sdio_rx_get_buffer(len=1536)  MEM_ALLOC=heap_caps_aligned_alloc(64,len,INTERNAL|DMA)
+  #4 sdio_read_task  (esp_hosted)
+第二个崩溃:
+  assert failed: transport_drv_sta_tx transport_drv.c:239 (copy_buff)
+    mempool_alloc(MAX_TRANSPORT_BUFFER_SIZE) → 也是 INTERNAL|DMA
+```
+**两者都是内部 DMA RAM（系统只预留 32KB）分配失败 → assert → 崩溃。**
+
+### 决定性数据（我读串口 internalDMA 心跳）
+```
+静止55秒:      internalDMA 稳定 36-37KB   ← 静止完全正常，无泄漏
+连接CU_zruk失败后: internalDMA 37→18→3→1→0KB，且永久不恢复
+再连一次:      sdio/transport assert 崩溃
+```
+⇒ **泄漏只在连接 WiFi（尤其失败重试）时发生**，是 esp_hosted/C6 1.4.7
+   在连接路径上分配 INTERNAL|DMA buffer 不归还。CU_zruk 在这套栈上连不上
+   （反复失败），把 DMA 耗光 ⇒ 崩溃。微雪出厂固件能一次连上，所以不累积。
+
+### 冷启动澄清
+清掉 flash coredump（erase_region 0x1ff0000 0x10000）后冷启动：
+**无 Guru、DMA 稳定 36KB**。之前的"启动即 PANIC ★"是残留 coredump/复位原因误读。
+
+### 已做的容错（managed_components 本地补丁，重拉组件会覆盖）
+1. `sdio_drv.c:670` MEM_ALLOC 失败 → 重试20×10ms，仍失败才 abort
+2. `transport_drv.c:239` mempool_alloc 失败 → 返回 ESP_ERR_NO_MEM（drop frame）不 assert
+3. `WIFI_MAX_RETRY` 5→2（减少连接重试 = 减少 DMA 泄漏次数）
+4. `net_wifi.c`: SCAN_DONE num=0 直接 return（微雪同款，不调 get_ap_records）
+5. heartbeat 加 internalDMA free/min 打印
+
+### 效果
+容错后：transport 不再 assert（改 drop frame），甚至一次 got ip 192.168.1.20；
+但 DMA 一旦到 0 不恢复，sdio_rx 重试后仍 abort。**止血但未根治。**
+
+### 根治方向（下一步）
+- CU_zruk 连不上的真正原因还没拿到（reason code 日志已加，待复现）
+- 或换用能连上的 WiFi 验证：泄漏是"连接失败"特有还是"所有连接"都有
+- 或提升 esp_hosted 的 DMA 预留（menuconfig / 组件配置）
