@@ -20,8 +20,14 @@ dependencies:
   #    再拉一份外部组件会造成 Kconfig 多重定义 + 头文件互相覆盖，
   #    表现为编译报 unknown type name 'nan_vendor_ie_t'
   #    / 'ESP_WIFI_NAN_NDP_PMK_LEN' undeclared（2026-12-06 实测踩过）。
+  # ★★★ 2026-12-12 19:2x：**暂时锁 1.4.7，因为板里 C6 的 slave 固件是 1.x 协议**。
+  #   实测：升到 2.13.1 后 esp_wifi_init() 直接失败 → abort 重启循环（net_wifi.c:183）。
+  #   ⇒ host 版本必须与 C6 里烧的 slave 固件配对。
+  #   ★ 明天要做的：把 esp_hosted 2.13.1 配套的 slave 固件烧进 C6（对齐版本），
+  #     然后才把这里改成 matches(IDF>=6.0 → 2.x)。在那之前只能留在 1.4.7 ——
+  #     它能通信、能连网，但扫描结果会缺 AP（CU_zruk 扫不到）。
   espressif/esp_hosted:
-    version: "1.4.*"
+    version: "1.4.7"
 
   # ---- 音频：走 ESP-GMF（2026-12-07 定案"一套栈"）----
   # ★ 分三批装，别一次全拉：

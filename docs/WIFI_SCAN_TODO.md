@@ -63,3 +63,28 @@ SSID 4 : CU_zruk
 - **`esp_wifi_scan_get_ap_records()` 在 C6 上不返回实际条数**（传容量就回容量），必须过滤 `rssi==0 && ssid[0]==0` 的空槽。
 - **`show_hidden=true` 在 C6 上会让所有 SSID 变空**，别再开。
 - **空密码 + 自动连接 = C6 `transport_drv_sta_tx` assert 崩溃**（今天凌晨踩过两次）。
+
+---
+
+## 2026-12-12 晚 补充（重要，别再走弯路）
+
+### 已确认为事实的几件事
+1. **微雪 7B 原版工程写死 `idf: '>=5.5,<6.0'`** —— 它是 **IDF 5.x** 的工程。
+   在 IDF 6.1 上强行编译要填的坑（已填 4 个，仍卡第 5 个）：
+   `esp_wifi_remote` 版本冲突 / `esp_hosted` 按 IDF 版本选 2.x / `esp_hosted` 缺 esp_driver_sdmmc /
+   esp-boost 的 C++26 警告；最后卡在 `esp_board_manager` 的设备支持开关（需跑它的 YAML 生成流程）。
+   ⇒ **要跑微雪原版对照实验，装一个 IDF 5.x 环境最干净**。
+2. **`esp_hosted` 版本必须 1.4.7**（板里 C6 的 slave 固件是 1.x 协议）。
+   升到 2.13.1 → `esp_wifi_init()` 失败 → abort 重启循环。
+3. **C6 固件版本查询（`esp_hosted_get_coprocessor_fwversion`）在 1.4.7 下失败**
+   （日志 `read C6 fw version failed`），且这个调用**必须放在 `esp_wifi_start()` 之后**，
+   放到最前面会把整个 wifi 初始化卡死。
+
+### 待确认的异常（明天第一件事）
+恢复版固件（bin 18:05，hosted 1.4.7 + 诊断日志）烧回后：
+**第一次启动在 2.65s 崩一次（rst:0xc SW_CPU_RESET），第二次起正常**（14.6s alive、heap 26.8MB）。
+需要 `idf.py coredump-info -p COM7` 看崩在哪；如果每次上电都崩一次，说明恢复版也有问题。
+
+### 诊断日志（已加，排查用）
+`scan_start:` 打印 scan_type / active min-max / passive / show_hidden；
+`scan_ctx:` 打印 state / chan / ready / country(cc, schan-nchan)。

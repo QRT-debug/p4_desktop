@@ -6,6 +6,7 @@
  */
 
 #include "net_wifi.h"
+#include "esp_hosted.h"
 #include <stdatomic.h>
 
 #include <stdio.h>
@@ -195,7 +196,9 @@ static void net_wifi_task(void *arg)
             .schan        = 1,
             .nchan        = 13,
             .max_tx_power = 20,
-            .policy       = WIFI_COUNTRY_POLICY_MANUAL,
+            /* ★ 2026-12-12 18:0x：ESP-IDF 官方 station 示例用的是 AUTO（跟随 AP 的 country IE），
+             *   MANUAL 下扫描行为可能被钳制。先跟官方一致。 */
+            .policy       = WIFI_COUNTRY_POLICY_AUTO,
         };
         esp_err_t ce = esp_wifi_set_country(&cc);
         wifi_country_t rb = { 0 };
@@ -238,6 +241,17 @@ static void net_wifi_task(void *arg)
     ESP_ERROR_CHECK(esp_wifi_start());
 
     atomic_store(&s_ready, true);                 /* ★ 栈真正就绪（esp_wifi_start 之后） */
+    /* ★ 2026-12-12 18:4x：C6 固件版本查询**必须放在 esp_wifi_start 之后**。
+     *   放在 nvs_flash_init 之前会把整个 wifi 初始化卡死（链路还没起来，RPC 永远不返回）。 */
+    {
+        esp_hosted_coprocessor_fwver_t ver = { 0 };
+        if (esp_hosted_get_coprocessor_fwversion(&ver) == ESP_OK) {
+            ESP_LOGI(TAG, "C6 co-processor fw = %lu.%lu.%lu",
+                     (unsigned long)ver.major1, (unsigned long)ver.minor1, (unsigned long)ver.patch1);
+        } else {
+            ESP_LOGW(TAG, "read C6 fw version failed");
+        }
+    }
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
     vTaskDelete(NULL);
 }
@@ -305,16 +319,36 @@ esp_err_t net_wifi_scan_start(void)
     /* ★ 2026-12-12 17:2x：**show_hidden=true 在 C6 上会让所有 SSID 变空**
      *   （用户实测"怎么全是隐藏网络"）。CU_zruk 不是隐藏网络，不需要它。 */
     cfg.show_hidden = false;
-    /* ★★★ 2026-12-12 17:2x：**主动扫描在 C6 上漏得很厉害** —— 实测每次只回 2~4 个，
-     *   用户 92% 信号的 CU_zruk 完全看不到；而早上"已配 SSID、正在连接"时能扫到 9 个。
-     *   主动扫描要发 probe request，C6 侧发包受限/被丢 ⇒ 收不全。
-     *   被动扫描只听 beacon（所有 AP 都在周期发），覆盖更全，代价是慢一点。 */
-    cfg.scan_type = WIFI_SCAN_TYPE_PASSIVE;
-    cfg.scan_time.passive = 300;        /* 每信道 300ms，13 信道 ≈ 4 秒 */
+    /* ★★★ 2026-12-12 17:4x：**回到主动扫描** —— 之前改成 PASSIVE 是我改坏的。
+     *   证据：凌晨用户"键盘输入能连上"时，扫描列表里**有 CU_zruk**，那时就是 ACTIVE + 默认 120ms；
+     *   改成 PASSIVE 后反而漏了它 —— CU_zruk 上挂着 3 个客户端，beacon 会被推迟，
+     *   300ms 的被动停留正好错过。主动扫描发 probe request，AP 会立刻回应。
+     *   保留后来修好的两处：不截断（用容量取）、过滤空槽。 */
+    cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    cfg.scan_time.active.min = 100;
+    cfg.scan_time.active.max = 200;
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
-    ESP_LOGI(TAG, "scan_start: ready=%d state=%d -> %s", (int)atomic_load(&s_ready), (int)atomic_load(&s_state), esp_err_to_name(e));
+    /* ★ 诊断日志（2026-12-12 晚）：把扫描全参数 + 当前信道打出来。
+     *   排查"某些 AP 扫不到"时，这四行能直接区分是参数、信道、还是固件层：
+     *     - type/min/max: 扫描方式与每信道停留
+     *     - chan: 当前工作信道（IDLE 时可能是 0）
+     *     - state: 0=IDLE 1=CONNECTING 2=CONNECTED 3=FAILED
+     *     - country: 实际生效的国家码与信道范围 */
+    uint8_t ch = 0;
+    wifi_second_chan_t sch = WIFI_SECOND_CHAN_NONE;
+    esp_wifi_get_channel(&ch, &sch);
+    wifi_country_t cc_rb = { 0 };
+    esp_wifi_get_country(&cc_rb);
+    ESP_LOGI(TAG, "scan_start: %s | type=%d active=%d-%dms passive=%dms hidden=%d",
+             esp_err_to_name(e),
+             (int)cfg.scan_type, (int)cfg.scan_time.active.min, (int)cfg.scan_time.active.max,
+             (int)cfg.scan_time.passive, (int)cfg.show_hidden);
+    ESP_LOGI(TAG, "scan_ctx: state=%d chan=%d ready=%d country=%c%c ch%d-%d",
+             (int)atomic_load(&s_state), (int)ch, (int)atomic_load(&s_ready),
+             cc_rb.cc[0] ? cc_rb.cc[0] : '?', cc_rb.cc[1] ? cc_rb.cc[1] : '?',
+             cc_rb.schan, cc_rb.nchan);
     return e;
 }
 
