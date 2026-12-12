@@ -708,6 +708,9 @@ static void scan_tick(lv_timer_t *t)
         /* ★ 启动期：不发起任何扫描/取结果；"启动中"文案由 build 时的 scan_refresh_ui() 给出 */
         return;
     }
+    if (s_wifi_on && s_ap_n == 0 && ticks % 6 == 0) {
+        ESP_LOGW(TAG, "waiting scan result: ready=%d done=%d", (int)net_wifi_ready(), (int)0);
+    }
     if (s_wifi_on && s_ap_n == 0 && net_wifi_scan_done_take()) {   /* ★ 事件驱动：扫完才取，平时不碰 SDIO（轮询会卡）
                                                *   get_ap_num 走 C6 的 SDIO 远程调用，500ms 一次会把 LVGL 卡到 10fps */
         const int n = net_wifi_scan_get(s_aps, WIFI_MAX_AP);

@@ -125,6 +125,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
         s_scan_done = true;             /* 只置标志，取结果交给 UI 侧（避免在 wifi 任务里做 SDIO 回读） */
+        ESP_LOGI(TAG, "WIFI_EVENT_SCAN_DONE");
 
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
@@ -259,6 +260,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
 esp_err_t net_wifi_scan_start(void)
 {
     if (!s_ready) {                      /* ★ 启动未完成：明确拒绝，不让 UI 以为"扫着不动" */
+        ESP_LOGW(TAG, "scan_start REJECTED: not ready (state=%d)", (int)s_state);
         return ESP_ERR_INVALID_STATE;
     }
     wifi_scan_config_t cfg = { 0 };
@@ -266,7 +268,9 @@ esp_err_t net_wifi_scan_start(void)
     cfg.scan_type   = WIFI_SCAN_TYPE_ACTIVE;
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
-    return esp_wifi_scan_start(&cfg, false);
+    esp_err_t e = esp_wifi_scan_start(&cfg, false);
+    ESP_LOGI(TAG, "scan_start: ready=%d state=%d -> %s", (int)s_ready, (int)s_state, esp_err_to_name(e));
+    return e;
 }
 
 static int cmp_rssi(const void *a, const void *b)
@@ -290,14 +294,42 @@ bool net_wifi_scan_done_take(void)
 
 int net_wifi_scan_get(net_wifi_ap_t *out, int max)
 {
-    if (out == NULL || max <= 0 || s_state == NET_WIFI_IDLE) {
+    /* ★★★ 2026-12-12 17:1x：**这里曾经卡死整个扫描功能**。
+     *   原来条件是 `s_state == NET_WIFI_IDLE` —— 而"未配置 SSID / 还没连上"时
+     *   状态就一直是 IDLE，于是：扫描启动成功 → SCAN_DONE 到了 → **取结果时被这句丢掉**，
+     *   列表永远空（真机日志：scan_start OK、SCAN_DONE 有、get_ap_num 一次都没打印过）。
+     *   扫描只依赖"栈是否就绪"，跟"连没连上"无关 ⇒ 改用 s_ready。 */
+    if (out == NULL || max <= 0 || !s_ready) {
+        ESP_LOGW(TAG, "scan_get: not ready (out=%p max=%d ready=%d)", (void *)out, max, (int)s_ready);
         return 0;
     }
-    /* ★ 先用非阻塞的 get_ap_num 探一下：扫描还没出结果就立刻返回 0，
-     *   否则 get_ap_records 会**阻塞到扫描完成**（在 LVGL 任务里调 = 卡界面）。 */
+    /* ★ 先用非阻塞的 get_ap_num 探一下；但 **esp_hosted(C6) 上这个调用实测返回 0**
+     *   （真机日志：SCAN_DONE 已到、ready=1，num 却是 0，列表永远空）。
+     *   ⇒ num=0 时退回直接取 records（扫描已完成，get_ap_records 不会再阻塞）。 */
     uint16_t num = 0;
-    if (esp_wifi_scan_get_ap_num(&num) != ESP_OK || num == 0) {
-        return 0;
+    esp_err_t e_num = esp_wifi_scan_get_ap_num(&num);
+    if (e_num != ESP_OK || num == 0) {
+        ESP_LOGW(TAG, "get_ap_num: err=%s num=%d -> fallback to get_records",
+                 esp_err_to_name(e_num), (int)num);
+        uint16_t want = (uint16_t)((max < 32) ? max : 32);
+        wifi_ap_record_t *recs = calloc(want, sizeof(wifi_ap_record_t));
+        if (recs == NULL) { return 0; }
+        uint16_t got = want;
+        esp_err_t e2 = esp_wifi_scan_get_ap_records(&got, recs);
+        ESP_LOGI(TAG, "get_records fallback: err=%s got=%d", esp_err_to_name(e2), (int)got);
+        int n = 0;
+        if (e2 == ESP_OK) {
+            for (int i = 0; i < got; i++) {
+                strncpy(out[n].ssid, (const char *)recs[i].ssid, sizeof(out[n].ssid) - 1);
+                out[n].ssid[sizeof(out[n].ssid) - 1] = 0;
+                out[n].rssi = recs[i].rssi;
+                out[n].auth = (recs[i].authmode != WIFI_AUTH_OPEN);
+                n++;
+            }
+            qsort(out, n, sizeof(out[0]), cmp_rssi);
+        }
+        free(recs);
+        return n;
     }
     if (num > max) {
         num = max;
