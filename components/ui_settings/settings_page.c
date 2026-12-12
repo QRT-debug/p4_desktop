@@ -1027,6 +1027,12 @@ static void kb_event_cb(lv_event_t *e)
         lv_obj_t *ta = lv_keyboard_get_textarea(lv_event_get_target(e));
         if (ta != NULL) {
             const char *pw = lv_textarea_get_text(ta);
+            /* ★ 03:1x 照微雪 kb_event_cb：<8 位不连（WPA2 最短 8 位）。 */
+            if (pw == NULL || strlen(pw) < 8) {
+                ESP_LOGW(TAG, "password too short (%u) -> not connecting", pw ? (unsigned)strlen(pw) : 0);
+                /* 保留弹层，用户可继续输入（不 close） */
+                return;
+            }
             net_wifi_start(s_pw_ssid, pw);
             ESP_LOGI(TAG, "connect ssid=%s password_len=%u", s_pw_ssid, (unsigned)strlen(pw));
         }
@@ -1166,8 +1172,9 @@ static void kb_key_cb(lv_event_t *e)
     if (s_pw_ta == NULL) { return; }
     if (code == 10) {                       /* 确定 */
         const char *pw = lv_textarea_get_text(s_pw_ta);
-        if (pw == NULL || pw[0] == 0) {     /* 如果：密码为空 —— 不连，提示 */
-            lv_label_set_text(s_pw_hint, "请输入密码");
+        /* ★ 03:1x 照微雪 kb_event_cb：WPA2 密码最短 8 位，<8 位直接拦，不白连一次。 */
+        if (pw == NULL || strlen(pw) < 8) {
+            lv_label_set_text(s_pw_hint, "密码至少 8 位");
             return;
         }
         net_wifi_start(s_pw_ssid, pw);

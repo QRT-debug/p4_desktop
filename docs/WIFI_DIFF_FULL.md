@@ -198,3 +198,13 @@ esp_http_client 下载 max_bytes → 算 kbps；< min_kbps 连续 N 次 → THRO
 26s/36s/54s... 持续正常，inflight pending 排队生效，无num=1、无210、无崩溃
 ```
 ⇒ 扫描速度对齐微雪，进页面秒开。**A版成功。**
+
+---
+## 十二、N2 补齐 + 5次重启稳定性验证通过（03:21）
+改动：N2 密码<8位拦截（两处键盘确认：kb_key_cb + kb_event_cb，照微雪）。
+### 5次重启实测
+每次：wifi init→startup scan(~2s)→首扫1-2个→~3s补全24个(CU_zruk第一)→手动连→~4s got ip
+- 5/5 全部成功 got ip，0 次 210，0 次崩溃
+- 首扫仍1-2个(C6冷启动固有)→自动补扫3秒补全，进页面不空等
+- N2生效：输3位密码 → "password too short (3) -> not connecting"，未白连、未打wifi状态
+⇒ 链路稳定。当前调试模式(每次重启手动连)完全可用。
