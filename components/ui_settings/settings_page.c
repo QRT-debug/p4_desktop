@@ -183,8 +183,9 @@ static void group_caption(lv_obj_t *p, const char *txt)
 /* ★04:2x 统一滚动条样式：内容超一屏时右侧可见细条（否则用户不知道能滚） */
 static void ui_apply_scrollbar(lv_obj_t *o)
 {
-    /* ACTIVE=滚动时显示静止隐藏；要静止可见用 AUTO(内容可滚时常显) */
-    lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_AUTO);
+    /* ★04:7x 手机式：**不显示滚动条**（能滑就懂，手机设置界面也都没有），
+     *   只保留 SCROLLABLE 能力。用户反馈滚动条压在行上不好看。 */
+    lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_width(o, 8, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(o, lv_color_hex(0x6B7280), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(o, LV_OPA_70, LV_PART_SCROLLBAR);
