@@ -1,0 +1,53 @@
+# WiFi 完整链路逐环节比对表（微雪 vs 我们）2026-12-13 02:1x
+
+> 用户要求：不零散看片段，系统比对每个环节的关键差异，标明验证状态。
+
+## 说明
+- 微雪 = ref/waveshare-7b/brookesia（esp_wifi_service 0.5.3 + board_wifi.c + WlanPage）
+- 我们 = components/net/net_wifi.c + ui_settings/settings_page.c
+- 状态：✅已验证通过 / ❌已验证无效(已回退) / ⬜未验证 / ⚠️是当前问题点
+
+## 逐环节比对
+
+| # | 环节 | 微雪做法 | 我们做法 | 差异 | 状态 |
+|---|------|---------|---------|------|------|
+| 1 | wifi storage | `esp_wifi_set_storage(RAM)` | 默认 FLASH | 凭证存RAM vs NVS | ❌改RAM无效已回退 |
+| 2 | country | **不设**（用默认/随AP） | 设 CN 1-13 | 我们强制13信道 | ⬜未验证(可疑) |
+| 3 | 扫描 config | 传 NULL 用 IDF 默认 | active 100-200ms | 我们自定扫描参数 | ⬜未验证(可疑) |
+| 4 | 扫描触发 | 打开页面/刷新才扫；连上不扫 | 曾预热+连上补扫→已改 | 已对齐：不预热、连上不扫 | ✅已改 |
+| 5 | 扫描结果 | fetch_records 信任结果(ap_count==0才跳过) | 空槽过滤 rssi==0&&ssid空 | 我们多一道过滤 | ⚠️首扫全空被丢 |
+| 6 | 首扫空槽 | 不特殊处理(调用方按空列表处理) | 全空重扫(延迟1.2s) | 我们新增自愈 | 编译已修,待验 |
+| 7 | 连接流程 | request_connect→scan_cancel→探测→预disconnect→set_config→connect | 已照此移植 | 基本一致 | ✅已移植 |
+| 8 | 连接配置 | threshold.authmode=ap->authmode | cfg{0} authmode默认 | 差异 | ❌改authmode无效 |
+| 9 | pin BSSID | reeval时pin, direct不pin | 不pin | 一致(direct不pin) | — |
+| 10| 事件驱动 | ADF event hub + pending_events位图 | 轮询状态+scan_done_take | 架构差异 | ⬜未对齐 |
+| 11| 连上后扫描 | 不扫 | 已改为列表空才补扫 | 已对齐 | ✅已改 |
+| 12| SMM/DMA | SPIRAM_MALLOC_ALWAYSINTERNAL=0 | 已改0 | 已对齐 | ✅✅真根因已修 |
+
+## 现在最可疑的两个未验证项（#2 country, #3 扫描config）
+微雪：不设 country、扫描用默认 config。
+我们：设 CN、active 100-200ms。
+=> 冷启动首扫"13条全空/SSID空"的现象，可能不是 C6 未同步，而是
+   我们的 country/scan config 组合导致首扫返回异常。
+   这两个都是从没和微雪对齐过的"我们自己加的"。
+
+## 下一步（一次一处，先 #3 再 #2）
+先试：扫描 config 传 NULL（完全照微雪用 IDF 默认），看首扫是否还全空。
+若仍空 → 再试去掉 country CN。
+每次只改一处，验证首扫结果。
+
+## 02:1x 当前代码状态
+- #6 全空延迟重扫(1.2s) 已实现并编译成功，**未验收**（需进页面触发首扫→全空→自动重扫）。
+- #3 扫描config / #2 country 尚未动（等 #6 验收结果决定是否还要改）。
+- 前置声明已补，编译通过。
+
+## 验收方法（下次进页面时看日志）
+期望：
+```
+scan_start → num=13 got=13 全空
+→ "scan got 13 but all empty, schedule rescan #1"
+→ 1.2s 后 "empty-scan retry: scanning now"
+→ num=30+ ap[0]=CU_zruk  ← 一次进页面即出完整列表
+```
+若出现上述 → #6 生效，问题解决，不必改 #3/#2。
+若反复全空 → 说明是 country/scanconfig 问题，回到比对表 #3/#2。

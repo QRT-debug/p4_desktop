@@ -47,6 +47,8 @@ static atomic_bool        s_scan_done;
  *   等连上/断开后自动补扫。没有它 ⇒ 进页面时正好在连接 ⇒ 扫描被 ESP_ERR_WIFI_STATE
  *   拒绝且永不重试 ⇒ 用户"半天扫描不出来可用网络"。 */
 static atomic_bool        s_scan_deferred;
+static atomic_int         s_scan_empty_retry;   /* 全空槽重扫计数(防死循环) */
+static void net_wifi_scan_retry_task(void *arg);   /* 前置声明：延迟重扫 */
 /* ★★★ 2026-12-12 21:0x：扫描结果缓存。
  *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
  *   当场把结果取回结构体数组**，UI tick 只读缓存、不再碰 SDIO。
@@ -164,9 +166,22 @@ static void wifi_scan_fetch_to_cache(void)
      *   ⇒ 只有拿到真实 AP 才覆盖；num=0/全空槽时保留上一次结果。 */
     if (n > 0) {
         atomic_store(&s_ap_cache_n, n);
+        atomic_store(&s_scan_empty_retry, 0);   /* 拿到真实AP，清重试计数 */
     } else {
         ESP_LOGW(TAG, "SCAN_DONE: no valid AP (num=%d got=%d), keep previous cache (%d)",
                  (int)num, (int)got, (int)atomic_load(&s_ap_cache_n));
+        /* ★ 02:0x 实机：系统刚启动第一次扫描，C6 返回的记录 SSID 全空(数据未同步)，
+         *   第二次就正常。⇒ 全空时**延迟 1.2s 重扫**(不能在SCAN_DONE回调里直接扫：
+         *   实测刚扫完驱动还在忙，直接 esp_wifi_scan_start 会失败)。
+         *   用一次性小任务延迟，最多连试2次防死循环。 */
+        uint16_t num16 = (uint16_t)num;
+        if (num16 > 0 && atomic_load(&s_ap_cache_n) == 0 &&
+            atomic_load(&s_scan_empty_retry) < 2) {
+            atomic_fetch_add(&s_scan_empty_retry, 1);
+            ESP_LOGW(TAG, "scan got %d but all empty (C6 not synced), schedule rescan #%d",
+                     (int)num, (int)atomic_load(&s_scan_empty_retry));
+            xTaskCreate(net_wifi_scan_retry_task, "scan_retry", 3072, NULL, 4, NULL);
+        }
     }
     for (int i = 0; i < n; i++) {
         ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d",
@@ -354,12 +369,13 @@ static void net_wifi_task(void *arg)
         }
     }
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
-    /* ★ 2026-12-12 21:1x：启动后预热一次扫描。
-     *   结果存进 s_ap_cache，用户进设置页时列表立刻有数据，不必等下一轮。
-     *   （也是 SCAN_DONE 当场取结果这条路径的自检：日志里能看到 ap[0]=CU_zruk） */
-    vTaskDelay(pdMS_TO_TICKS(1500));
-    ESP_LOGI(TAG, "initial warm-up scan");
-    net_wifi_scan_start();
+    /* ★ 02:0x **去掉开机预热扫描**（照微雪：不该在 WiFi 刚就绪的 1.5s 就扫）。
+     *   实机证据(冷启动日志)：
+     *     10.71s 预热扫描 → 只扫到 3 个(射频刚起没稳，CU_zruk 不在)
+     *     紧接着又一次 → 11 个却被"空槽判定"丢弃
+     *     ⇒ 用户看到"只有2-3个、等半天"。
+     *   微雪不预热，用户打开页面才扫(此时射频已稳) ⇒ 一次扫全。
+     *   进页面时 UI 会 net_wifi_scan_start()，不需要预热。 */
     vTaskDelete(NULL);
 }
 
@@ -442,6 +458,27 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
 }
 
 /* ================= 扫描 ================= */
+/* ★ 02:0x 延迟重扫（全空槽后补扫一次，等驱动空闲） */
+static void net_wifi_scan_retry_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(1200));
+    if (!atomic_load(&s_ready)) { vTaskDelete(NULL); return; }
+    if ((net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_CONNECTING) {
+        atomic_store(&s_scan_deferred, true);   /* 连接中不扫，标记延后 */
+        vTaskDelete(NULL); return;
+    }
+    ESP_LOGI(TAG, "empty-scan retry: scanning now");
+    wifi_scan_config_t cfg = { 0 };
+    cfg.show_hidden = false;
+    cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    cfg.scan_time.active.min = 100;
+    cfg.scan_time.active.max = 200;
+    esp_err_t e = esp_wifi_scan_start(&cfg, false);
+    if (e != ESP_OK) { ESP_LOGW(TAG, "retry scan start failed: %s", esp_err_to_name(e)); }
+    vTaskDelete(NULL);
+}
+
 esp_err_t net_wifi_scan_start(void)
 {
     if (!atomic_load(&s_ready)) {                      /* ★ 启动未完成：明确拒绝，不让 UI 以为"扫着不动" */
