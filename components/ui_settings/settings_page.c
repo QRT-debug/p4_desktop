@@ -76,6 +76,8 @@ static lv_obj_t *s_pw_modal;
 static char      s_pw_ssid[33];
 static lv_obj_t *s_pw_ta;
 static lv_obj_t *s_pw_hint;
+static lv_obj_t *s_pw_title;   /* ★ 预创建复用：标题 label */
+static lv_obj_t *s_pw_kb;      /* ★ 预创建复用：键盘对象 */
 /* WiFi 总开关：设置页与可用网络页**共用这一个**（之前各存一份 ⇒ 两处状态错乱） */
 static bool s_wifi_on = true;
 static lv_obj_t *s_scan_sw = NULL;    /* 可用网络页的开关（设置页改开关时同步它） */
@@ -668,8 +670,10 @@ static void scan_tick(lv_timer_t *t)
 {
     (void)t;
     if (s_scan_root == NULL) { return; }
-    /* ★★ 密码弹层打开时**完全停手**：之前 tick 还在刷下面的列表，键盘输入明显卡 */
-    if (s_pw_modal != NULL) { return; }
+    /* ★★ 密码弹层打开时**完全停手**：之前 tick 还在刷下面的列表，键盘输入明显卡。
+     *   ★ 2026-12-12 21:3x：弹层改为预创建复用（关闭只是 HIDDEN），
+     *   所以这里必须看**隐藏标志**，不能再判断 s_pw_modal != NULL（那样会永远停住）。 */
+    if (s_pw_modal != NULL && !lv_obj_has_flag(s_pw_modal, LV_OBJ_FLAG_HIDDEN)) { return; }
 
     /* ★★ 连接超时：C6 侧不回报失败时状态会永远停在 CONNECTING（用户实测"一直卡在正在连接"）。
      *   20 秒（40 × 500ms）没连上就判失败，并把目标行标红。 */
@@ -964,9 +968,13 @@ void settings_page_test_pw(int idx)
 static void pw_close(void)
 {
     if (s_pw_modal != NULL) {
-        lv_obj_delete(s_pw_modal);
-        s_pw_modal = NULL;
-        s_pw_ta = NULL;
+        /* ★★★ 2026-12-12 21:3x：照微雪 WlanPage —— **不销毁**，只隐藏复用。
+         *   原来每次 lv_obj_delete 会连带销毁键盘的 40+ 按键对象，下次再 create，
+         *   反复开关密码页 ⇒ 创建对象风暴 ⇒ 键盘输入明显卡。
+         *   隐藏后键盘对象一直在内存里，打字只重绘当前按键。 */
+        lv_obj_add_flag(s_pw_modal, LV_OBJ_FLAG_HIDDEN);
+        if (s_pw_ta != NULL) { lv_textarea_set_text(s_pw_ta, ""); }
+        if (s_pw_hint != NULL) { lv_label_set_text(s_pw_hint, ""); }
         /* ★ 立即刷新状态（原来要等 500ms 的 tick，用户觉得"连接了但界面没变"） */
         if (s_scan_root != NULL) { scan_refresh_ui(); }
     }
@@ -1015,9 +1023,22 @@ void sim_open_pw(int idx)
         ESP_LOGI(TAG, "connect open ssid=%s", s_aps[idx].ssid);
         return;
     }
-    if (s_pw_modal != NULL) { pw_close(); }
-
     snprintf(s_pw_ssid, sizeof(s_pw_ssid), "%s", s_aps[idx].ssid);
+
+    /* ★ 复用已创建的弹层/键盘（预创建，只改标题+清空输入框+显示） */
+    if (s_pw_modal != NULL) {
+        char ttl[64];
+        snprintf(ttl, sizeof(ttl), "连接到 %s", s_pw_ssid);
+        if (s_pw_title != NULL) { lv_label_set_text(s_pw_title, ttl); }
+        if (s_pw_ta != NULL) {
+            lv_textarea_set_text(s_pw_ta, "");
+            lv_obj_add_state(s_pw_ta, LV_STATE_FOCUSED);
+            /* 键盘一直绑定这个 textarea（预创建时绑过），无需重新绑定 */
+        }
+        if (s_pw_hint != NULL) { lv_label_set_text(s_pw_hint, ""); }
+        lv_obj_remove_flag(s_pw_modal, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
 
     lv_obj_t *m = lv_obj_create(lv_layer_top());
     s_pw_modal = m;
@@ -1050,6 +1071,7 @@ void sim_open_pw(int idx)
     lv_label_set_text(t, ttl);
     lv_obj_set_style_text_font(t, &settings_22, 0);
     lv_obj_set_style_text_color(t, C_TEXT, 0);
+    s_pw_title = t;
 
     /* 密码框（星号显示，暗色） */
     lv_obj_t *ta = lv_textarea_create(card);
@@ -1075,6 +1097,7 @@ void sim_open_pw(int idx)
 
     /* LVGL 自带键盘（用户定：直接用自带，不再自绘） */
     lv_obj_t *kb = lv_keyboard_create(card);
+    s_pw_kb = kb;
     lv_obj_set_size(kb, LV_PCT(100), 250);
     lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_keyboard_set_textarea(kb, ta);

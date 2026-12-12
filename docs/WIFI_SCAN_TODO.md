@@ -179,3 +179,29 @@ fallback 用容量取回，逻辑正确。
 见 WlanPage.cpp:263/484），我们是每次弹窗 `lv_keyboard_create` / 关闭 `lv_obj_delete`
 （settings_page.c 的 `sim_open_pw` / `pw_close`），每次开关创建销毁 40+ 按键对象。
 **下一轮照微雪改成预创建 + 显隐切换。**
+
+---
+
+## 2026-12-12 21:3x · 键盘卡顿优化（照微雪预创建）
+
+### 根因
+微雪 `WlanPage.cpp:263` 键盘是**页面级创建一次** + HIDDEN 标志切换显示
+（`showPasswordInput` 里 `lv_obj_remove_flag(kb, HIDDEN)`）。
+我们是 `sim_open_pw()` 里 `lv_keyboard_create`、关闭时 `pw_close()` → `lv_obj_delete(s_pw_modal)`
+连键盘 40+ 按键一起销毁 → 每次开关密码页都创建/销毁几十个对象。
+
+### 修法
+1. `pw_close()`：**不 delete**，改 `lv_obj_add_flag(HIDDEN)`，清空 textarea/hint。
+2. `sim_open_pw()`：弹层已存在则只改标题、清空输入、去掉 HIDDEN 显示复用。
+3. 新增 `s_pw_kb` / `s_pw_title` 静态句柄缓存键盘与标题对象。
+4. **`scan_tick` 的弹层判断改成看 HIDDEN 标志**（原来判断 `s_pw_modal != NULL`，
+   现在对象常驻，那样会让 tick 永远停住）。
+
+### ⚠️ 待用户交互验证（我无法在无人在场时测）
+- 点加密网络 → 键盘弹出、输入密码 → 连接
+- 取消/关闭 → 再点另一个加密网络 → 键盘再次弹出（复用路径）
+- 若复用路径有异常，回退方法：`pw_close()` 改回 `lv_obj_delete` + `s_pw_modal=NULL`，
+  并把 `scan_tick` 判断改回 `s_pw_modal != NULL`（git show 上一个提交可恢复）。
+
+### 开机自检（已验证）
+`board init done: 6 ok` / `get_ap_num=29` / `ap[0] CU_zruk -45` / 无 Guru/assert。
