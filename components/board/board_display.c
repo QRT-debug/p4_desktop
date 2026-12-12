@@ -136,7 +136,15 @@ esp_err_t board_display_init(void)
     ESP_LOGI(TAG, "EK79007 panel ready");
 
     /* 4. 注册到 LVGL 适配层（此时还未 start，等触摸也注册完） */
-    const esp_lv_adapter_config_t acfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    /* ★★★ 2026-12-12 21:3x：照微雪 brookesia board_display.c:151 的配置。
+     *   默认配置是 优先级6 / 8KB / 不绑核 ⇒ 列表滚动和键盘输入时被其它任务抢占，明显卡。
+     *   微雪把它提到 优先级10 / 16KB / 栈放PSRAM / 绑核1，注释写明"防止 GUI 任务被饿死"。
+     *   这是列表+键盘**都卡**的共同根因（单次渲染只有 1ms，不是渲染慢，是调度不及时）。 */
+    esp_lv_adapter_config_t acfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    acfg.task_stack_size = 16 * 1024;
+    acfg.task_priority   = 10;
+    acfg.task_core_id    = 1;
+    acfg.stack_in_psram  = true;
     ESP_RETURN_ON_ERROR(esp_lv_adapter_init(&acfg), TAG, "lv adapter init");
 
     const esp_lv_adapter_display_config_t disp_cfg = {

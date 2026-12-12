@@ -218,3 +218,37 @@ fallback 用容量取回，逻辑正确。
 设置页尚未创建 ⇒ 与本次 UI 改动无关），复位后正常，之后连续两次抓日志均无崩溃。
 coredump-info 栈解析失败（frame did not save PC），拿不到行号。
 现象与 12-12 白天记录的"恢复版第一次启动崩一次、第二次正常"一致 ⇒ 疑似既有偶发问题。
+
+---
+
+## 2026-12-12 21:3x · 真正照搬微雪的两处（用户指出我没真照搬，对）
+
+### ★★★ 根因1：LVGL 任务优先级/绑核（列表+键盘**都卡**的共同原因）
+我之前只盯着 UI 对象数，错了。读微雪 `board_display.c:151` 才看到它明确配置了：
+```
+adapter_cfg.task_stack_size = 16*1024;
+adapter_cfg.task_priority   = 10;
+adapter_cfg.task_core_id    = 1;
+adapter_cfg.stack_in_psram  = true;
+```
+其注释："app switching can otherwise starve the GUI task"。
+我们用的是 `ESP_LV_ADAPTER_DEFAULT_CONFIG()` = 优先级6 / 8KB / 不绑核 / 栈不在PSRAM。
+**判据支持**：实测单次 render 只要 1.00ms（不是渲染慢），但滚动/键盘时掉帧 ⇒
+调度优先级不够，GUI 任务被别的任务抢占。已按微雪改 `board_display.c`。
+
+### ★ 根因2：方格 = 字库缺字（我自己引入的）
+我合并列表文字时用了"强/弱"，而 `tools/_settings_chars.txt` 里**没有这两个字** ⇒ 方格。
+已改成 ASCII `[|||]` / `[||]` / `[|]`（信号格数），零缺字风险。
+**铁律复习**：字库只含画布出现过的字，运行时写任何新字必须先补进字库再导出。
+
+### 微雪真正流畅的完整配方（供以后参考，别再只改一半）
+1. LVGL 任务：优先级10 / 绑核1 / 16KB栈在PSRAM（board_display.c:151）
+2. 页面只 build 一次；键盘+textarea 页面级预创建 + HIDDEN 切换（WlanPage.cpp:263）
+3. 列表每行 1 个 `lv_list_button`（不是我们原来的 8 个对象）
+4. timer 100ms 只处理事件队列，UI 只在 setUiState 状态变化时 rebuild（WlanPage.cpp:108/308）
+5. SCAN_DONE 回调里当场取全部扫描结果（前面已照做）
+6. **全用 LVGL 内置 montserrat 字体**，不依赖自定义字库 ⇒ 永不方格
+
+### 当前状态
+已烧录验证：`board init done 6ok` / `get_ap_num=28` / `ap[0] CU_zruk -40` / 0 崩溃。
+**卡不卡最终仍需用户上手实测**（我无法在无人在场时模拟触摸滚动）。

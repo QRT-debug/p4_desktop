@@ -497,7 +497,8 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
     /* 一行文字搞定：SSID  +  信号  加密  状态 */
     char txt[96];
     const net_wifi_state_t st = net_wifi_state();
-    const char *sig = (ap->rssi > -55) ? "强" : (ap->rssi > -68) ? "中" : "弱";
+    /* ★ 信号用 ASCII 竖线格数（字库必含），不用"强/弱"（字库缺 ⇒ 方格） */
+    const char *sig = (ap->rssi > -55) ? "[|||]" : (ap->rssi > -68) ? "[||]" : "[|]";
     const char *badge = "";
     if (connected)                            { badge = " 已连接"; }
     else if (is_target && st == NET_WIFI_CONNECTING) { badge = " 连接中"; }
@@ -655,7 +656,7 @@ static void scan_refresh_ui(void)
         const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
                            strcmp(s_aps[i].ssid, info.ssid) == 0);
         if (conn) { continue; }
-        const char *sig = (s_aps[i].rssi > -55) ? "强" : (s_aps[i].rssi > -68) ? "中" : "弱";
+        const char *sig = (s_aps[i].rssi > -55) ? "[|||]" : (s_aps[i].rssi > -68) ? "[||]" : "[|]";
         const char *badge = "";
         if (i == s_target_idx && st == NET_WIFI_CONNECTING)      { badge = " 连接中"; }
         else if (i == s_target_idx && st == NET_WIFI_FAILED)     { badge = " 失败"; }
