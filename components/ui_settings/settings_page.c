@@ -73,6 +73,7 @@ static void on_disconnect_cb(lv_event_t *e);
 static void on_scan_sw(lv_event_t *e);
 static void on_refresh_cb(lv_event_t *e);
 static lv_obj_t *s_pw_modal;
+static lv_obj_t *s_confirm_modal;  /* ★ 断开确认层：独立于密码层（避免共用变量导致复用错乱） */
 static char      s_pw_ssid[33];
 static lv_obj_t *s_pw_ta;
 static lv_obj_t *s_pw_hint;
@@ -82,7 +83,9 @@ static lv_obj_t *s_pw_kb;      /* ★ 预创建复用：键盘对象 */
 static bool s_wifi_on = true;
 static lv_obj_t *s_scan_sw = NULL;    /* 可用网络页的开关（设置页改开关时同步它） */
 static void pw_close(void);
+static void confirm_close(void);
 static void mask_click_cb(lv_event_t *e);
+static void confirm_mask_click_cb(lv_event_t *e);
 static void scan_page_destroy(void);
 
 static lv_obj_t *s_scan_list = NULL;   /* 列表容器（重填用） */
@@ -729,15 +732,16 @@ static void scan_tick(lv_timer_t *t)
 static void on_cur_click(lv_event_t *e)
 {
     (void)e;
-    if (s_pw_modal != NULL) { pw_close(); }
+    if (s_confirm_modal != NULL) { confirm_close(); }
+    if (s_pw_modal != NULL) { pw_close(); }   /* 顺手收起密码层（若开着） */
     lv_obj_t *m = lv_obj_create(lv_layer_top());
-    s_pw_modal = m;
+    s_confirm_modal = m;
     lv_obj_remove_style_all(m);
     lv_obj_set_size(m, s_scr_w, lv_display_get_vertical_resolution(NULL));
     lv_obj_set_style_bg_color(m, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(m, 150, 0);
     lv_obj_add_flag(m, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(m, mask_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(m, confirm_mask_click_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *card = lv_obj_create(m);
     lv_obj_remove_style_all(card);
@@ -768,7 +772,7 @@ static void on_cur_click(lv_event_t *e)
     lv_obj_set_size(cancel, 110, 44);
     lv_obj_set_style_bg_color(cancel, C_LINE, 0);
     lv_obj_set_style_radius(cancel, 10, 0);
-    lv_obj_add_event_cb(cancel, mask_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(cancel, confirm_mask_click_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *cl = lv_label_create(cancel);
     lv_label_set_text(cl, "取消");
     lv_obj_set_style_text_font(cl, &settings_18, 0);
@@ -791,7 +795,7 @@ static void on_disconnect_cb(lv_event_t *e)
 {
     (void)e;
     net_wifi_disconnect();
-    pw_close();
+    confirm_close();
     s_target_idx = -1;
     scan_refresh_ui();
 }
@@ -924,6 +928,17 @@ static void scan_page_build(void)
 
 static void scan_page_destroy(void)
 {
+    /* ★ 弹层建在 lv_layer_top()，不在 s_scan_root 里，页面销毁时要显式收掉，
+     *   否则预创建的 s_pw_modal 会变成孤儿，下次进页面复用错乱。 */
+    confirm_close();
+    if (s_pw_modal != NULL) {
+        lv_obj_delete(s_pw_modal);       /* 离开页面时真删（键盘对象一起释放） */
+        s_pw_modal = NULL;
+        s_pw_ta = NULL;
+        s_pw_hint = NULL;
+        s_pw_title = NULL;
+        s_pw_kb = NULL;
+    }
     if (s_scan_root == NULL) { return; }
     lv_obj_delete(s_scan_root);
     s_scan_root = NULL;
@@ -964,6 +979,16 @@ void settings_page_test_pw(int idx)
 /* ================= 密码输入（LVGL 自带键盘，暗色） ================= */
 
 
+
+static void confirm_close(void)
+{
+    if (s_confirm_modal != NULL) {
+        lv_obj_delete(s_confirm_modal);   /* 确认层不复用，直接删（它很简单，没有键盘） */
+        s_confirm_modal = NULL;
+    }
+}
+
+static void confirm_mask_click_cb(lv_event_t *e) { (void)e; confirm_close(); }
 
 static void pw_close(void)
 {

@@ -205,3 +205,16 @@ fallback 用容量取回，逻辑正确。
 
 ### 开机自检（已验证）
 `board init done: 6 ok` / `get_ap_num=29` / `ap[0] CU_zruk -45` / 无 Guru/assert。
+
+### 21:3x 补充：键盘复用引入的变量冲突（已修）
+改动后发现 `on_cur_click()`（断开确认弹层）和 `sim_open_pw()`（密码层）**共用 `s_pw_modal`**。
+原来 pw_close 会 delete + 置 NULL 所以无害；改成"隐藏复用不置 NULL"后，
+点一次"当前网络"再点加密网络，`s_pw_modal` 会指向确认层 → 复用错乱。
+已修：断开确认层改用独立的 `s_confirm_modal` + `confirm_close()` + `confirm_mask_click_cb()`；
+`scan_page_destroy()` 离开页面时真删弹层（释放键盘），避免孤儿对象。
+
+### ⚠️ 偶发崩溃（非本次键盘改动，需持续观察）
+13:28 一次抓日志出现 `Guru Meditation: Store access fault` @1.57s（board init done 之前，
+设置页尚未创建 ⇒ 与本次 UI 改动无关），复位后正常，之后连续两次抓日志均无崩溃。
+coredump-info 栈解析失败（frame did not save PC），拿不到行号。
+现象与 12-12 白天记录的"恢复版第一次启动崩一次、第二次正常"一致 ⇒ 疑似既有偶发问题。
