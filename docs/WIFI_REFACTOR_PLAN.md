@@ -278,3 +278,65 @@ host 层的参数手段已穷尽(阶段1/2都失败并回退)，
 ## 建议
 今晚收工。明天：先在一个干净分支/工程里试拉这4个组件能否在 IDF6.1 编译，
 能编译再谈移植（照设计，不抄零件）。若编译不过再评估其它方案。
+
+---
+
+## ★ 01:2x reason 210 = IDF 已知 bug（已搜社区）+ hosted 架构的关键限制
+
+### 搜到的权威结论
+1. esp-idf 官方文档(commit 40c03f9)：reason 210 = NO_AP_FOUND_W_COMPATIBLE_SECURITY，
+   列举场景：WEP密码不符/加密AP无密码/Open连secure/Enterprise未配/SAE-PK/H2E/HnP不匹配/
+   AP要求PMF而station未配/station要求PMF而AP不支持/不支持的分组密码/OWE/无效RSNXE/IBSS
+2. ★ IDFGH-13776 (issue #14636)：reason 210 **无法重连，直到 wifi 栈重启**，
+   是 ESP-IDF 已知 bug。失败时协议栈把 WPA2 AP 误判成 Enterprise（"AKM mismatch: AP is not Enterprise"）。
+   成功连接从 NVS 记住的信道开始扫(first chan=AP信道)，失败时全信道扫(first chan=1)。
+
+### 已排除（实测）
+- 密码：password_len=8 非空
+- authmode 设置：改了仍 210，已回退
+- pin BSSID/channel：卡住不连，已回退
+- RAM storage：仍 210，已回退
+- PMF：微雪也没设 PMF 却能连，排除
+
+### ★ 关键限制：hosted 架构看不到 C6 底层日志
+打开 esp_log_level_set("wifi", DEBUG) 后，host 串口**一行 wifi: 驱动日志都没有**。
+原因：WiFi 协议栈在 C6 上跑，reason 210 / first chan / AKM mismatch 都发生在 C6 内部，
+host 侧串口拿不到。⇒ 无法像 issue(纯ESP32本地wifi) 那样在 host 侧验证这个 bug。
+
+### 下一步候选（唯一有依据的方向，来自 issue 的成功案例）
+issue 成功连 = 从 NVS 记住的信道开始扫，失败 = 全信道扫。
+⇒ 让连接明确指定 channel=AP所在信道(5) + bssid，强制它"定点扫描"而非全信道。
+   之前 pin 过一次卡住，但当时没看到"卡住"的底层原因(C6侧看不到)。
+   可试：set_config 里 channel=5 + bssid_set，配合日志观察是否 got ip。
+   但注意：pin 后卡住(无reason无IP)本身是另一种异常，需先理解。
+
+---
+
+## 01:25 起始信道改动结果：判据失败，已回退
+指定 channel=5 后：
+```
+44.35s set start channel=5 （生效）
+44.41s reconfig -> 之后无 reason、无 got ip → 卡住
+```
+对比不指定信道：每2.4s明确 reason=210。
+⇒ 指定信道让 C6 走了不同分支但卡住。判据未达成，已回退。
+
+## ★★★ 综合判断（今晚全部实测汇总）
+1. reason 210 = IDF 已知 bug IDFGH-13776：**开机首次连接能成，之后任何重连 reason 210，
+   直到 wifi 栈重启**。
+2. 我们现象完全吻合：编译期密码开机自动连 历史成功(got IP 7.5s)；
+   从列表运行中重连 从来 210。
+3. hosted 架构：wifi 协议栈在 C6，reason 210/first chan/AKM 都在 C6 内，host 串口看不到，
+   无法在 host 侧进一步验证或修复。
+4. host 侧能试的全试过全无效（authmode/pin BSSID/channel/RAM storage/PMF均排除）。
+
+## 唯一可行的绕过方向（不是修 bug，是绕它）
+既然"重连必 210、栈重启后首次连接能成"：
+**用户从列表连新网络时 → 保存凭证到 NVS → 重启 wifi 栈(或软复位) → 开机自动连新网络。**
+即：把"运行中重连"改成"存凭证 + 重启后自动连"。
+代价：连一次要重启约几秒。但这是唯一有依据能绕开 IDFGH-13776 的办法。
+
+## 待用户决定
+A. 接受"连新网络=存凭证+重启wifi栈"，我实现这个 workaround。
+B. 先用编译期密码验证"开机首次能连"坐实 bug（用户之前觉得白弄，但作为诊断有价值）。
+C. 停在阶段0干净状态。

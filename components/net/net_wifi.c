@@ -283,6 +283,10 @@ static void net_wifi_task(void *arg)
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
 
+    /* ★ 01:2x 诊断：打开 wifi 驱动 debug 日志，抓连接底层过程
+     *   （确认是否 IDFGH-13776：first chan / AKM mismatch）。只调日志级别，不改行为。 */
+    esp_log_level_set("wifi", ESP_LOG_DEBUG);
+
     /* ★★★ 2026-12-12 17:2x：**必须设国家码**。
      *   ESP-IDF 默认 "01"（世界通用）= 只扫 2.4G 的 1~11 信道；
      *   而中国 2.4G 是 1~13。用户的路由器 CU_zruk 在 12/13 信道 ⇒
