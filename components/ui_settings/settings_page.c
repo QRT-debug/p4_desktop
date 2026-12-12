@@ -1085,7 +1085,10 @@ void sim_open_pw(int idx)
     /* 卡片 */
     lv_obj_t *card = lv_obj_create(m);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 700, 450);   /* 标题+输入框+提示+键盘(250) 要 450，380 会把键盘挤出卡片 */
+    /* ★ 2026-12-12 21:5x：照微雪放大键盘。原来 700×450 + 键盘250，
+     *   按键挤、点不准；微雪键盘是 960×420（占满整页，隐藏列表）。
+     *   这里放到 860×560 + 键盘380，接近微雪观感且改动最小。 */
+    lv_obj_set_size(card, 860, 560);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, C_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -1130,7 +1133,11 @@ void sim_open_pw(int idx)
     /* LVGL 自带键盘（用户定：直接用自带，不再自绘） */
     lv_obj_t *kb = lv_keyboard_create(card);
     s_pw_kb = kb;
-    lv_obj_set_size(kb, LV_PCT(100), 250);
+    lv_obj_set_size(kb, LV_PCT(100), 380);
+    /* 照微雪：加大键盘内边距，按键之间不挤 */
+    lv_obj_set_style_pad_all(kb, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(kb, 6, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(kb, 6, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_keyboard_set_textarea(kb, ta);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY, NULL);

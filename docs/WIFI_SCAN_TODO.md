@@ -337,3 +337,21 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
 42.52s  pw modal CREATE cost=3ms
 45.9~53.5s pw modal REUSE cost=0ms ×5                         ← 键盘复用生效
 ```
+
+---
+
+## 2026-12-12 21:5x · 键盘放大（用户问"是不是微雪键盘更大"）
+
+### 数据（同分辨率 1024×600）
+- 微雪：content_width=960，键盘高 = 页面高×38% 限幅 260~420 ⇒ 约 **960×420**，
+  且密码态 `lv_obj_add_flag(list1, HIDDEN)` 把列表藏了，键盘占满整页。
+- 我们原来：卡片 700×450、键盘固定 250 ⇒ 约 **664×250**，按键挤。
+- 改为：卡片 **860×560**、键盘 **380**、pad 8/6/6 ⇒ 约 824×380，接近微雪。
+
+### 关于反复出现的 Guru Meditation（结论：旧 coredump 误读，非真崩溃）
+- coredump 解析：崩在 `ipc0`、寄存器全 0（ra=0）⇒ IDF 启动早期，非 UI/WiFi 代码。
+- 启动时日志 `Core dump data checksum is correct` ⇒ flash 里有历史 coredump 残留。
+- **清除方法**（6.1 没有 coredump-erase）：
+  `python -m esptool --chip esp32p4 -p COM7 erase-region 0x1ff0000 0x10000`
+  注意要用 `C:/Espressif/tools/python/v6.1/venv/Scripts/python.exe`（托管 python 没有 esptool）。
+- 清除后连续抓日志：`0 个 Guru`、board init 6ok、两次 alive 正常 ⇒ 确认是残留误读。
