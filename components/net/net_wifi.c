@@ -214,7 +214,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             return;
         }
         ESP_LOGI(TAG, "STA started, connecting...");
-        ESP_LOGI(TAG, ">>> CONNECTING set by P215_STA_START");
+        ESP_LOGI(TAG, ">>> CONNECTING set by P217_STA_START");
         state_set(NET_WIFI_CONNECTING);
         esp_wifi_connect();
 
@@ -241,7 +241,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         }
         if (s_retry < WIFI_MAX_RETRY) {
             s_retry++;
-            ESP_LOGI(TAG, ">>> CONNECTING set by P241_DISC_RETRY");
+            ESP_LOGI(TAG, ">>> CONNECTING set by P243_DISC_RETRY");
             state_set(NET_WIFI_CONNECTING);
             ESP_LOGW(TAG, "disconnected, retry %d/%d", s_retry, WIFI_MAX_RETRY);
             esp_wifi_connect();
@@ -465,7 +465,6 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
         }
 
         /* ★★ 02:4x **守卫：密码空就绝不 connect**（和末尾 else 分支一致）。
-         *   铁证：日志 12.45s ">>> CONNECTING set by P456_START_TASKUP" —— net_wifi_start 被
          *   第二次调用时进本分支，原代码无条件 set_config+connect，密码空也去连 WPA2→210
          *   → DEFERRED(connecting) → 首扫被打断全空。
          *   照微雪：password=="" 的 profile 不发起 connect。 */
@@ -478,7 +477,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
             atomic_store(&s_manual_off, false);
             return ESP_OK;
         }
-        ESP_LOGI(TAG, ">>> CONNECTING set by P456_START_TASKUP");
+        ESP_LOGI(TAG, ">>> CONNECTING set by P478_START_TASKUP");
         state_set(NET_WIFI_CONNECTING);
         s_retry = 0;
         atomic_store(&s_manual_off, false);
@@ -490,7 +489,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
                 ESP_LOGW(TAG, "pre-connect disconnect failed: %s", esp_err_to_name(de));
             }
             vTaskDelay(pdMS_TO_TICKS(150));         /* 让断开事件走完，状态落定 */
-            ESP_LOGI(TAG, ">>> CONNECTING set by P467_START_PREDISC");
+            ESP_LOGI(TAG, ">>> CONNECTING set by P489_START_PREDISC");
             state_set(NET_WIFI_CONNECTING);
             s_retry = 0;
         } else {
@@ -513,7 +512,7 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
      *    ③ 要等 UI 20秒连接超时才 disconnect 回 IDLE ⇒ 用户"等半天才扫到家里网络"
      *   微雪没有这个假连接。密码空 ⇒ IDLE(已配置但不连)，射频空闲可正常扫。 */
     if (s_pass[0] != 0) {
-        ESP_LOGI(TAG, ">>> CONNECTING set by P489_START_AFTERDISC");
+        ESP_LOGI(TAG, ">>> CONNECTING set by P511_START_AFTERDISC");
         state_set(NET_WIFI_CONNECTING);
     } else {
         state_set(NET_WIFI_IDLE);   /* 有SSID无密码：配置好但不连，射频留给扫描 */
@@ -695,7 +694,7 @@ esp_err_t net_wifi_reconnect(void)
     if (s_state == NET_WIFI_IDLE) {
         return net_wifi_start(s_ssid, s_pass);   /* 真没启动过才走完整流程 */
     }
-    ESP_LOGI(TAG, ">>> CONNECTING set by P656_RECONNECT");
+    ESP_LOGI(TAG, ">>> CONNECTING set by P692_RECONNECT");
     state_set(NET_WIFI_CONNECTING);
     ESP_LOGI(TAG, "reconnect to %s", s_ssid);
     return esp_wifi_connect();
