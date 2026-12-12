@@ -408,13 +408,17 @@ static void net_wifi_task(void *arg)
         }
     }
     ESP_LOGI(TAG, "wifi init done (ssid=%s)", s_ssid);
-    /* ★ 02:0x **去掉开机预热扫描**（照微雪：不该在 WiFi 刚就绪的 1.5s 就扫）。
-     *   实机证据(冷启动日志)：
-     *     10.71s 预热扫描 → 只扫到 3 个(射频刚起没稳，CU_zruk 不在)
-     *     紧接着又一次 → 11 个却被"空槽判定"丢弃
-     *     ⇒ 用户看到"只有2-3个、等半天"。
-     *   微雪不预热，用户打开页面才扫(此时射频已稳) ⇒ 一次扫全。
-     *   进页面时 UI 会 net_wifi_scan_start()，不需要预热。 */
+    /* ★★ 03:0x **恢复开机扫描，照微雪 selector_start 的做法**（读 selector.c 得出）：
+     *   selector_start 时 if(has_enabled_profile) 立即 wifi_selector_request_reeval → 扫一次，
+     *   且失败/找不到按 {1000,5000,10000,...}ms 退避重扫，直到扫到。
+     *   ⇒ 微雪"开机就在后台扫好了"，用户打开 WiFi 页直接读缓存，"立刻"看到列表。
+     *   我们之前删了预热 ⇒ 进页面才第一次扫 ⇒ 撞 C6 冷启动 ⇒ 明显慢。
+     *   现在恢复：开机等 C6 就绪(~2s)后扫一次，UI 侧已有"结果少/空自动重扫"兜底。 */
+    vTaskDelay(pdMS_TO_TICKS(2000));   /* 等 C6 射频就绪(微雪靠 selector 起来后扫,这里给2s) */
+    if (atomic_load(&s_ready)) {
+        ESP_LOGI(TAG, "startup scan (warm cache so WLAN page opens fast)");
+        net_wifi_scan_start();
+    }
     vTaskDelete(NULL);
 }
 
@@ -535,8 +539,8 @@ static void net_wifi_scan_retry_task(void *arg)
     wifi_scan_config_t cfg = { 0 };
     cfg.show_hidden = false;
     cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
-    cfg.scan_time.active.min = 100;
-    cfg.scan_time.active.max = 200;
+    cfg.scan_time.active.min = 0;      /* 驱动默认（照微雪） */
+    cfg.scan_time.active.max = 120;    /* 驱动默认 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
     if (e != ESP_OK) { ESP_LOGW(TAG, "retry scan start failed: %s", esp_err_to_name(e)); }
     vTaskDelete(NULL);
@@ -577,9 +581,14 @@ esp_err_t net_wifi_scan_start(void)
      *   改成 PASSIVE 后反而漏了它 —— CU_zruk 上挂着 3 个客户端，beacon 会被推迟，
      *   300ms 的被动停留正好错过。主动扫描发 probe request，AP 会立刻回应。
      *   保留后来修好的两处：不截断（用容量取）、过滤空槽。 */
+    /* ★★★ 03:1x **照微雪用驱动默认扫描参数**（官方 esp_wifi.h:541-542 明证）：
+     *   传 NULL/全零 = scan_type:active, active.min:0, active.max:120ms, passive:360ms。
+     *   我们原来 min=100/max=200 ⇒ 每信道多等 80~100ms × 13 信道 ≈ 慢 1 秒多
+     *   ⇒ 用户"微雪界面很快就扫出来，我们明显慢"。改回默认 0/120。
+     *   （scan_type 保持 ACTIVE，与默认一致；show_hidden=false 与默认一致。）*/
     cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
-    cfg.scan_time.active.min = 100;
-    cfg.scan_time.active.max = 200;
+    cfg.scan_time.active.min = 0;      /* 驱动默认 */
+    cfg.scan_time.active.max = 120;    /* 驱动默认（esp_wifi.h 明载） */
     /* 异步：esp_wifi_scan_start(block=false) 返回后，底层几秒内扫完，
      * 之后 net_wifi_scan_get() 取结果（esp_wifi_scan_get_ap_records 会阻塞到有结果）。 */
     esp_err_t e = esp_wifi_scan_start(&cfg, false);
