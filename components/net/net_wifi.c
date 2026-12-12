@@ -359,6 +359,13 @@ static void wifi_cred_save(const char *ssid, const char *pass)
 {
     if (ssid == NULL || ssid[0] == 0) { return; }
     const char *pwd = pass ? pass : "";
+    /* ★ 04:0x **开放网络(空密码)不持久化**：避免覆盖已存的家用WPA2凭证。
+     *   否则连一次开放网络→NVS被覆盖成开放网络→下次开机读到空密码→不连→家里自动连丢失。
+     *   开放网络下次要连就手动连（本也不该自动连不安全的开放网络）。 */
+    if (pwd[0] == 0) {
+        ESP_LOGI(TAG, "cred save skipped: open network (empty password) not persisted");
+        return;
+    }
 
     nvs_handle_t h;
     if (nvs_open(WIFI_CRED_NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
