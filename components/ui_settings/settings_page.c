@@ -523,9 +523,13 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
 static void scan_refresh_ui(void)
 {
     if (s_cur_box == NULL || s_ap_box == NULL) { return; }
-    lv_obj_clean(s_cur_box);
-    lv_obj_clean(s_ap_box);
-
+    lv_obj_clean(s_cur_box);   /* 当前网络只有 1 条，重建便宜 */
+    /* ★★★ 2026-12-12 21:4x：**删掉这里无条件的 lv_obj_clean(s_ap_box)**！
+     *   下面每个分支（WiFi关/启动中/空列表/need_rebuild）**自己会 clean**，
+     *   而"数量不变只改字"的快速路径**本来就不该 clean**。
+     *   这两行一直无条件 clean ⇒ 每次 refresh 都销毁重建整表（24行×2对象），
+     *   我前面做的"只改字"优化全部失效 ⇒ 触摸时 render 涨到 19~44ms、只有 6fps。
+     *   ★ 这就是用户反复说"还是卡"的真正元凶。 */
     const net_wifi_state_t st = net_wifi_state();
     net_wifi_info_t info;
     bool has_ip = net_wifi_get_info(&info) && info.ip[0];
@@ -1049,6 +1053,7 @@ void sim_open_pw(int idx)
         ESP_LOGI(TAG, "connect open ssid=%s", s_aps[idx].ssid);
         return;
     }
+    const uint32_t pw_t0 = lv_tick_get();
     snprintf(s_pw_ssid, sizeof(s_pw_ssid), "%s", s_aps[idx].ssid);
 
     /* ★ 复用已创建的弹层/键盘（预创建，只改标题+清空输入框+显示） */
@@ -1063,6 +1068,7 @@ void sim_open_pw(int idx)
         }
         if (s_pw_hint != NULL) { lv_label_set_text(s_pw_hint, ""); }
         lv_obj_remove_flag(s_pw_modal, LV_OBJ_FLAG_HIDDEN);
+        ESP_LOGI(TAG, "pw modal REUSE cost=%u ms", (unsigned)(lv_tick_get() - pw_t0));
         return;
     }
 
@@ -1129,6 +1135,7 @@ void sim_open_pw(int idx)
     lv_keyboard_set_textarea(kb, ta);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY, NULL);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_CANCEL, NULL);
+    ESP_LOGI(TAG, "pw modal CREATE cost=%u ms", (unsigned)(lv_tick_get() - pw_t0));
 }
 
 

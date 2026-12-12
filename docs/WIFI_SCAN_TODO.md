@@ -274,3 +274,38 @@ adapter_cfg.stack_in_psram  = true;
 这是"卡"的直接量化证据：不是渲染逻辑慢（静止 1ms），而是**一次性重建大量对象时脏区爆炸**
 （47行×8对象旧版；新版虽降到2对象/行，但重建 24 行仍触发大量 layout+draw）。
 ⇒ 下一步若仍卡：照微雪把列表改成 `lv_list` 控件 + 避免整表 rebuild（只更新变化行）。
+
+---
+
+## 2026-12-12 21:4x · ★★★ 卡的真正元凶：scan_refresh_ui 开头无条件 clean
+
+### 发现
+`scan_refresh_ui()` 函数开头第 526-527 行：
+```c
+lv_obj_clean(s_cur_box);
+lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
+```
+**后面每个分支（WiFi关/启动中/空列表/need_rebuild）本来就会自己 clean，
+而"数量不变只改字"的快速路径根本不该 clean。**
+⇒ 我前面做的"每行8对象→2对象""信号合并进一个label"等优化**全部被这一行废掉**：
+每次 refresh 都先把 24 行 × 2 对象全销毁再重建。
+这就是用户反复说"还是卡"的真正原因（我之前几轮都没抓到，一直在改对象数和键盘）。
+
+### 修法
+删掉开头那行 `lv_obj_clean(s_ap_box)`，只留 s_cur_box（只有1条，便宜）。
+
+### 实测对比（我自己读串口，用 touchprobe 坐标确认用户在滑动）
+**修复前**（21:38 抓）：点 WiFi 页 → `render avg 19.47ms max 44.82ms`, `instant=6fps worst=1fps`
+**修复后**（21:42 抓）：用户连续滑动列表（touchprobe x 615→492→505→563, y 持续变化）
+```
+18.31s  fps: 74 frames/2s | instant=22 fps
+20.31s  fps: 65 frames/2s | instant=38 fps (avg gap 26ms | worst=10fps)
+```
+**滑动帧率 6fps → 22-38fps**，确认这行是主因。
+仍有尖峰（25.98s render max 165ms），疑似点进密码弹层/连接触发，已加
+`pw modal CREATE/REUSE cost=N ms` 埋点待下次复现定位。
+
+### 结论：卡顿优化的正确顺序（给未来的我）
+1. **先查有没有无条件 clean/重建**（这次的元凶）——用 `grep lv_obj_clean` 数调用点
+2. 再看对象数（微雪每行1个 lv_list_button）
+3. 最后才是 LVGL 任务优先级/键盘预创建（这些是小头）
