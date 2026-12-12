@@ -225,6 +225,17 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             ESP_LOGI(TAG, "disconnected (manual off, no retry)");
             return;
         }
+        /* ★★ 02:2x **照微雪：密码为空绝不重连**（selector 里 password=="" 的 profile 不会发起 connect）。
+         *   原来这里无守卫 ⇒ 密码空时底层残留配置发起连接→210→自动重试6次→一直抢射频
+         *   ⇒ 首扫被打断(num=空)/DEFERRED ⇒ 用户"只扫到2-3个、等半天"。
+         *   现在密码空直接回 IDLE 不重连，射频完全留给扫描。 */
+        if (s_pass[0] == 0) {
+            state_set(NET_WIFI_IDLE);
+            ESP_LOGW(TAG, "disconnected with empty password -> idle, no retry (scan-only)");
+            /* 密码空的"连接"是残留配置导致的，断开后补扫一次恢复列表 */
+            if (atomic_load(&s_scan_deferred)) { net_wifi_scan_start(); }
+            return;
+        }
         if (s_retry < WIFI_MAX_RETRY) {
             s_retry++;
             state_set(NET_WIFI_CONNECTING);
@@ -298,31 +309,20 @@ static void net_wifi_task(void *arg)
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init_cfg));
 
+    /* ★★ 02:2x **照微雪 wifi_service_init_wifi_default：凭证只存 RAM，不落 NVS**。
+     *   esp_wifi_set_storage(WIFI_STORAGE_RAM);
+     *   铁证(冷启动日志)：密码空、已不 set_config，但 esp_wifi_start() 后仍 reason=210 ×6
+     *   ⇒ 底层拿 NVS 里**残留的旧 SSID 配置**自动连 WPA2 ⇒ 抢射频 ⇒ 首扫 DEFERRED/全空。
+     *   微雪用 RAM storage 就是不让配置落 NVS，避免残留旧配置在 start 时自动连。
+     *   （之前试过 RAM storage 无效，是当时还有别的bug混着；现在其余都清了，这是缺的一块。）*/
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+
     /* ★ 01:2x 诊断：打开 wifi 驱动 debug 日志，抓连接底层过程
      *   （确认是否 IDFGH-13776：first chan / AKM mismatch）。只调日志级别，不改行为。 */
     esp_log_level_set("wifi", ESP_LOG_DEBUG);
 
-    /* ★★★ 2026-12-12 17:2x：**必须设国家码**。
-     *   ESP-IDF 默认 "01"（世界通用）= 只扫 2.4G 的 1~11 信道；
-     *   而中国 2.4G 是 1~13。用户的路由器 CU_zruk 在 12/13 信道 ⇒
-     *   电脑能看到（92% 信号）、板子完全扫不到。设成 CN（1~13）即可。 */
-    {
-        wifi_country_t cc = {
-            .cc           = "CN",
-            .schan        = 1,
-            .nchan        = 13,
-            .max_tx_power = 20,
-            /* ★ 2026-12-12 18:0x：ESP-IDF 官方 station 示例用的是 AUTO（跟随 AP 的 country IE），
-             *   MANUAL 下扫描行为可能被钳制。先跟官方一致。 */
-            .policy       = WIFI_COUNTRY_POLICY_AUTO,
-        };
-        esp_err_t ce = esp_wifi_set_country(&cc);
-        wifi_country_t rb = { 0 };
-        esp_err_t ge = esp_wifi_get_country(&rb);
-        ESP_LOGI(TAG, "set country CN -> %s ; readback %s: cc=%c%c schan=%d nchan=%d",
-                 esp_err_to_name(ce), esp_err_to_name(ge),
-                 rb.cc[0] ? rb.cc[0] : '?', rb.cc[1] ? rb.cc[1] : '?', rb.schan, rb.nchan);
-    }
+    /* ★ 02:1x 试过去掉 country=CN：实测无效（首扫仍全空、仍出 num=1），已回退。
+     *   真正的根因是 net_wifi_start 无条件设 CONNECTING（见该函数），不是 country。 */
 
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
                                                         &wifi_event_handler, NULL, NULL));
@@ -349,8 +349,19 @@ static void net_wifi_task(void *arg)
     cfg.sta.threshold.authmode = (pl > 0) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    if (s_ssid[0] != 0) {
+    /* ★★ 02:2x **照微雪 selector 规则**（wifi_selector_profile_ap_compatible）：
+     *   `if (profile->password[0]=='\0') return ap_auth==WIFI_AUTH_OPEN;`
+     *   —— 密码空的配置，绝不拿去连 WPA2/WPA3，只连 OPEN。
+     *   原来我们 SSID 有就 set_config，即使密码空也 set ⇒ esp_wifi_start() 后底层
+     *   拿这个空密码配置去自动连 WPA2 的 CU_zruk ⇒ 连不上(reason210)死磕 ⇒ 抢射频
+     *   ⇒ 进页面首扫 0.49s 就被打断，返回 num=11 全空 ⇒ 用户"只扫到2-3个、等半天"。
+     *   现在：密码空 ⇒ 不 set_config，栈保持空配置启动，射频完全空闲留给扫描。
+     *   （对应微雪：密码空 profile 不连；要连通必须走 UI 输密码 → 那时才 set 真密码）*/
+    if (s_ssid[0] != 0 && s_pass[0] != 0) {
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    } else if (s_ssid[0] != 0 && s_pass[0] == 0) {
+        ESP_LOGW(TAG, "SSID '%s' has no password -> not auto-connecting (scan-only); "
+                      "connect requires password via UI", s_ssid);
     } else {
         ESP_LOGW(TAG, "no SSID configured -> init only, connect from UI");
     }
@@ -451,9 +462,17 @@ esp_err_t net_wifi_start(const char *ssid, const char *pass)
     if (ok != pdPASS) return ESP_ERR_NO_MEM;
     s_task_up = true;
 
-    /* 任务还没跑到 STA_START，先把状态置为"连接中"，
-     * 避免 UI 上短暂闪一下"未配置" */
-    state_set(NET_WIFI_CONNECTING);
+    /* ★★ 02:1x **真根因修复**：只有"真要连接"（密码非空）才设 CONNECTING。
+     *   原来这里无条件设 CONNECTING，即使密码为空(SSID配了但不连)也进了"连接中"状态：
+     *    ① 这个"假连接"立刻抢射频 ⇒ 进页面首扫 0.49s 就被中断，返回 num=11 全空
+     *    ② 之后所有扫描被 DEFERRED(connecting) 挡住
+     *    ③ 要等 UI 20秒连接超时才 disconnect 回 IDLE ⇒ 用户"等半天才扫到家里网络"
+     *   微雪没有这个假连接。密码空 ⇒ IDLE(已配置但不连)，射频空闲可正常扫。 */
+    if (s_pass[0] != 0) {
+        state_set(NET_WIFI_CONNECTING);
+    } else {
+        state_set(NET_WIFI_IDLE);   /* 有SSID无密码：配置好但不连，射频留给扫描 */
+    }
     return ESP_OK;
 }
 

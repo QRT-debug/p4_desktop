@@ -51,3 +51,24 @@ scan_start → num=13 got=13 全空
 ```
 若出现上述 → #6 生效，问题解决，不必改 #3/#2。
 若反复全空 → 说明是 country/scanconfig 问题，回到比对表 #3/#2。
+
+## 02:2x 本轮真根因修复（照微雪）
+1. 密码空不 set_config、不自动连（初始化路径）→ 照 selector 的 password=="" 不连 WPA2
+2. 密码空不设 CONNECTING（net_wifi_start）→ IDLE，射频留给扫描
+3. 密码空时 DISCONNECTED 不重试（事件处理器加守卫）→ IDLE + 补扫
+4. RAM storage（照微雪）→ 防 NVS 残留配置在 start 时自动连
+
+### 实测效果（显著改善）
+改前：进页面 210×6 死循环、等 20+ 秒才出列表
+改后：
+```
+18.03s reason=210 仅1次 → "empty password -> idle, no retry"
+18.06s 立刻补扫 → 21.03s num=37 → CU_zruk ✅
+```
+⇒ 210 死循环消除，~18s 出完整列表(之前 20+ 秒且反复)。
+
+### 残留问题
+首扫第一次仍全空(num=12但SSID空)，靠1.2s后补扫恢复 → 进页面 ~3s 空窗。
+微雪无此现象，因它"WiFi init 放在 UI 装完后最后启动"(main 注释)。
+我们 init 在 main 早期。要对齐需把 net_wifi_start 推迟到 UI 起来之后。
+→ 记 TODO，非本轮。
