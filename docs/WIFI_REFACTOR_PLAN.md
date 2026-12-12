@@ -107,3 +107,51 @@
 下一步待定：
 - 若用户换正确密码 → 应该能连上（待验证）
 - 厂商 assert 问题 → 另案，需先确认是否只在"连续失败>5次"时发生
+
+---
+
+## ★ 阶段 0 结论修正（15:52）—— reason=210 我解读错了
+
+我刚才写"reason=210 = AUTH_FAIL = 密码错"，**这是错的，已核实头文件**：
+```
+esp_wifi_types_generic.h:179
+WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY = 210  // 找不到安全等级兼容的 AP
+WIFI_REASON_AUTH_FAIL = 202
+WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT = 204
+```
+⇒ 不是密码错，是**安全等级不兼容**。用户当然知道自家密码，是我误判。
+
+这把 authmode 问题请回来了，但机制和我原先猜的不同：
+- 初始化路径(329)：authmode = WPA2_PSK（有密码时）
+- 重连路径(384)：cfg={0} → authmode = WIFI_AUTH_OPEN
+- CU_zruk = WPA2-CCMP → reason 210 = 安全等级不匹配
+
+两条路径 authmode 不一致本身就是 bug。修正动作：让重连路径与初始化路径一致。
+**这是有依据的改动（不是猜），但仍需验证 reason 是否从 210 变化。**
+
+## 阶段 1（修正版，待执行）
+只改一处：net_wifi.c 重连路径补 authmode，与初始化路径同逻辑：
+`cfg.sta.threshold.authmode = (strlen(s_pass)>0)? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;`
+判据：连 CU_zruk 后 reason 不再是 210（或 got ip）。若仍是 210 → 说明不是这里，回退再查。
+
+---
+
+## 阶段 1 结果：判据失败，已回退（15:56）
+改重连路径 authmode 与初始化一致后，连 CU_zruk 实测：
+```
+reason=210 × 5 次（和改之前完全一样）
+```
+判据"reason 不再是 210"**不成立** ⇒ authmode 不是原因，改动已撤销。
+（第二次证明：先验证再动手，避免了我又留一个无效改动。）
+
+## reason=210 的新解读（仍需验证）
+210 = NO_AP_FOUND_W_COMPATIBLE_SECURITY。这个码在 ESP-IDF 里出现在
+**扫描/关联阶段选不到匹配的 AP**。差异线索：
+- 微雪能连 CU_zruk（其固件有完整 selector，会从扫描结果 pin BSSID+channel+authmode）
+- 我们裸 esp_wifi_connect，cfg.channel=0、bssid_set=false
+
+**下一步候选（未验证，先不动）**：微雪 selector.c:475-479 会
+`cfg.sta.channel = ap->primary; cfg.sta.bssid_set = true; memcpy(bssid, ap->bssid)`。
+若 CU_zruk 有多个 BSSID/隐藏 SSID，不 pin BSSID 可能导致选不到兼容的 AP。
+但这需要 net 层缓存里存 bssid/channel/authmode（当前 net_wifi_ap_t 只有 ssid/rssi/auth bool）。
+要动就是结构性改动，先规划再动。
