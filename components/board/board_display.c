@@ -156,6 +156,8 @@ esp_err_t board_display_init(void)
             .hor_res              = BOARD_LCD_H_RES,
             .ver_res              = BOARD_LCD_V_RES,
             .buffer_height        = 50,
+            /* ★ 2026-12-12 22:2x：**撤销 use_psram=true** —— 实测它加剧内部DMA耗尽
+             *   （连接后 internalDMA 从 37KB 掉到 0 且不恢复）。改回 false。 */
             .use_psram            = false,
             /* ★ 2026-12-08 改回 false：PPA 参与刷新后，**整屏刷新会永久卡住**
              *   （timer_handler 之后不再有刷新完成回调，fps 归零）。

@@ -1026,7 +1026,7 @@ static void kb_event_cb(lv_event_t *e)
         if (ta != NULL) {
             const char *pw = lv_textarea_get_text(ta);
             net_wifi_start(s_pw_ssid, pw);
-            ESP_LOGI(TAG, "connect ssid=%s", s_pw_ssid);
+            ESP_LOGI(TAG, "connect ssid=%s password_len=%u", s_pw_ssid, (unsigned)strlen(pw));
         }
         pw_close();
     } else if (code == LV_EVENT_CANCEL) {
@@ -1169,7 +1169,10 @@ static void kb_key_cb(lv_event_t *e)
             return;
         }
         net_wifi_start(s_pw_ssid, pw);
-        ESP_LOGI(TAG, "connect ssid=%s", s_pw_ssid);
+        /* ★ 01:1x 诊断（照微雪 kb_event_cb 打印密码长度）：确认从列表连接时密码真的传进去了。
+         *   reason 210 官方场景之一 = "Encrypted AP but no password config"。
+         *   只打印长度，不打印内容。 */
+        ESP_LOGI(TAG, "connect ssid=%s password_len=%u", s_pw_ssid, (unsigned)strlen(pw));
         pw_close();
     } else if (code == 27) {                /* 取消 */
         pw_close();

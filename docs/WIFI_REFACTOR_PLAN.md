@@ -370,3 +370,63 @@ host 侧改配置只能提高偶发成功率，无法根治。
 ### 代码现状
 本次移植**保留**（出现过成功，优于原来 100% 失败），但需标注"偶发成功，非根治"。
 后续若用户要稳定，唯一可靠路径仍是：存凭证 + 重启栈后首次连接（issue 成功案例正是首次连接）。
+
+---
+
+## ★★★ 01:37 崩溃根因铁证：连接尝试泄漏内部DMA，耗尽后永久不恢复
+
+### coredump（已完成）
+连上后 DHCP 发 discover(350B) → transport_drv_sta_tx mempool_alloc 返回NULL → 厂商 assert 崩。
+已把该 assert 改成 drop frame（有铁证），崩溃止住（复测 0 次崩溃）。
+
+### ★ 决定性数据（drop frame 版实测，完整DMA轨迹）
+```
+11.83s internalDMA=36KB       启动正常
+17s    连接CU_zruk → 210×5
+21.83s internalDMA=9KB        一次连接尝试吃掉 ~27KB！
+31.83s internalDMA=16KB
+41.84s internalDMA=0KB        ★彻底耗尽，此后永久为0
+45.91s sta_tx: no mem, drop frame len=350  （DHCP包一直发不出）
+62.71s reason=8 (ASSOC_LEAVE)  发不出包被AP踢
+```
+
+### 因果链（铁证）
+1. 每次 connect 尝试消耗内部 DMA RAM 约 27KB（esp_hosted 分配 SDIO buffer 未及时归还）
+2. 5 次重试 ≈ 吃光 36KB → DMA=0，**永久不恢复**
+3. DMA=0 后：DHCP/数据包全发不出（drop frame）→ 连上也用不了 → 被踢(reason 8)
+4. 之前的 reason 210 失败，很可能是 DMA 在反复尝试中逐步耗尽的连锁后果
+
+### 下一步（定位"每次connect泄漏27KB"）
+需查 esp_hosted 在 connect/认证过程中分配的 SDIO buffer 在哪没归还。
+候选：sdio_write_task 的 sendbuf、transport mempool、rx double_buf。
+这是真根因，修好它 → DMA 不耗尽 → connect 和 DHCP 都可能恢复正常。
+
+---
+
+## 01:45 收尾状态（如实）
+
+### 这轮做了什么
+1. 防崩：transport_drv_sta_tx 的 assert(copy_buff) → drop frame。有 coredump 铁证(崩在 DHCP 发包含)。
+   复测：**0 次崩溃**（对比之前每次连都崩）。
+2. 连接移植：照微雪 apply_direct_connect 完整流程(scan_stop+探测+预disconnect+set_config+connect)。
+   出现过一次 got ip 192.168.1.20，但**偶发，多数仍 210**。
+3. 试加大 DMA 预留池(SPIRAM_MALLOC_RESERVE_INTERNAL 32K→128K)：**更糟**(启动internalDMA 36→17KB)，已回退。
+
+### ★ 真正的根因（铁证，还没修）
+**连接尝试持续消耗内部 DMA RAM 且不归还**：
+```
+启动 internalDMA=36KB → 连一次掉到 9KB → 数次后 =0KB → 永久不恢复
+→ DHCP/数据包全发不出(drop frame len=350) → 被AP踢(reason 8 ASSOC_LEAVE)
+```
+mempool 静止时 alloc=free(outstanding=0)，但连接过程中 DMA 稳定流失。
+⇒ 泄漏在 esp_hosted 连接/认证路径的某个 buffer，不是简单 mempool。
+⇒ 这解释了全部现象：210(连接时DMA已紧)、连上后DHCP崩/发不出、reason 8。
+
+### 当前板子
+防崩版已烧。不会再因 DHCP 发包崩溃。但：连 WiFi 仍不稳(偶发210/连上后DMA耗尽发不出包)。
+不是可用状态，但比"每次连都崩"强，且保住了诊断能力。
+
+### 明天唯一该做的（真根因）
+定位"连接过程吃 27KB 内部DMA 不还"的那个 buffer。方法：
+开 CONFIG_HEAP_TRACING，连接前后 dump 内部DMA分配调用栈，找没 free 的。
+这是 esp_hosted 内部问题，需在 host 驱动层查，不在 net_wifi.c。
