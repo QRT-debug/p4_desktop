@@ -247,3 +247,34 @@ host 侧怎么设 cfg 都试过了，无效 ⇒ **问题在 C6 固件/协处理�
 
 ## 当前代码状态
 阶段0(还原补丁)保留并已验证；阶段1/2 均回退；诊断字段+AP-DUMP 保留（只读无害）。
+
+---
+
+## ★★ 00:52 决定性对照（推翻"赖 C6"结论）
+用户指出：C6 固件从没改过，两边都是出厂默认。
+核实：
+- esp_hosted 版本：两边都是 1.4.7
+- component_hash：两边完全相同 `acda00d70be52c148b5f1c22e34c83fd182650c8e96ef83e81173627b1b13a0f`
+- C6 固件：同为出厂默认
+
+⇒ 之前"问题在 C6 固件/hosted 版本"的结论**推翻**。
+⇒ 硬件、协处理器固件、host 驱动**完全相同**。
+⇒ 唯一差异 = 微雪用 esp_wifi_service(0.5.3)整套组件，我们用裸 esp_wifi_connect。
+
+## 整套引入可行性评估（只读）
+微雪 esp_wifi_service 0.5.3 依赖（我们都缺）：
+- espressif/adf_event_hub ^0.5
+- espressif/esp_config_manager ^0.5
+- espressif/esp_service ^0.5
+- espressif/cjson
+改造范围：拉4个组件 + 解决 IDF6.1 编译兼容 + 写 board 封装(board_wifi.c 428行)
++ UI 从轮询改为事件订阅(settings_page.c)。是结构性工程，非零散改动。
+
+## 这是唯一剩下的路
+host 层的参数手段已穷尽(阶段1/2都失败并回退)，
+硬件/固件/驱动两边一致(本条)。
+要复现微雪的"能连 CU_zruk"，只能整套引入它验证过的 esp_wifi_service。
+
+## 建议
+今晚收工。明天：先在一个干净分支/工程里试拉这4个组件能否在 IDF6.1 编译，
+能编译再谈移植（照设计，不抄零件）。若编译不过再评估其它方案。
