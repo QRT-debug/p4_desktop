@@ -533,9 +533,11 @@ static void ap_lock_icon(lv_obj_t *parent)
 {
     lv_obj_t *w = lv_obj_create(parent);
     lv_obj_remove_style_all(w);
-    lv_obj_set_size(w, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    /* ★04:4x 固定 13x20(与信号格同高) + 主轴/交叉轴都居中：
+     *   原 LV_SIZE_CONTENT 时交叉轴 CENTER 没效 ⇒ 锁梁(9)偏左不居中、整体还偏高。 */
+    lv_obj_set_size(w, 13, 20);
     lv_obj_set_flex_flow(w, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(w, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(w, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(w, 1, 0);
     lv_obj_remove_flag(w, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *sh = lv_obj_create(w);
@@ -608,6 +610,12 @@ static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected
 static void scan_refresh_ui(void)
 {
     if (s_cur_box == NULL || s_ap_box == NULL) { return; }
+    /* ★04:5x 开关显示始终跟随 s_wifi_on（用户意图），状态变化时保持一致 */
+    if (s_scan_sw != NULL) {
+        const bool checked = lv_obj_has_state(s_scan_sw, LV_STATE_CHECKED);
+        if (s_wifi_on && !checked)       { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
+        else if (!s_wifi_on && checked)  { lv_obj_remove_state(s_scan_sw, LV_STATE_CHECKED); }
+    }
     lv_obj_clean(s_cur_box);   /* 当前网络只有 1 条，重建便宜 */
     /* ★★★ 2026-12-12 21:4x：**删掉这里无条件的 lv_obj_clean(s_ap_box)**！
      *   下面每个分支（WiFi关/启动中/空列表/need_rebuild）**自己会 clean**，
@@ -644,7 +652,16 @@ static void scan_refresh_ui(void)
         lv_label_set_text(l, info.ssid[0] ? info.ssid : "已连接");
         lv_obj_set_style_text_font(l, &settings_22, 0);
         lv_obj_set_style_text_color(l, C_TEXT, 0);
-        lv_obj_t *v = lv_label_create(r);
+        /* 右侧：信号格 + IP（让当前网络行和列表行一样饱满，不显窄） */
+        lv_obj_t *right = lv_obj_create(r);
+        lv_obj_remove_style_all(right);
+        lv_obj_set_size(right, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(right, 14, 0);
+        lv_obj_remove_flag(right, LV_OBJ_FLAG_CLICKABLE);
+        ap_sig_bars(right, (int8_t)info.rssi, NULL);
+        lv_obj_t *v = lv_label_create(right);
         lv_label_set_text(v, info.ip);
         lv_obj_set_style_text_font(v, &settings_18, 0);
         lv_obj_set_style_text_color(v, lv_color_hex(0x3E8E5A), 0);
@@ -992,8 +1009,10 @@ static void scan_page_build(void)
     lv_obj_set_size(s_scan_sw, 60, 30);
     lv_obj_set_style_bg_color(s_scan_sw, lv_color_hex(0x2B3240), LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_scan_sw, lv_color_hex(0x3E8E5A), LV_PART_INDICATOR | LV_STATE_CHECKED);
-    if (net_wifi_state() != NET_WIFI_IDLE) { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
-    else { s_wifi_on = false; }
+    /* ★04:5x 用 s_wifi_on(用户意图)设开关，不再用 net_wifi_state：
+     *   原来断开后状态是 FAILED(!=IDLE) ⇒ 重进页面又设 CHECKED(显示开)，但实际是关的 ⇒ 开关状态错乱。 */
+    if (s_wifi_on) { lv_obj_add_state(s_scan_sw, LV_STATE_CHECKED); }
+    else { lv_obj_remove_state(s_scan_sw, LV_STATE_CHECKED); }
     lv_obj_add_event_cb(s_scan_sw, on_scan_sw, LV_EVENT_VALUE_CHANGED, NULL);
 
     /* 当前网络 */
