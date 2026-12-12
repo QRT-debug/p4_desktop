@@ -208,3 +208,21 @@ esp_http_client 下载 max_bytes → 算 kbps；< min_kbps 连续 N 次 → THRO
 - 首扫仍1-2个(C6冷启动固有)→自动补扫3秒补全，进页面不空等
 - N2生效：输3位密码 → "password too short (3) -> not connecting"，未白连、未打wifi状态
 ⇒ 链路稳定。当前调试模式(每次重启手动连)完全可用。
+
+---
+## 十三、L2 凭证持久化(断电不丢失) 实现并验证通过（03:28）
+### 实现（照微雪 profile_mgr 数据模型，用IDF原生NVS不引入框架）
+- NVS namespace "wifi_cred": key ssid/pass/en
+- got ip 时 wifi_cred_save(ssid,pass)  ← 对应微雪 profile_mgr_add+set_last_working
+- 开机任务里 若 s_pass 空 → wifi_cred_load() 读到就填入 → 自动连
+  ← 对应微雪 has_enabled_profile→自动连
+### 实测（3分钟多次重启）
+```
+第1次: no saved cred → 手动连 → cred saved → got ip
+第3次起: 每次 loaded saved cred → auto-connect → 约7秒自动 got ip
+4次重启全部自动连成功，0次210，0次崩溃
+```
+⇒ **断电不丢失完成**：连成功一次，之后每次开机自动连。
+### 待优化(非阻塞)
+- got ip 每次都写NVS(可改为"与已有相同则不写"减少flash磨损)。
+- 若存的密码后来错了(路由器改密码)：会一直连不上，需用户手动连新的覆盖(微雪靠失败回滚profile，我们暂未做)。

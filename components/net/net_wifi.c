@@ -50,6 +50,9 @@ static atomic_bool        s_scan_deferred;
 static atomic_int         s_scan_empty_retry;   /* 全空槽重扫计数(防死循环) */
 static atomic_bool        s_scan_inflight;    /* 扫描进行中（照微雪 scan->inflight） */
 static atomic_bool        s_scan_pending;     /* 想要扫但被 inflight 挡下，扫完再补（照微雪 requests 队列） */
+
+/* 凭证持久化（前置声明：wifi_event_handler 里 got ip 会调用） */
+static void wifi_cred_save(const char *ssid, const char *pass);
 static void net_wifi_scan_retry_task(void *arg);   /* 前置声明：延迟重扫 */
 /* ★★★ 2026-12-12 21:0x：扫描结果缓存。
  *   参照微雪 esp_wifi_service 的 wifi_scan_handle_done()：**在 SCAN_DONE 事件回调里
@@ -276,6 +279,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         snprintf(s_info.ip, sizeof(s_info.ip), IPSTR, IP2STR(&e->ip_info.ip));
         snprintf(s_info.ssid, sizeof(s_info.ssid), "%s", s_ssid);
         atomic_store(&s_state, (int)NET_WIFI_CONNECTED);
+
+        /* ★★ 03:2x **照微雪：连成功即持久化凭证**（profile_mgr_add + set_last_working）。
+         *   → 下次开机 wifi_cred_load 读到，自动连。这就是"断电不丢失"。*/
+        wifi_cred_save(s_ssid, s_pass);
         xSemaphoreGive(s_lock);
 
         s_retry = 0;
@@ -301,6 +308,46 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 
 /* ---------------- 初始化（跑在独立任务里，不阻塞调用者） ---------------- */
 
+/* ================= 凭证持久化（照微雪 profile_mgr 精神：ssid+pass+last_working，用原生NVS）================= */
+#define WIFI_CRED_NVS_NS      "wifi_cred"
+#define WIFI_CRED_KEY_SSID    "ssid"
+#define WIFI_CRED_KEY_PASS    "pass"
+#define WIFI_CRED_KEY_ENABLED "en"
+
+/* 读已存凭证到 ssid_out/pass_out；成功返回 true（en=1 且 ssid 非空） */
+static bool wifi_cred_load(char *ssid_out, size_t ssid_sz, char *pass_out, size_t pass_sz)
+{
+    nvs_handle_t h;
+    if (nvs_open(WIFI_CRED_NVS_NS, NVS_READONLY, &h) != ESP_OK) { return false; }
+    uint8_t en = 0;
+    size_t sl = ssid_sz, pl = pass_sz;
+    bool ok = false;
+    if (nvs_get_u8(h, WIFI_CRED_KEY_ENABLED, &en) == ESP_OK && en == 1 &&
+        nvs_get_str(h, WIFI_CRED_KEY_SSID, ssid_out, &sl) == ESP_OK && ssid_out[0] != 0) {
+        if (nvs_get_str(h, WIFI_CRED_KEY_PASS, pass_out, &pl) != ESP_OK) { pass_out[0] = 0; }
+        ok = true;
+    }
+    nvs_close(h);
+    return ok;
+}
+
+/* 保存凭证（got ip 后调用）。照微雪 profile_mgr_add+set_last_working 的效果 */
+static void wifi_cred_save(const char *ssid, const char *pass)
+{
+    if (ssid == NULL || ssid[0] == 0) { return; }
+    nvs_handle_t h;
+    if (nvs_open(WIFI_CRED_NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "cred save: nvs_open failed"); return;
+    }
+    nvs_set_str(h, WIFI_CRED_KEY_SSID, ssid);
+    nvs_set_str(h, WIFI_CRED_KEY_PASS, pass ? pass : "");
+    nvs_set_u8(h, WIFI_CRED_KEY_ENABLED, 1);
+    esp_err_t e = nvs_commit(h);
+    nvs_close(h);
+    if (e == ESP_OK) { ESP_LOGI(TAG, "cred saved: ssid='%s' (pass_len=%u)", ssid, (unsigned)strlen(pass ? pass : "")); }
+    else { ESP_LOGW(TAG, "cred save commit failed: %s", esp_err_to_name(e)); }
+}
+
 static void net_wifi_task(void *arg)
 {
     (void)arg;
@@ -312,6 +359,22 @@ static void net_wifi_task(void *arg)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+
+    /* ★★ 03:2x **照微雪：开机读取已存凭证（断电不丢失）**。
+     *   编译期 SSID 有但密码空时，尝试从 NVS 读上次连成功存的 ssid+pass；
+     *   读到非空密码 ⇒ 填入 s_ssid/s_pass ⇒ 后续走正常自动连（等于微雪 has_enabled_profile→自动连）。
+     *   没存过 ⇒ 保持空密码 ⇒ scan-only，用户手动连（首次开机就是这个状态）。*/
+    if (s_pass[0] == 0) {
+        char cs[64] = {0}, cp[96] = {0};
+        if (wifi_cred_load(cs, sizeof(cs), cp, sizeof(cp))) {
+            snprintf(s_ssid, sizeof(s_ssid), "%s", cs);
+            snprintf(s_pass, sizeof(s_pass), "%s", cp);
+            ESP_LOGI(TAG, "boot: loaded saved cred ssid='%s' pass_len=%u -> auto-connect",
+                     s_ssid, (unsigned)strlen(s_pass));
+        } else {
+            ESP_LOGI(TAG, "boot: no saved cred -> scan-only (connect via UI)");
+        }
+    }
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
