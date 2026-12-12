@@ -279,3 +279,24 @@ wifi_cred_save: 密码空(开放网络)直接return不写NVS。
 实测: 连开放网络U-RFR9F1A(本次信号弱-83连不上,reason201/2/39) → 重启后
 `loaded saved cred ssid='CU_zruk'` → got ip 192.168.1.20  ⇒ 家凭证保留✓,不再被开放网络覆盖。
 待查: 开放网络连不上时 reconfig 出现9次(24~97s),疑反复重连;需确认是手动点还是自动重试。
+
+---
+## ★ 技术债：esp_hosted sdio double-free 本质缺陷（未修，记档）
+### 根因（已精确定位，非随机竞态）
+managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c:982
+```c
+copy_payload = malloc(len);
+memcpy(copy_payload, payload, len);
+H_FREE_PTR_WITH_FUNC(free_buf_handle, priv_buffer_handle);   // 977
+ret = chan_arr->rx(chan, copy_payload, copy_payload, len);   // 979-980 第3参=copy_payload(让rx负责释放)
+if (ret) HOSTED_FREE(copy_payload);                          // 982 ★ rx失败又free
+```
+⇒ 若 rx() 内部失败路径也已 free copy_payload(第3参), 982 再 free = double-free(tlsf_free block already free)。
+
+### 现状处理(应用层规避)
+已去掉 C6 版本查询RPC(主触发点)，6次断开重启不崩。未做"先扫后连"(用户:算了)。
+### 本质修法(若日后复发或想治本)
+1. 看 esp_wifi_remote 的 rx 实现: 失败时是否 free copy_payload(第3参)
+2. 按"谁释放"二选一: rx失败自己free→删982; rx从不free→留982
+3. 构造rx失败场景验证(难)
+⚠ 改第三方组件,升级冲突需维护patch;改错方向→内存泄漏更难查。
