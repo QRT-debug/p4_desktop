@@ -107,6 +107,15 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             ESP_LOGI(TAG, "STA started, no SSID -> idle (pick a network in UI)");
             return;
         }
+        if (s_pass[0] == 0) {
+            /* ★★★ 2026-12-12 17:3x：**有 SSID、无密码**时只让配置生效、不发起连接。
+             *   证据：早上配了 SSID 的 STA 能扫到 9 个 AP（含 CU_zruk），空配置的 IDLE 只 2~4 个
+             *   ⇒ 扫描覆盖与"STA 是否已配置"强相关；而空密码强行 connect 会反复重试，
+             *   把 C6 的 SDIO 打崩（transport_drv_sta_tx assert，今天凌晨已踩）。 */
+            state_set(NET_WIFI_IDLE);
+            ESP_LOGI(TAG, "SSID set but no password -> configured, NOT connecting");
+            return;
+        }
         ESP_LOGI(TAG, "STA started, connecting...");
         state_set(NET_WIFI_CONNECTING);
         esp_wifi_connect();
