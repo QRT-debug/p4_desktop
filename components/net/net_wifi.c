@@ -139,7 +139,17 @@ static void wifi_scan_fetch_to_cache(void)
         }
     }
     free(recs);
-    atomic_store(&s_ap_cache_n, n);
+    /* ★★★ 2026-12-12 21:4x：**空结果绝不覆盖好缓存**。
+     *   实机日志：进页面已有 20 条缓存 → 用户点连接 → 连接过程中 C6 那次扫描
+     *   get_ap_num=0、get_records 回 32 个空槽 → n=0 → 旧缓存被清零 → 列表空了，
+     *   用户"可用网络半天扫描不出来，怎么点"。
+     *   ⇒ 只有拿到真实 AP 才覆盖；num=0/全空槽时保留上一次结果。 */
+    if (n > 0) {
+        atomic_store(&s_ap_cache_n, n);
+    } else {
+        ESP_LOGW(TAG, "SCAN_DONE: no valid AP (num=%d got=%d), keep previous cache (%d)",
+                 (int)num, (int)got, (int)atomic_load(&s_ap_cache_n));
+    }
     for (int i = 0; i < n; i++) {
         ESP_LOGI(TAG, "  ap[%d] %-24s rssi=%d auth=%d",
                  i, s_ap_cache[i].ssid, s_ap_cache[i].rssi, (int)s_ap_cache[i].auth);

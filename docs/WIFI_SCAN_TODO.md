@@ -309,3 +309,31 @@ lv_obj_clean(s_ap_box);      // ← 无条件清空整表！
 1. **先查有没有无条件 clean/重建**（这次的元凶）——用 `grep lv_obj_clean` 数调用点
 2. 再看对象数（微雪每行1个 lv_list_button）
 3. 最后才是 LVGL 任务优先级/键盘预创建（这些是小头）
+
+---
+
+## 2026-12-12 21:4x · ★★★ "扫不出来/列表被清空"根因（用户报"半天扫不出来怎么点"）
+
+### 实机日志（我自己读串口抓到）
+```
+16.49s  scan page: showing 20 cached ap(s), first='CU_zruk'  ← 列表正常
+17.67s  reconfig -> CU_zruk, connecting                      ← 用户点连接
+17.72s  SCAN_DONE: get_ap_num=ESP_OK num=0                   ← 连接中假扫描
+17.75s  get_records got=32(全空槽) → 过滤后 n=0
+18.02s  scan_get: from cache n=0                             ← 缓存被清零 ⇒ 列表消失
+```
+**根因：连接过程中 C6 那次扫返回 num=0/全空槽，`wifi_scan_fetch_to_cache()`
+无条件 `atomic_store(&s_ap_cache_n, 0)` 把之前好的 20 条缓存清空。**
+用户一连 CU_zruk 列表就没了，所以"扫不出来、没法点"。
+
+### 修法
+`wifi_scan_fetch_to_cache()`：**只有 n>0 才覆盖缓存**；空结果保留上一次，
+并打 `keep previous cache (N)` 警告。
+
+### 验证（修复后，我读串口）
+```
+14.26s  no valid AP (num=0 got=32), keep previous cache (2)  ← 假扫描不再清缓存
+38.65s  scan got 16 ap(s), first='CU_zruk' rssi=-50           ← 真扫描恢复列表
+42.52s  pw modal CREATE cost=3ms
+45.9~53.5s pw modal REUSE cost=0ms ×5                         ← 键盘复用生效
+```
