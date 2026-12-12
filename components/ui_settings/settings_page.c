@@ -272,9 +272,8 @@ static void page_build(void)
     lv_obj_set_style_pad_row(root, 16, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    /* ★04:2x 内容超过一屏允许滚动（原来禁滚 ⇒ 放大后底部会被裁掉） */
-    lv_obj_add_flag(root, LV_OBJ_FLAG_SCROLLABLE);
-    ui_apply_scrollbar(root);
+    /* ★04:6x root 本身不滚（顶栏固定不跟着动）；只有下面 list 容器滚 */
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
     /* ---- 顶栏：细箭头 + 标题（照 S31） ---- */
     lv_obj_t *bar = lv_obj_create(root);
@@ -299,9 +298,20 @@ static void page_build(void)
     lv_obj_set_style_text_font(title, &settings_22, 0);
     lv_obj_set_style_text_color(title, C_TEXT, 0);
 
+    /* ★04:6x 中间列表容器：只有它滚（顶栏固定），滚动区域小、滚动只重绘这块 ⇒ 更流畅 */
+    lv_obj_t *list = lv_obj_create(root);
+    lv_obj_remove_style_all(list);
+    lv_obj_set_width(list, CARD_W);
+    lv_obj_set_flex_grow(list, 1);                 /* 占满 bar 以下剩余高度 */
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(list, 16, 0);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    ui_apply_scrollbar(list);
+
     /* ---- 网络 ---- */
-    group_caption(root, "网络");
-    lv_obj_t *c_net = group_card(root, ROW_H * 2 + 1);
+    group_caption(list, "网络");
+    lv_obj_t *c_net = group_card(list, ROW_H * 2 + 1);
     {
         lv_obj_t *r1 = make_row(c_net, C_DOT_NET, "WiFi");
         /* ★ 手机的 WLAN 是"一个界面"：这里**只显示状态**，点整行进 WLAN 页；
@@ -315,8 +325,8 @@ static void page_build(void)
     }
 
     /* ---- 显示 ---- */
-    group_caption(root, "显示");
-    lv_obj_t *c_disp = group_card(root, ROW_H);
+    group_caption(list, "显示");
+    lv_obj_t *c_disp = group_card(list, ROW_H);
     {
         lv_obj_t *r = make_row(c_disp, C_DOT_DSP, "亮度");
         lv_obj_t *g = lv_obj_create(r);
@@ -349,8 +359,8 @@ static void page_build(void)
     }
 
     /* ---- 音频 ---- */
-    group_caption(root, "音频");
-    lv_obj_t *c_aud = group_card(root, ROW_H);
+    group_caption(list, "音频");
+    lv_obj_t *c_aud = group_card(list, ROW_H);
     {
         lv_obj_t *r = make_row(c_aud, C_DOT_AUD, "音量");
         lv_obj_t *g = lv_obj_create(r);
@@ -385,8 +395,8 @@ static void page_build(void)
     }
 
     /* ---- 设备 ---- */
-    group_caption(root, "设备");
-    lv_obj_t *c_dev = group_card(root, ROW_H * 4 + 3);
+    group_caption(list, "设备");
+    lv_obj_t *c_dev = group_card(list, ROW_H * 4 + 3);
     {
         lv_obj_t *r1 = make_row(c_dev, C_DOT_DEV, "芯片");
         row_value(r1, "ESP32-P4");
@@ -957,9 +967,8 @@ static void scan_page_build(void)
     lv_obj_set_style_pad_row(root, 16, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    /* ★04:2x AP列表(24个×64px)远超一屏，必须可滚否则只能看到前几个 */
-    lv_obj_add_flag(root, LV_OBJ_FLAG_SCROLLABLE);
-    ui_apply_scrollbar(root);
+    /* ★04:6x root 不滚（顶栏/开关/当前网络固定）；只有 s_ap_box(卡片内列表)滚——可滚动区域小、与设置页不共用 */
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
     /* 顶栏 */
     lv_obj_t *bar = lv_obj_create(root);
@@ -1028,12 +1037,15 @@ static void scan_page_build(void)
     /* 可用网络 */
     group_caption(root, "可用网络");
     lv_obj_t *c2 = group_card(root, ROW_H * 6 + 5);
+    /* ★04:6x 可用网络卡片占满剩余高度(而不是固定6行被裁)，内部 s_ap_box 滚 → 可滚动区域自适应、不过屏 */
+    lv_obj_set_flex_grow(c2, 1);
     s_ap_box = lv_obj_create(c2);
     lv_obj_remove_style_all(s_ap_box);
     lv_obj_set_width(s_ap_box, LV_PCT(100));
     lv_obj_set_height(s_ap_box, LV_PCT(100));
     lv_obj_set_flex_flow(s_ap_box, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(s_ap_box, LV_OBJ_FLAG_SCROLLABLE);
+    ui_apply_scrollbar(s_ap_box);   /* 滚动条只出现在列表卡片内（区域小） */
 
     /* ★ 2026-12-12 21:1x：结果已改为 SCAN_DONE 回调里一次取全存进 net 层缓存，
      *   net_wifi_scan_get() 只读缓存、可重复读，不再清空底层。
