@@ -430,3 +430,56 @@ mempool 静止时 alloc=free(outstanding=0)，但连接过程中 DMA 稳定流�
 定位"连接过程吃 27KB 内部DMA 不还"的那个 buffer。方法：
 开 CONFIG_HEAP_TRACING，连接前后 dump 内部DMA分配调用栈，找没 free 的。
 这是 esp_hosted 内部问题，需在 host 驱动层查，不在 net_wifi.c。
+
+---
+
+## ★★★★ 01:51 真根因找到并修复：SPIRAM_MALLOC_ALWAYSINTERNAL
+
+### 根因（不是 ESP bug，是我们的配置）
+`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384`（IDF 默认）：
+"小于 16KB 的 malloc 强制放内部 RAM，不用 PSRAM"。
+esp_hosted 的 SDIO buffer 是 1536 字节(<16KB) ⇒ 全塞进 32KB 内部DMA池 ⇒ 连接一次耗尽。
+
+### 修复：改成 0（照微雪 sdkconfig 的值）
+`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0`
+
+### 实测对比（铁证）
+| | 改前 | 改后 |
+|---|---|---|
+| 启动 internalDMA | 36KB | **71KB** |
+| 连接后 | 掉 9KB → **0 永久** | **稳定 67-71KB 不掉** |
+| 崩溃 | 崩 | **0 次** |
+| 连接 | 全 210 | **45.02s got ip 192.168.1.20** |
+
+⇒ DMA 耗尽问题彻底解决。今晚绕的所有弯(210/pin/scan/storage/池加大)都是被这个配置坑的。
+
+### 剩余新问题
+got ip 后 55.59s 出现 reason=8 (ASSOC_LEAVE)，连上又被踢。已非DMA问题(DMA充裕)。
+需查：是我们代码主动 disconnect(如连接超时/状态机)，还是 AP 踢。
+
+---
+
+## ★★★★ 01:55 连接已稳定！三个真根因全部解决
+
+### 最终解决的三层根因（全部实测）
+1. **DMA 耗尽** → `SPIRAM_MALLOC_ALWAYSINTERNAL 16384→0`（照微雪）
+   SDIO 1536B 小 buffer 不再被强制塞进 32KB 内部RAM，内部DMA 36→71KB 稳定。
+2. **崩溃** → transport_drv_sta_tx assert→drop frame（coredump 铁证）
+3. **连上后被踢(reason 8)** → 连上后不自动扫描（照微雪：扫描只在打开页/刷新/RSSI低触发）
+   原来 UI tick 条件 `state != CONNECTING` 在 CONNECTED 也成立 ⇒ got ip 瞬间扫 ⇒ 打断连接。
+
+### 最终实测（稳定）
+```
+43.29s 连接 → 48.10s got ip 192.168.1.20
+51.84/61.84/71.84/81.84s 全程33秒无reason8、无断线
+internalDMA 稳定 66-71KB
+```
+⇒ **从列表输密码连接，成功且稳定保持。**
+
+### 教训（写给未来）
+用户反复说的三点全对：
+- "ESP 官方不可能写错" → 真是我们配置错(ALWAYSINTERNAL)，不是驱动bug
+- "看微雪的，别一次一次试" → 微雪的扫描时机(打开页/刷新才扫)是关键，照它省了大量试错
+- "换个名字封装一层" → 是移植原理不是抄代码
+
+## 当前状态：WiFi 从列表连接 = 可用（连上+稳定）。今晚目标达成。

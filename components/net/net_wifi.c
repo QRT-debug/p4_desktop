@@ -245,11 +245,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         xEventGroupSetBits(s_evt, BIT_CONNECTED);
         ESP_LOGI(TAG, "got ip: " IPSTR, IP2STR(&e->ip_info.ip));
 
-        /* ★ 照微雪：连接完成后补做之前推迟的扫描 */
-        if (atomic_load(&s_scan_deferred)) {
-            ESP_LOGI(TAG, "link settled -> retry deferred scan");
-            net_wifi_scan_start();
-        }
+        /* ★ 01:5x：**连接完成后不要立刻补扫** —— 实测 got ip 后马上 scan_start
+         *   会打断刚建立的连接(reason 8 ASSOC_LEAVE)。改为标记 deferred，
+         *   由 UI tick 在 2 秒后(连接稳定)再补扫。判据：不再 reason 8。
+         *   （下面 RSSI 读取也不该在扫描中做） */
+        /* 不再这里立即 net_wifi_scan_start()，让 UI tick 延迟补扫 */
 
         /* RSSI 只在连接后有意义 */
         wifi_ap_record_t ap;

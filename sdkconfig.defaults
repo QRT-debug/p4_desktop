@@ -102,3 +102,11 @@ CONFIG_BOARD_DIAG_WAV_PLAYER=y
 # WiFi（之前只写在 sdkconfig 里，删 sdkconfig 会丢 —— 2026-12-12 补进 defaults）
 CONFIG_APP_WIFI_SSID="CU_zruk"
 CONFIG_APP_WIFI_PASSWORD=""
+
+# ★★ 2026-12-13 01:4x：**SPIRAM_MALLOC_ALWAYSINTERNAL 16384 -> 0**（照微雪）。
+#   铁证根因：默认 16384 表示"<16KB 的 malloc 全部强制放内部RAM，不给PSRAM"。
+#   esp_hosted 的 SDIO buffer 是 1536 字节(<16KB) ⇒ 全被塞进那 32KB 内部DMA池！
+#   连接一次产生大量小 buffer → 32KB 瞬间耗尽 → DMA=0 永久不恢复
+#   → 连 WiFi reason 210 / DHCP 发不出 / 崩。微雪 sdkconfig 这里是 0，所以它不耗尽。
+#   这不是 ESP 官方 bug，是我们照抄默认值没对齐微雪。
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0

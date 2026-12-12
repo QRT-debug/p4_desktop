@@ -704,12 +704,14 @@ static void scan_tick(lv_timer_t *t)
         /* ★ 启动期：不发起任何扫描/取结果；"启动中"文案由 build 时的 scan_refresh_ui() 给出 */
         return;
     }
-    /* ★★★ 2026-12-12 22:0x：照微雪 processPendingEvents —— 连接期间被推迟的扫描，
-     *   一旦链路结束（成功/失败都算）就立刻补扫。没有它 ⇒ 连接后 14 秒空窗，
-     *   用户"半天扫描不出来可用网络"。每 500ms 检查一次，开销为零（只读 atomic）。 */
+    /* ★★ 01:5x **照微雪对齐**：连接结束后的补扫，只在"用户没有可用列表可看"时才做
+     *   （对应微雪 requestScan 只在 ui_state==Scanning 时补扫）。
+     *   原来条件 `state != CONNECTING` 在 CONNECTED 也成立 ⇒ got ip 瞬间就扫 ⇒
+     *   扫描打断刚建立的连接 → reason 8 (ASSOC_LEAVE) → 反复连断。
+     *   现改为仅 s_ap_n==0（列表空、用户确实需要数据）才补扫；有列表就不打扰连接。 */
     if (s_wifi_on && net_wifi_scan_is_deferred() &&
-        net_wifi_state() != NET_WIFI_CONNECTING) {
-        ESP_LOGI(TAG, "deferred scan: link settled, rescan now");
+        net_wifi_state() != NET_WIFI_CONNECTING && s_ap_n == 0) {
+        ESP_LOGI(TAG, "deferred scan: link settled & list empty, rescan now");
         net_wifi_scan_start();
     }
     if (s_wifi_on && s_ap_n == 0 && ticks % 6 == 0) {
