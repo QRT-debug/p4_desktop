@@ -252,3 +252,25 @@ adapter_cfg.stack_in_psram  = true;
 ### 当前状态
 已烧录验证：`board init done 6ok` / `get_ap_num=28` / `ap[0] CU_zruk -40` / 0 崩溃。
 **卡不卡最终仍需用户上手实测**（我无法在无人在场时模拟触摸滚动）。
+
+---
+
+## 2026-12-12 21:3x · 帧率日志（用户要求加）
+
+### 日志格式（board_diag.c 的 fps_task，每 2 秒一行）
+- `IDLE (no refresh for N ms)` = 静止休眠，正常
+- `instant=X fps` = **交互时真实帧率**（用帧间隔算，不是帧数/时间）
+- `avg gap / max gap` = 平均/最大帧间隔 ms（max gap 是卡顿尖峰）
+- `worst=X fps` = 最差瞬时帧率
+
+### 首次抓到的数据（无人操作，仅开机+自动扫描）
+```
+8.00s  fps: 9 frames/2s | instant=7 fps (avg gap 142ms, max gap 511ms | worst=1 fps)
+       render: avg 20.57ms max 73.19ms
+10.00s fps: instant=4 fps (max gap 1187ms)
+之后 IDLE
+```
+⇒ **刷屏（扫描结果出来那一刻）渲染耗时从静止的 1ms 涨到 20~73ms，瞬时掉到 4~7fps**。
+这是"卡"的直接量化证据：不是渲染逻辑慢（静止 1ms），而是**一次性重建大量对象时脏区爆炸**
+（47行×8对象旧版；新版虽降到2对象/行，但重建 24 行仍触发大量 layout+draw）。
+⇒ 下一步若仍卡：照微雪把列表改成 `lv_list` 控件 + 避免整表 rebuild（只更新变化行）。

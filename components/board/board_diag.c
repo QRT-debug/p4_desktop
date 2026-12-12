@@ -83,10 +83,24 @@ static void touch_probe_task(void *arg)
  * 不用 lv_refr_get_fps_avg()——那是内部头，9.6 已废弃且 -Werror=cpp 会拦。
  * 改用公开事件：display 每次刷新完成发 LV_EVENT_REFR_READY，自己计数。 */
 static volatile uint32_t s_frames = 0;
+/* ★ 2026-12-12 21:3x：帧间隔统计。静止时 LVGL 休眠（0fps 正常），
+ *   只有交互（滚动/打字）时才连续刷新。要判断"卡不卡"，必须看**有刷新时的间隔**。 */
+static volatile uint32_t s_last_refr_ms = 0;   /* 上一帧的 lv_tick */
+static volatile uint32_t s_gap_sum_ms  = 0;   /* 本统计周期内帧间隔累计 */
+static volatile uint32_t s_gap_cnt     = 0;   /* 间隔样本数 */
+static volatile uint32_t s_gap_max_ms  = 0;   /* 最大帧间隔（卡顿尖峰） */
 
 static void refr_ready_cb(lv_event_t *e)
 {
     (void)e;
+    const uint32_t now = lv_tick_get();
+    if (s_last_refr_ms != 0) {
+        const uint32_t gap = now - s_last_refr_ms;
+        s_gap_sum_ms += gap;
+        s_gap_cnt++;
+        if (gap > s_gap_max_ms) { s_gap_max_ms = gap; }
+    }
+    s_last_refr_ms = now;
     s_frames++;
 }
 
@@ -98,11 +112,27 @@ static void fps_task(void *arg)
     if (disp) {
         lv_display_add_event_cb(disp, refr_ready_cb, LV_EVENT_REFR_READY, NULL);
     }
+    s_last_refr_ms = lv_tick_get();
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(2000));
-        uint32_t n = s_frames;
-        s_frames = 0;
-        ESP_LOGI("fps", "avg=%u fps", (unsigned)(n / 2));
+        const uint32_t n        = s_frames;
+        const uint32_t gap_sum  = s_gap_sum_ms;
+        const uint32_t gap_cnt  = s_gap_cnt;
+        const uint32_t gap_max  = s_gap_max_ms;
+        const uint32_t idle_ms  = lv_tick_get() - s_last_refr_ms;
+        s_frames = 0; s_gap_sum_ms = 0; s_gap_cnt = 0; s_gap_max_ms = 0;
+
+        if (n == 0) {
+            ESP_LOGI("fps", "IDLE (no refresh for %u ms) - normal when static", (unsigned)idle_ms);
+        } else if (gap_cnt > 0) {
+            /* 瞬时 fps 用帧间隔算：滑动/打字时连续刷新，这个数才反映流畅度 */
+            const uint32_t avg_gap = gap_sum / gap_cnt;
+            ESP_LOGI("fps", "%u frames/2s | instant=%u fps (avg gap %u ms, max gap %u ms | worst=%u fps)",
+                     (unsigned)n,
+                     avg_gap ? (1000 / avg_gap) : 0,
+                     (unsigned)avg_gap, (unsigned)gap_max,
+                     gap_max ? (1000 / gap_max) : 0);
+        }
     }
 }
 
