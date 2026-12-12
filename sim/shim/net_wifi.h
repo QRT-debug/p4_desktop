@@ -14,4 +14,7 @@ esp_err_t_sim2 net_wifi_disconnect(void);
 esp_err_t_sim2 net_wifi_reconnect(void);
 int net_wifi_scan_get(net_wifi_ap_t *out, int max);
 bool net_wifi_scan_done_take(void);
+bool net_wifi_scan_is_deferred(void);
 bool net_wifi_ready(void);
+/* 用户明确连开放网络(无密码)：密码空也允许连 OPEN */
+esp_err_t_sim2 net_wifi_connect_open(const char *ssid);

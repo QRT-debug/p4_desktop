@@ -76,4 +76,7 @@ esp_err_t_sim2 net_wifi_reconnect(void) { s_st = NET_WIFI_CONNECTED; return 0; }
 
 bool net_wifi_scan_done_take(void) { static bool once = false; bool v = !once; once = true; return v; }
 
+bool net_wifi_scan_is_deferred(void) { return false; }
+esp_err_t_sim2 net_wifi_connect_open(const char *ssid) { (void)ssid; s_st = NET_WIFI_CONNECTED; return 0; }
+
 bool net_wifi_ready(void) { return true; }

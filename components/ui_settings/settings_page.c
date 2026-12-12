@@ -51,7 +51,8 @@ static lv_obj_t *s_dev_up  = NULL;
 #define C_DOT_AUD lv_color_hex(0x4CD08A)   /* 音频 绿 */
 #define C_DOT_DEV lv_color_hex(0xA666F1)   /* 设备 紫 */
 
-#define ROW_H   48   /* 手机的行约 48-56；40 太挤（用户"每个行比较宽"） */
+#define AP_ROW_H 76   /* WLAN 列表行高：比主设置页更高，防误触(用户要求) */
+#define ROW_H   64   /* ★04:2x 放大到64（原48）：行更宽松、内容空间同比放大；派生高度自动跟随 */
 #define CARD_W  (s_scr_w - 8)    /* 左右各 4：实测 24→8 只差 9px 肉眼不可见，这里直接贴边 */
 
 static int32_t s_scr_w = 1024;
@@ -98,8 +99,8 @@ static lv_obj_t *make_row(lv_obj_t *card, lv_color_t dot_col, const char *title)
     lv_obj_remove_style_all(r);
     lv_obj_set_width(r, LV_PCT(100));
     lv_obj_set_height(r, ROW_H);
-    lv_obj_set_style_pad_left(r, 24, 0);
-    lv_obj_set_style_pad_right(r, 24, 0);
+    lv_obj_set_style_pad_left(r, 32, 0);
+    lv_obj_set_style_pad_right(r, 32, 0);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     /* 两端对齐 + 交叉轴居中 ⇒ 圆点/标题/值 自动一条线 */
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -145,8 +146,8 @@ static void row_sep(lv_obj_t *card)
 {
     lv_obj_t *s = lv_obj_create(card);
     lv_obj_remove_style_all(s);
-    lv_obj_set_size(s, CARD_W - 48, 1);
-    lv_obj_set_style_margin_left(s, 24, 0);
+    lv_obj_set_size(s, CARD_W - 64, 1);
+    lv_obj_set_style_margin_left(s, 32, 0);
     lv_obj_set_style_bg_color(s, C_LINE, 0);
     lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s, LV_OBJ_FLAG_CLICKABLE);
@@ -162,7 +163,7 @@ static lv_obj_t *group_card(lv_obj_t *p, int h)
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(c, 1, 0);
     lv_obj_set_style_border_color(c, C_LINE, 0);
-    lv_obj_set_style_radius(c, 16, 0);
+    lv_obj_set_style_radius(c, 20, 0);
     lv_obj_set_style_pad_all(c, 0, 0);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -177,6 +178,20 @@ static void group_caption(lv_obj_t *p, const char *txt)
     lv_obj_set_style_text_font(l, &settings_18, 0);
     lv_obj_set_style_text_color(l, C_SUB, 0);
     lv_obj_set_style_pad_left(l, 4, 0);
+}
+
+/* ★04:2x 统一滚动条样式：内容超一屏时右侧可见细条（否则用户不知道能滚） */
+static void ui_apply_scrollbar(lv_obj_t *o)
+{
+    /* ACTIVE=滚动时显示静止隐藏；要静止可见用 AUTO(内容可滚时常显) */
+    lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_width(o, 8, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(o, lv_color_hex(0x6B7280), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(o, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(o, 4, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(o, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_top(o, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_bottom(o, 6, LV_PART_SCROLLBAR);
 }
 
 /* ---------------- 事件 ---------------- */
@@ -253,11 +268,13 @@ static void page_build(void)
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_left(root, 4, 0);
     lv_obj_set_style_pad_right(root, 4, 0);
-    lv_obj_set_style_pad_top(root, 12, 0);
-    lv_obj_set_style_pad_row(root, 10, 0);
+    lv_obj_set_style_pad_top(root, 16, 0);
+    lv_obj_set_style_pad_row(root, 16, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    /* ★04:2x 内容超过一屏允许滚动（原来禁滚 ⇒ 放大后底部会被裁掉） */
+    lv_obj_add_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    ui_apply_scrollbar(root);
 
     /* ---- 顶栏：细箭头 + 标题（照 S31） ---- */
     lv_obj_t *bar = lv_obj_create(root);
@@ -392,6 +409,14 @@ static void page_build(void)
 
     ESP_LOGI(TAG, "settings page shown (dark)");
     settings_page_refresh();
+#ifdef P4_SIM
+    lv_obj_update_layout(s_root);
+    printf("[diag] root h=%d content_h=%d scroll_bottom=%d sbar_w=%d mode=%d\n",
+           (int)lv_obj_get_height(s_root), (int)lv_obj_get_content_height(s_root),
+           (int)lv_obj_get_scroll_bottom(s_root),
+           (int)lv_obj_get_style_width(s_root, LV_PART_SCROLLBAR),
+           (int)lv_obj_get_scrollbar_mode(s_root));
+#endif
 }
 
 void settings_page_hide(void)
@@ -472,51 +497,111 @@ static void set_text_if_changed(lv_obj_t *lbl, const char *s)
     }
 }
 
-/* 一行 AP：名字 + 右侧(信号/状态)。返回行对象 */
-static lv_obj_t *s_ap_badge[WIFI_MAX_AP];   /* 每行的状态 label（刷新只改字，不重建） */
-static lv_obj_t *s_ap_name[WIFI_MAX_AP];    /* 每行的 SSID label */
+/* 一行 AP：左边 SSID，右边 = 小锁(加密) + 4条信号格(图形) + 状态文字。
+ * ★04:3x 用户反馈：原先用 ASCII "[|||]" 表示信号，但 | 不在子集字库 ⇒ 真机显示成方块 "[][)"；
+ *   加密用"加密"文字也不直观。改成**图形**：4 条竖格按 rssi 点亮 + 小锁图标。 */
+static lv_obj_t *s_ap_badge[WIFI_MAX_AP];        /* 状态文字 label（已连接/连接中/失败） */
+static lv_obj_t *s_ap_name[WIFI_MAX_AP];         /* SSID label */
+static lv_obj_t *s_ap_sig[WIFI_MAX_AP][4];       /* 4 条信号格（刷新亮暗用） */
 
-/* ★★★ 2026-12-12 21:2x：**每行从 8 个对象压到 2 个**（照微雪 WlanPage：一个按钮 + 文字）。
- *   之前每行 = 行容器+name+右容器+badge+3个信号点+加密label = 8 个对象，
- *   24 行 ≈ 200+ 对象 ⇒ 滚动/重建时 LVGL 遍历裁剪这么多对象，明显卡。
- *   现在把 信号/加密/状态 全塞进**一个 label 的文字**，每行只剩 行容器 + label。
- *   判据：微雪同名列表约 50 个对象就能流畅滚动，我们把 200+ 降到 ~50。 */
+/* 4 条信号格：高度递增，按 rssi 点亮前 N 条。out4 回传指针供刷新 */
+static void ap_sig_bars(lv_obj_t *parent, int8_t rssi, lv_obj_t **out4)
+{
+    lv_obj_t *wrap = lv_obj_create(parent);
+    lv_obj_remove_style_all(wrap);
+    lv_obj_set_size(wrap, LV_SIZE_CONTENT, 20);
+    lv_obj_set_flex_flow(wrap, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(wrap, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(wrap, 3, 0);
+    lv_obj_remove_flag(wrap, LV_OBJ_FLAG_CLICKABLE);
+    const int hs[4] = {6, 10, 14, 20};
+    int lit = (rssi > -55) ? 4 : (rssi > -68) ? 3 : (rssi > -80) ? 2 : 1;
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = lv_obj_create(wrap);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, 4, hs[i]);
+        lv_obj_set_style_radius(b, 1, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(b, (i < lit) ? C_TEXT : C_LINE, 0);
+        lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        if (out4) { out4[i] = b; }
+    }
+}
+
+/* 小锁图标：锁梁(上/左/右 border 的圆角框) + 锁体(实心圆角块) */
+static void ap_lock_icon(lv_obj_t *parent)
+{
+    lv_obj_t *w = lv_obj_create(parent);
+    lv_obj_remove_style_all(w);
+    lv_obj_set_size(w, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(w, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(w, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(w, 1, 0);
+    lv_obj_remove_flag(w, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *sh = lv_obj_create(w);
+    lv_obj_remove_style_all(sh);
+    lv_obj_set_size(sh, 9, 7);
+    lv_obj_set_style_border_width(sh, 2, 0);
+    lv_obj_set_style_border_side(sh, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT, 0);
+    lv_obj_set_style_border_color(sh, C_SUB, 0);
+    lv_obj_set_style_radius(sh, 4, 0);
+    lv_obj_set_style_bg_opa(sh, LV_OPA_TRANSP, 0);
+    lv_obj_remove_flag(sh, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *bd = lv_obj_create(w);
+    lv_obj_remove_style_all(bd);
+    lv_obj_set_size(bd, 13, 9);
+    lv_obj_set_style_radius(bd, 2, 0);
+    lv_obj_set_style_bg_opa(bd, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bd, C_SUB, 0);
+    lv_obj_remove_flag(bd, LV_OBJ_FLAG_CLICKABLE);
+}
+
 static lv_obj_t *scan_row(lv_obj_t *box, const net_wifi_ap_t *ap, bool connected,
                           bool is_target, int idx)
 {
     lv_obj_t *r = lv_obj_create(box);
     lv_obj_remove_style_all(r);
     lv_obj_set_width(r, LV_PCT(100));
-    lv_obj_set_height(r, ROW_H);
-    lv_obj_set_style_pad_left(r, 24, 0);
-    lv_obj_set_style_pad_right(r, 24, 0);
+    lv_obj_set_height(r, AP_ROW_H);
+    lv_obj_set_style_pad_left(r, 32, 0);
+    lv_obj_set_style_pad_right(r, 32, 0);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(r, on_ap_click, LV_EVENT_CLICKED, (void *)(intptr_t)idx);
 
-    /* 一行文字搞定：SSID  +  信号  加密  状态 */
-    char txt[96];
-    const net_wifi_state_t st = net_wifi_state();
-    /* ★ 信号用 ASCII 竖线格数（字库必含），不用"强/弱"（字库缺 ⇒ 方格） */
-    const char *sig = (ap->rssi > -55) ? "[|||]" : (ap->rssi > -68) ? "[||]" : "[|]";
-    const char *badge = "";
-    if (connected)                            { badge = " 已连接"; }
-    else if (is_target && st == NET_WIFI_CONNECTING) { badge = " 连接中"; }
-    else if (is_target && st == NET_WIFI_FAILED)     { badge = " 失败"; }
-    snprintf(txt, sizeof(txt), "%.32s  %s%s%s",
-             ap->ssid[0] ? ap->ssid : "(隐藏网络)",
-             sig,
-             ap->auth ? " 加密" : "",
-             badge);
-
     lv_obj_t *nm = lv_label_create(r);
-    lv_label_set_text(nm, txt);
+    lv_label_set_text(nm, ap->ssid[0] ? ap->ssid : "(隐藏网络)");
     lv_obj_set_style_text_font(nm, &settings_22, 0);
     lv_obj_set_style_text_color(nm, C_TEXT, 0);
-    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_name[idx] = nm; }
-    /* badge 指针不再单独存在，置 NULL 让刷新逻辑跳过（状态变化走整行 set_text） */
-    if (idx >= 0 && idx < WIFI_MAX_AP) { s_ap_badge[idx] = NULL; }
-    (void)is_target;
+
+    lv_obj_t *right = lv_obj_create(r);
+    lv_obj_remove_style_all(right);
+    lv_obj_set_size(right, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(right, 12, 0);
+    lv_obj_remove_flag(right, LV_OBJ_FLAG_CLICKABLE);
+
+    if (ap->auth) { ap_lock_icon(right); }
+    lv_obj_t *out4[4] = {0};
+    ap_sig_bars(right, ap->rssi, out4);
+
+    const net_wifi_state_t st = net_wifi_state();
+    const char *badge = connected ? "已连接" :
+                        (is_target && st == NET_WIFI_CONNECTING) ? "连接中" :
+                        (is_target && st == NET_WIFI_FAILED) ? "失败" : "";
+    lv_obj_t *bd = lv_label_create(right);
+    lv_label_set_text(bd, badge);
+    lv_obj_set_style_text_font(bd, &settings_18, 0);
+    lv_obj_set_style_text_color(bd, C_SUB, 0);
+
+    if (idx >= 0 && idx < WIFI_MAX_AP) {
+        s_ap_name[idx] = nm;
+        s_ap_badge[idx] = bd;
+        for (int k = 0; k < 4; k++) { s_ap_sig[idx][k] = out4[k]; }
+    }
     return r;
 }
 
@@ -546,9 +631,9 @@ static void scan_refresh_ui(void)
         lv_obj_t *r = lv_obj_create(s_cur_box);
         lv_obj_remove_style_all(r);
         lv_obj_set_width(r, LV_PCT(100));
-        lv_obj_set_height(r, ROW_H);
-        lv_obj_set_style_pad_left(r, 24, 0);
-        lv_obj_set_style_pad_right(r, 24, 0);
+        lv_obj_set_height(r, AP_ROW_H);
+        lv_obj_set_style_pad_left(r, 32, 0);
+        lv_obj_set_style_pad_right(r, 32, 0);
         lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -641,7 +726,7 @@ static void scan_refresh_ui(void)
                 lv_obj_t *sp = lv_obj_create(s_ap_box);
                 lv_obj_remove_style_all(sp);
                 lv_obj_set_size(sp, LV_PCT(100), 1);
-                lv_obj_set_style_margin_left(sp, 24, 0);
+                lv_obj_set_style_margin_left(sp, 32, 0);
                 lv_obj_set_style_bg_color(sp, C_LINE, 0);
                 lv_obj_set_style_bg_opa(sp, LV_OPA_COVER, 0);
                 lv_obj_remove_flag(sp, LV_OBJ_FLAG_CLICKABLE);
@@ -652,25 +737,23 @@ static void scan_refresh_ui(void)
         return;
     }
 
-    /* 数量没变：只改每行那一个 label 的文字（不重建对象）。
-     * ★ 2026-12-12 21:2x：信号/加密/状态已合并进同一个 label，这里要一起更新，
-     *   否则扫描刷新后信号/状态会停在旧文字上。 */
+    /* 数量没变：更新 SSID 文字 + 信号格亮暗 + 状态文字（不重建对象）。 */
     for (int i = 0; i < s_ap_n; i++) {
         if (s_ap_name[i] == NULL) { continue; }
         const bool conn = (st == NET_WIFI_CONNECTED && has_ip &&
                            strcmp(s_aps[i].ssid, info.ssid) == 0);
         if (conn) { continue; }
-        const char *sig = (s_aps[i].rssi > -55) ? "[|||]" : (s_aps[i].rssi > -68) ? "[||]" : "[|]";
+        set_text_if_changed(s_ap_name[i], s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)");
+        const int lit = (s_aps[i].rssi > -55) ? 4 : (s_aps[i].rssi > -68) ? 3 : (s_aps[i].rssi > -80) ? 2 : 1;
+        for (int k = 0; k < 4; k++) {
+            if (s_ap_sig[i][k]) {
+                lv_obj_set_style_bg_color(s_ap_sig[i][k], (k < lit) ? C_TEXT : C_LINE, 0);
+            }
+        }
         const char *badge = "";
-        if (i == s_target_idx && st == NET_WIFI_CONNECTING)      { badge = " 连接中"; }
-        else if (i == s_target_idx && st == NET_WIFI_FAILED)     { badge = " 失败"; }
-        char txt[96];
-        snprintf(txt, sizeof(txt), "%.32s  %s%s%s",
-                 s_aps[i].ssid[0] ? s_aps[i].ssid : "(隐藏网络)",
-                 sig,
-                 s_aps[i].auth ? " 加密" : "",
-                 badge);
-        set_text_if_changed(s_ap_name[i], txt);
+        if (i == s_target_idx && st == NET_WIFI_CONNECTING) { badge = "连接中"; }
+        else if (i == s_target_idx && st == NET_WIFI_FAILED) { badge = "失败"; }
+        if (s_ap_badge[i]) { set_text_if_changed(s_ap_badge[i], badge); }
     }
 }
 
@@ -853,11 +936,13 @@ static void scan_page_build(void)
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_left(root, 4, 0);
     lv_obj_set_style_pad_right(root, 4, 0);
-    lv_obj_set_style_pad_top(root, 12, 0);
-    lv_obj_set_style_pad_row(root, 8, 0);
+    lv_obj_set_style_pad_top(root, 16, 0);
+    lv_obj_set_style_pad_row(root, 16, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    /* ★04:2x AP列表(24个×64px)远超一屏，必须可滚否则只能看到前几个 */
+    lv_obj_add_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    ui_apply_scrollbar(root);
 
     /* 顶栏 */
     lv_obj_t *bar = lv_obj_create(root);
