@@ -88,3 +88,37 @@ SSID 4 : CU_zruk
 ### 诊断日志（已加，排查用）
 `scan_start:` 打印 scan_type / active min-max / passive / show_hidden；
 `scan_ctx:` 打印 state / chan / ready / country(cc, schan-nchan)。
+
+---
+
+## 2026-12-12 晚 22:2x · 烧录与时钟的坑（血泪）
+
+### ★★★ P4 的 bootloader 在 0x2000，不是 0x0
+`build/flash_args` 里写得很清楚：
+```
+0x2000  bootloader/bootloader.bin   ← 必须这里
+0x8000  partition_table/partition-table.bin
+0xf000  ota_data_initial.bin
+0x20000 p4_desktop.bin
+```
+我按 ESP32 老习惯烧到 `0x0`，导致 `0x2000` 为空 → ROM 报
+`invalid header: 0xffc55097` 并无限重启。**教训：烧写前先读 `build/flash_args`，
+不要照抄别的芯片的偏移。** 判断依据：串口反复打 `invalid header`，而回读 `0x0`
+却是有效的 `e9` 头 —— 说明 ROM 读的根本不是 0x0。
+
+### 时钟显示 UTC（比北京时间少 8 小时）
+`TZ=CST-8` 原来写在 `net_time_start()` 里，而它要联网后才调用 ⇒ 没网时从未执行。
+已挪到 `app_main()` 开头（`setenv("TZ","CST-8",1); tzset();`）。
+
+### 微雪出厂固件里的关键对照数据（已实烧验证）
+```
+WIFI_SEL: Scan done: got 23 AP(s)
+BS:WlanPage: Wi-Fi scan done: 23 records, 12 networks
+BS:WlanPage: Selected SSID: CU_zruk     ← 列表里有
+WIFI_SEL: IP event: got IP               ← 连上
+```
+⇒ C6 硬件完全没问题，能扫 23 个、能连 CU_zruk。
+**我们的实现只拿到 7~12 个，`get_ap_num` 返回 2（微雪返回 23）**。
+⇒ 明天改：把取结果从 `scan_tick`（延迟 500ms）搬到 `WIFI_EVENT_SCAN_DONE`
+事件回调里立即执行，和微雪 `wifi_scan_handle_done()` 一致；
+并让 UI 只在结构变化时重建行，键盘做独立图层。

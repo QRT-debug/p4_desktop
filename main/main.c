@@ -13,6 +13,8 @@
 #include "aidogui_ui.h"
 #include "settings_page.h"   /* ★ 设置页（独立组件，绕开 AiDoGUI） */      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "net_wifi.h"
+#include <stdlib.h>
+#include <time.h>
 #include "net_time.h"
 #include "player_page.h"      /* 播放页（照出厂 demo 移植的那版） */
 #include "spectrum_gen.h"     /* 真频谱：PCM → FFT → 4 频带 */
@@ -522,6 +524,11 @@ static void clock_task(void *arg)
 
 void app_main(void)
 {
+    /* ★ 2026-12-12 20:1x：时区必须在这里设，不能等 net_time_start()（它要联网后才调）。
+     *   之前 TZ=CST-8 写在 net_time_start 里 ⇒ 没联网时从未执行 ⇒ 时钟显示 UTC（比北京时间少 8h）。 */
+    setenv("TZ", "CST-8", 1);
+    tzset();
+
     ESP_LOGI(TAG, "=== p4_desktop (board layer + generated ui + wifi) ===");
     ESP_LOGI(TAG, "reset reason: %s [%d]", reset_reason_str(esp_reset_reason()),
              (int)esp_reset_reason());
