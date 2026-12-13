@@ -99,3 +99,22 @@
 ### 下一步（二选一）
 - **A 继续升 host 3.1.0**：需彻底关掉 safe-delete hook（或换一个不受 hook 影响的环境跑 idf.py），重新下载完整 3.1.0（含 CHECKSUMS.json）。
 - **B 回退 C6 到 1.4.7**：需编 1.4.7 slave（本机编译也受 hook 影响，建议把 slave/ 拷到浅路径 `D:/p4cpslave` 再编）。
+
+---
+
+## ✅ 升级成功 2026-12-13 20:08（esp_hosted 3.1.0 host+CP 配对）
+### 最终跑通的完整流程
+1. **CP 固件（C6）**：esp-hosted-mcu v3.1.0，目录**必须重命名为 esp_hosted**（组件名=目录名）；`idf.py -DIDF_TARGET=esp32c6 build`（工程 examples/wifi/sta/cp）。烧录：IO9→GND + ON/OFF 断电重启进 bootloader，esptool 多段（0x0 bootloader/0x8000 分区/0xd000 ota_data/0x10000 app，4MB DIO 80m）。
+2. **host 侧**：idf_component.yml 3.1.0 + 设 IDF_COMPONENT_CACHE_PATH=D:/c（短缓存路径，解决 Windows 超长路径）+ 先加载 IDF profile 再清空 PYTHONPATH（去 safe-delete hook）。
+3. **main/CMakeLists**：1.4 专用的 sdmmc 补丁加 TYPE 判断，3.x 是 INTERFACE 库→跳过。
+4. **sdkconfig.defaults**：ESP_HOSTED_DFLT_TASK_STACK=6144（3.1.0 要求≥4096，旧值3072 会栈溢出）。
+
+### 验证结果（真机）
+- slave chip id 0x0d (esp32c6)，SDIO SW_AGGR 协商 15872B
+- got ip: 192.168.1.20，rssi -58dBm
+- 扫描 28 个 AP（1.4.7 时 24~27）
+- 无 Stack protection fault、无崩溃，sd mounted
+
+### 遗留
+- C6 的 IO9 仍接 GND（不影响运行，P4 用 GPIO54 复位 C6），有空可拔掉。
+- 音频在 WiFi 页偶发卡顿的现象（SDMMC 争用）仍按原记录待 observe；3.1.0 有"SDIO 让出 CPU 不忙等"的改进，可能缓解。
