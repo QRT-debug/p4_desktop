@@ -10,6 +10,7 @@
  * ★ 所有 LVGL 调用必须在 esp_lv_adapter_lock() 临界区内。
  */
 #include "board.h"
+#include "board_usb_msc.h"
 #include "aidogui_ui.h"
 #include "settings_page.h"   /* ★ 设置页（独立组件，绕开 AiDoGUI） */      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "net_wifi.h"
@@ -549,6 +550,15 @@ void app_main(void)
     }
 #endif
     ESP_LOGI(TAG, "PSRAM free = %u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+
+    /* ★ 2026-12-13：USB MSC（J1 USB-A 当 U 盘）驱动先装好。
+     *   必须在 SD 卡挂载之前——board_sd.c 拿到 card 后会调 board_usb_msc_on_card_ready()
+     *   把 FATFS 挂到 /sdcard（MOUNT_APP）。插电脑时 TinyUSB ATTACHED 事件切成 MOUNT_USB。 */
+    esp_err_t msc_err = board_usb_msc_init();
+    if (msc_err != ESP_OK) {
+        ESP_LOGW(TAG, "USB MSC init failed (%s) —— U 盘功能不可用，SD 卡仍走本地",
+                 esp_err_to_name(msc_err));
+    }
 
     /* 板级初始化：按 board_devices.c 里的注册表顺序执行。
      * 关键设备（display/lvgl）失败才算致命；触摸/背光失败只降级，继续启动。 */

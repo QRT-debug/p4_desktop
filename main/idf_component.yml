@@ -12,6 +12,11 @@ dependencies:
     version: "9.6.0"     # 9.6 是 v9 收官稳定性版本；官方称 P4 旋转渲染 27→60fps
     public: true
 
+  # ---- USB MSC：J1(USB-A, HS OTG pin49/50) 当 U 盘，让电脑读写板子 SD 卡 ----
+  # 走官方 tusb_msc 例程同款组件；SD 卡 FATFS 挂载交给 tinyusb_msc 统一管。
+  espressif/esp_tinyusb:
+    version: "^2.4.0"
+
   # ---- WiFi：P4 无射频，靠 C6 协处理器（走 esp_hosted / SDIO）----
   # ★★ 不要外挂 espressif/esp_wifi_remote（微雪例程写它，是因为他们面向 IDF 6.0 及更早）
   #    IDF 6.1 已内置 components/esp_wifi/remote/：

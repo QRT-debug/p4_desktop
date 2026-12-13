@@ -125,3 +125,25 @@
 - **不存在"板载 CH343 接 P4 UART0"** —— 这是我臆造的，切勿再写。
 - esptool 对 USB-JTAG 的 `-b` 波特率无效（虚拟串口），"降波特率救烧录"是错误归因；烧录失败真因是 P4 栈溢出崩溃重启循环。
 - **更正（2026-12-13 20:29，用户实测）**：3.1.0 的"SDIO 让出 CPU 不忙等"并**没有**解决"播歌时 WiFi 页偶发卡顿"——现象仍在。之前"可能缓解"是推测，实测否证。用户决定先不修（配网后少开 WiFi 页）。
+
+---
+
+## USB MSC（J1 当 U 盘读 SD 卡）移植 2026-12-13 22:49
+### 已完成（编译+烧录+启动验证通过）
+- 依赖：main/idf_component.yml 加 `espressif/esp_tinyusb ^2.4.0`；sdkconfig 开 `CONFIG_TINYUSB_MSC_ENABLED=y`。
+- 新文件 `components/board/board_usb_msc.c/.h`：HS OTG 描述符 + `tinyusb_msc_new_storage_sdmmc` + 设备事件回调（ATTACHED→MOUNT_USB / DETACHED→MOUNT_APP）。
+- `board_sd.c` 最后一步改成手动 `host.init + sdmmc_host_init_slot + sdmmc_card_init`（参数全保留 slot0/20MHz/5s超时/powercycle/冷启动等6s），拿到 card 后交 `board_usb_msc_on_card_ready()` 挂 FATFS 到 /sdcard。播放器路径不变。
+- main.c 在 board_init_all 前调 `board_usb_msc_init()`。
+
+### ★ 踩坑：TinyUSB 与 esp_hosted 抢内部 DMA RAM → 启动崩溃循环
+- 症状：`eh_sdio: SDIO RX staging alloc failed (15872)` → `TRANSPORT_FAILURE: forcing host reset` → abort → 反复重启。
+- 根因：esp_hosted 3.1.0 的 SDIO staging buffer 用 `MALLOC_CAP_DMA`（内部 32KB 池），TinyUSB 的 DMA 缓冲也抢这块。
+- 解法（2 项都加了，sdkconfig.defaults 固化）：
+  - `CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y` ← **关键**，esp_hosted 的 dma_alloc 优先用 P4 的 DMA-capable PSRAM（`port/os/idf/src/eh_host_port_dma.c` 里的开关）。
+  - `CONFIG_ESP_HOSTED_HOST_SDIO_RX_STAGING_SLOTS=1`（默认 2→1，少占一个 15872 内部 buffer）。
+- 验证：50 秒无崩溃，host=3.1.0/cp=3.1.0 match，got ip 192.168.1.20，SD mounted at /sdcard，MSC driver installed。
+
+### 待验证（需用户插 USB-A 线）
+- 插 J1（USB-A，只接 D+/D-/GND 或经 DIO7003 防反灌）→ 应触发 `TINYUSB_EVENT_ATTACHED` → MOUNT_USB，电脑出现 U 盘。
+- 拔线 → `TINYUSB_EVENT_DETACHED` → MOUNT_APP，播放器恢复读卡。
+- ★ 已知遗留：热插拔（TF 卡本身拔出/插入）时 `board_sd_unmount/mount` 与 MSC 的 storage 协调未处理；s_card 地址复用可能让 MSC 攥着失效 card。插拔 USB 不受影响。

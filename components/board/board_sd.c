@@ -20,6 +20,7 @@
  *       带宽从 ~10MB/s 掉到 ~2.5MB/s；音频只需 0.2MB/s，以后要也可以换。）
  */
 #include "board.h"
+#include "board_usb_msc.h"
 #include "esp_log.h"
 #include "esp_check.h"
 
@@ -233,11 +234,7 @@ static esp_err_t sd_mount_impl(bool power_cycle)
         ESP_LOGI(TAG, "skip power-cycle (first attempt after cold boot)");
     }
 
-    esp_vfs_fat_sdmmc_mount_config_t mcfg = {
-        .format_if_mount_failed = false,    /* ★ 绝不自动格式化用户的卡 */
-        .max_files              = 8,
-        .allocation_unit_size   = 16 * 1024,
-    };
+    /* FATFS 挂载参数现已移到 board_usb_msc.c（do_not_format=true，同样绝不格式化用户的卡） */
 
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     /* ★★★ 2026-12-08：诊断结束，从 400kHz/1 线 调回可用值。
@@ -273,7 +270,30 @@ static esp_err_t sd_mount_impl(bool power_cycle)
     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
     s_host_cfg = host;                          /* 重握手要用同一份配置 */
-    esp_err_t ret = esp_vfs_fat_sdmmc_mount(BOARD_SD_MOUNT_POINT, &host, &slot, &mcfg, &s_card);
+
+    /* ★★★ 2026-12-13：SD 卡的 FATFS 挂载改由 USB MSC 统一管理（让 J1 USB-A 能当 U 盘）。
+     *   这里只做底层 host/slot/card init（参数与 esp_vfs_fat_sdmmc_mount 内部完全一致），
+     *   随后把 card 交给 board_usb_msc_on_card_ready()，由它挂 FATFS 到 /sdcard（MOUNT_APP）。
+     *   ★ 冷启动等待 / power cycle / 失败冷却 / 热插拔重握手等实测逻辑全部保留不动。 */
+    esp_err_t ret;
+    if (s_card == NULL) {
+        s_card = (sdmmc_card_t *)malloc(sizeof(sdmmc_card_t));
+    }
+    if (s_card == NULL) {
+        ret = ESP_ERR_NO_MEM;
+    } else {
+        ret = (*host.init)();
+        if (ret == ESP_OK) {
+            ret = sdmmc_host_init_slot(host.slot, (const sdmmc_slot_config_t *)&slot);
+        }
+        if (ret == ESP_OK) {
+            ret = sdmmc_card_init(&host, s_card);
+        }
+        if (ret == ESP_OK) {
+            /* 底层 OK：把 card 交给 MSC 挂 FATFS 到 /sdcard（MOUNT_APP，播放器立即可读） */
+            ret = board_usb_msc_on_card_ready(s_card);
+        }
+    }
     if (ret != ESP_OK) {
         s_card = NULL;
         s_fail_at_us = esp_timer_get_time();   /* ★ 记下失败时刻，1.2 秒内不再重试 */
