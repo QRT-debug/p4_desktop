@@ -147,3 +147,13 @@
 - 插 J1（USB-A，只接 D+/D-/GND 或经 DIO7003 防反灌）→ 应触发 `TINYUSB_EVENT_ATTACHED` → MOUNT_USB，电脑出现 U 盘。
 - 拔线 → `TINYUSB_EVENT_DETACHED` → MOUNT_APP，播放器恢复读卡。
 - ★ 已知遗留：热插拔（TF 卡本身拔出/插入）时 `board_sd_unmount/mount` 与 MSC 的 storage 协调未处理；s_card 地址复用可能让 MSC 攥着失效 card。插拔 USB 不受影响。
+
+### USB MSC 崩溃修复（2026-12-13 23:06 实测）
+1. **插线即崩**：coredump 显示崩在 `tud_msc_capacity_cb` → `_msc_storage_get_by_lun`（LUN 表空）。
+   根因：USB 1.6s 就绪、SD 卡 8.7s 才挂好，电脑一插入就发 SCSI READ_CAPACITY，此时 storage 未注册。
+   修复：`board_usb_msc_init()` 只建锁、**driver 延迟到 `on_card_ready()` 建完 storage 之后才装**。
+2. **插线后 SDIO 写失败 abort**：coredump 显示崩在 `sdio_write_task` → `eh_host_port_restart_host()` → abort。
+   根因：USB 满速读卡时 TF(slot0) 与 C6 WiFi(slot1) 抢同一 SDMMC 控制器，SDIO 事务失败。
+   修复：`CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE=n`（失败只 post 事件不 abort）。
+3. **实测 58 秒**（插线状态）：reboots=1(仅启动)、attach=1、usb_disk_ready=1、sdio_fail=0、msc_err=5(少量读超时)。
+   ⇒ 不再崩溃、U盘枚举成功、WiFi SDIO 零失败。剩余少量 MSC 读超时待观察。

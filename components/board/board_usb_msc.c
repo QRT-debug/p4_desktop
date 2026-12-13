@@ -86,6 +86,7 @@ static tinyusb_msc_storage_handle_t s_storage = NULL;
 static sdmmc_card_t *s_card = NULL;
 static volatile bool s_exposed = false;
 static SemaphoreHandle_t s_mux = NULL;
+static volatile bool s_driver_installed = false;
 
 static void switch_mount(bool to_usb)
 {
@@ -149,12 +150,14 @@ static void msc_storage_cb(tinyusb_msc_storage_handle_t handle, tinyusb_msc_even
     }
 }
 
-esp_err_t board_usb_msc_init(void)
+/* ★ 关键：USB device driver 必须在 storage 注册之后才安装。
+ *   否则电脑一插入就发 SCSI READ_CAPACITY，此时 LUN 表为空 ⇒ Load access fault 崩溃。
+ *   （实测 2026-12-13：USB 1.6s 就绪、SD 卡 8.7s 才挂好，时序错位会崩。） */
+static esp_err_t install_driver_once(void)
 {
-    if (s_mux == NULL) {
-        s_mux = xSemaphoreCreateMutex();
+    if (s_driver_installed) {
+        return ESP_OK;
     }
-
     tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG(usb_event_cb, NULL);
     tusb_cfg.descriptor.device = &s_dev_desc;
     tusb_cfg.descriptor.full_speed_config = s_fs_cfg_desc;
@@ -170,7 +173,18 @@ esp_err_t board_usb_msc_init(void)
         ESP_LOGE(TAG, "tinyusb_driver_install failed: %s", esp_err_to_name(e));
         return e;
     }
+    s_driver_installed = true;
     ESP_LOGI(TAG, "TinyUSB MSC driver installed (HS OTG / J1 USB-A)");
+    return ESP_OK;
+}
+
+esp_err_t board_usb_msc_init(void)
+{
+    if (s_mux == NULL) {
+        s_mux = xSemaphoreCreateMutex();
+    }
+    /* 只建锁；driver 延迟到 on_card_ready() 里、storage 就绪后再装 */
+    ESP_LOGI(TAG, "USB MSC init (driver deferred until SD card ready)");
     return ESP_OK;
 }
 
@@ -206,6 +220,13 @@ esp_err_t board_usb_msc_on_card_ready(sdmmc_card_t *card)
     s_card = card;
     s_exposed = false;
     ESP_LOGI(TAG, "SD storage registered to MSC, mounted at /sdcard (APP)");
+
+    /* ★ storage 已就绪，现在才安装 USB device driver（避免电脑插入时 LUN 空崩溃） */
+    e = install_driver_once();
+    if (e != ESP_OK) {
+        xSemaphoreGive(s_mux);
+        return e;
+    }
 
     xSemaphoreGive(s_mux);
     return ESP_OK;
