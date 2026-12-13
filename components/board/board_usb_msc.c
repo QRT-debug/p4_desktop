@@ -88,6 +88,10 @@ static volatile bool s_exposed = false;
 static SemaphoreHandle_t s_mux = NULL;
 static volatile bool s_driver_installed = false;
 
+/* ★ 2026-12-13 教训：插 U 盘时不能 esp_hosted_deinit() 停 C6。
+ *   它 teardown 时复用 SDMMC 控制器，把 TF 卡的 s_card->csd.sector_size 清成 0，
+ *   Windows 读 LBA0 时 assert 崩溃（storage_sdmmc.c:55）。已撤销该方案。 */
+
 static void switch_mount(bool to_usb)
 {
     if (s_storage == NULL) {

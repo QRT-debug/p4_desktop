@@ -157,3 +157,23 @@
    修复：`CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE=n`（失败只 post 事件不 abort）。
 3. **实测 58 秒**（插线状态）：reboots=1(仅启动)、attach=1、usb_disk_ready=1、sdio_fail=0、msc_err=5(少量读超时)。
    ⇒ 不再崩溃、U盘枚举成功、WiFi SDIO 零失败。剩余少量 MSC 读超时待观察。
+
+### ★★ 停 SDIO 方案失败并撤销（2026-12-13 23:24）
+- 试过插 U 盘时 `esp_hosted_deinit()` 停 C6 SDIO 让 TF 独占控制器。
+- 结果：Windows 曾短暂认出 `E: FAT32 29GB` 并列出目录（证明读卡方向对），但**随即板子崩溃重启**。
+- coredump：`assert failed: storage_sdmmc_get_sector_size storage_sdmmc.c:55 (_scard->csd.sector_size != 0)`，
+  崩在 `tud_msc_read10_cb` 读 LBA0。根因：esp_hosted_deinit 的 teardown **复用了 SDMMC 控制器**，
+  把 TF 卡 s_card 的 csd.sector_size 清成 0 ⇒ MSC 读卡 assert。
+- **结论：deinit/init 停 SDIO 这条路走不通**（会搞坏 SD 卡）；已撤销，恢复"不碰 esp_hosted"版本。
+- STAGING_SLOTS 改回 2（=1 会导致 WiFi 833KB 大包超 staging 15872 被丢弃，是我引入的回归）。
+- 当前状态：板子稳定（15s 1 次启动、WiFi 通、无崩溃）。U 盘仍能枚举，但 Windows 读 MBR 偶发 0x107 超时 ⇒ 时常认不出 FAT32。
+
+### 根本矛盾（无法在本硬件绕过）
+- P4 只有 1 个 SDMMC 控制器（2 slot）：TF=slot0、C6 WiFi=slot1，硬件共用。
+- IDF 6.1 SD 驱动 `sd_trans_sdmmc.c` 明确假设 "no SDIO support"，SDIO 中断被当未处理事件 ⇒ 读卡超时。
+- 停 WiFi（deinit）→ 搞坏 SD 卡崩溃；不停 WiFi → 读卡偶发超时。两难。
+
+### 下一步候选（未做）
+1. 用 esp_blockdev + 自定义 read 回调加重试（0x107 是瞬时，重试大概率成功）——官方 API，不动 esp_hosted。
+2. 或把 esp_tinyusb 的 storage_sdmmc.c 拷到工程内打补丁加重试（避免覆盖生成物）。
+3. 或放弃 U 盘功能（选项 B），保持板子现状。
