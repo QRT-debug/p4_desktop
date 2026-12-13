@@ -110,3 +110,4 @@ CONFIG_APP_WIFI_PASSWORD=""
 #   → 连 WiFi reason 210 / DHCP 发不出 / 崩。微雪 sdkconfig 这里是 0，所以它不耗尽。
 #   这不是 ESP 官方 bug，是我们照抄默认值没对齐微雪。
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+CONFIG_ESP_HOSTED_DFLT_TASK_STACK=6144

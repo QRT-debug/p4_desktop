@@ -27,7 +27,7 @@ dependencies:
   #     然后才把这里改成 matches(IDF>=6.0 → 2.x)。在那之前只能留在 1.4.7 ——
   #     它能通信、能连网，但扫描结果会缺 AP（CU_zruk 扫不到）。
   espressif/esp_hosted:
-    version: "1.4.7"
+    version: "3.1.0"
 
   # ---- 音频：走 ESP-GMF（2026-12-07 定案"一套栈"）----
   # ★ 分三批装，别一次全拉：
