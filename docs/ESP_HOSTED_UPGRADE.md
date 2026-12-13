@@ -177,3 +177,12 @@
 1. 用 esp_blockdev + 自定义 read 回调加重试（0x107 是瞬时，重试大概率成功）——官方 API，不动 esp_hosted。
 2. 或把 esp_tinyusb 的 storage_sdmmc.c 拷到工程内打补丁加重试（避免覆盖生成物）。
 3. 或放弃 U 盘功能（选项 B），保持板子现状。
+
+### 官方 workaround 应用（2026-12-13 23:32）
+- 查到乐鑫官方例程 `host_sdcard_with_hosted`（esp_hosted 2.9.3）+ IDF issue 16233：
+  IDF>=6.0 时 SDMMC host 只能 init 一次；esp_hosted(SDIO) 已 init，SD 卡侧必须把 host.init/deinit 换成 dummy。
+- 已应用到 board_sd.c（3.1.0 配置项名 = CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO）。
+- 效果：板子不再崩（reboots=1）、SD 挂载正常、MSC mount USB 成功、dummy 日志确认生效。
+- **但仍有问题**：插线后 ~6.5s 出现 0x107，来自 `sdmmc_io_rw_extended`（SDIO/C6 侧，非 TF 卡）
+  + `sd_host_slot_clock_update_command: failed to disable clk`。Windows 仍认不出 FAT32。
+- 推测：3.1.0 的 SDIO 驱动 + dummy workaround 在 IDF6.1 上有新冲突（官方 workaround 是针对 2.9.3/IDF master）。

@@ -37,6 +37,21 @@
 
 static const char *TAG = "board.sd";
 
+/* ★★★ 2026-12-13：官方 workaround（esp_hosted 例程 host_sdcard_with_hosted / IDF issue 16233）
+ *   IDF>=6.0 时 SDMMC host 控制器只能 init 一次；esp_hosted(SDIO 接 C6) 已经 init 了它，
+ *   TF 卡这边**绝不能**再 init/deinit（否则 host 状态错乱 ⇒ 读卡 0x107、USB 读 MBR 超时、
+ *   deinit esp_hosted 时把卡 csd 清零崩溃）。把 host.init/deinit 换成空函数即可。 */
+/* 3.1.0 的配置项名是 HOST_TRANSPORT_BUS_SDIO（2.9.3 叫 SDIO_HOST_INTERFACE） */
+#if defined(CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO) || defined(CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE)
+static esp_err_t sdmmc_host_init_dummy(void)   { return ESP_OK; }
+static esp_err_t sdmmc_host_deinit_dummy(void) { return ESP_OK; }
+#define SD_HOST_INIT_DUMMY   sdmmc_host_init_dummy
+#define SD_HOST_DEINIT_DUMMY sdmmc_host_deinit_dummy
+#else
+#define SD_HOST_INIT_DUMMY   NULL   /* 用默认，下面不替换 */
+#define SD_HOST_DEINIT_DUMMY NULL
+#endif
+
 static sdmmc_card_t *s_card = NULL;
 static sdmmc_host_t  s_host_cfg;              /* 挂载时用的 host 配置，重握手要用 */
 /* ★★ 2026-12-09：热插拔**不卸载**。原因见 board_sd_unmount 的注释：
@@ -258,6 +273,13 @@ static esp_err_t sd_mount_impl(bool power_cycle)
      *   隔 2 小时的冷启动实测：卡从上电到响应要 **≈7.1 秒**（attempt 3 在 7.18s 成功，只用 6ms）。
      *   3 秒超时 ⇒ 2.56s 开始的第一次挂载必然失败（ESP_ERR_TIMEOUT），白等到 5.62s。 */
     host.command_timeout_ms = 5000;
+
+    /* ★★★ 官方 workaround：host 控制器已由 esp_hosted init，TF 卡不能再 init/deinit */
+#if defined(CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_SDIO) || defined(CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE)
+    host.init   = &SD_HOST_INIT_DUMMY;
+    host.deinit = &SD_HOST_DEINIT_DUMMY;
+    ESP_LOGI(TAG, "SDMMC host init/deinit -> dummy (esp_hosted owns the controller)");
+#endif
 
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
