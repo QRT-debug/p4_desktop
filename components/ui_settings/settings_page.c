@@ -491,6 +491,7 @@ void settings_page_refresh(void)
 static net_wifi_ap_t s_aps[WIFI_MAX_AP];
 static int  s_ap_n = 0;
 static lv_obj_t *s_scan_root = NULL;
+static lv_timer_t *s_scan_tick = NULL;   /* scan_tick 句柄：每次进页面新建，销毁时必须删（否则 timer 泄漏） */
 static lv_obj_t *s_cur_box = NULL;    /* 当前网络卡内容 */
 static lv_obj_t *s_ap_box  = NULL;    /* 可用网络卡内容 */
 static int  s_target_idx = -1;        /* 正在连接/失败的目标 AP 下标 */
@@ -1059,11 +1060,17 @@ static void scan_page_build(void)
     s_target_idx = -1;
     net_wifi_scan_start();
     scan_refresh_ui();
-    lv_timer_create(scan_tick, 500, NULL);
+    if (s_scan_tick != NULL) { lv_timer_del(s_scan_tick); s_scan_tick = NULL; }  /* ★ 防 timer 泄漏 */
+    s_scan_tick = lv_timer_create(scan_tick, 500, NULL);
 }
 
 static void scan_page_destroy(void)
 {
+    /* ★ 防 timer 泄漏：进页面时 create 的 scan_tick 必须在这里删（每进出一次否则多一个） */
+    if (s_scan_tick != NULL) {
+        lv_timer_del(s_scan_tick);
+        s_scan_tick = NULL;
+    }
     /* ★ 弹层建在 lv_layer_top()，不在 s_scan_root 里，页面销毁时要显式收掉，
      *   否则预创建的 s_pw_modal 会变成孤儿，下次进页面复用错乱。 */
     confirm_close();
