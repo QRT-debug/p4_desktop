@@ -469,6 +469,32 @@ esp_err_t board_diag_player_init(void)
     return ESP_OK;
 }
 
+/* ---------------- 只读曲目表（给 web 门户列歌单用） ----------------
+ * ★ 读的是 s_tracks 静态表；懒触发 scan_tracks()（只在播放任务里扫过）。
+ *   并发风险：最多读到"还没扫完"的中间态（count 偏小），不会越界/野指针。 */
+int board_diag_player_track_count(void)
+{
+    if (!s_scanned && board_sd_mounted()) {
+        scan_tracks();
+    }
+    return s_track_n;
+}
+
+bool board_diag_player_track_name(int idx, char *out, size_t cap)
+{
+    if (out == NULL || cap == 0) {
+        return false;
+    }
+    if (!s_scanned && board_sd_mounted()) {
+        scan_tracks();
+    }
+    if (idx < 0 || idx >= s_track_n) {
+        return false;
+    }
+    snprintf(out, cap, "%s", s_tracks[idx].name);
+    return true;
+}
+
 #else  /* 未启用：空实现，调用方不用 #ifdef */
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
@@ -485,5 +511,7 @@ void board_diag_player_toggle(void) {}
 void board_diag_player_next(void) {}
 void board_diag_player_prev(void) {}
 esp_err_t board_diag_player_start_audio(int idx) { (void)idx; return ESP_OK; }
+int board_diag_player_track_count(void) { return 0; }
+bool board_diag_player_track_name(int idx, char *out, size_t cap) { (void)idx; (void)out; (void)cap; return false; }
 
 #endif

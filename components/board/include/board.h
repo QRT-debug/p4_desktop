@@ -264,6 +264,15 @@ bool board_diag_player_is_playing(void);
  */
 bool board_diag_player_progress(uint32_t *cur_ms, uint32_t *total_ms);
 
+/** @brief 曲目数（懒扫描：第一次调用会扫 /sdcard/music；SD 未挂载返回 0） */
+int board_diag_player_track_count(void);
+
+/**
+ * @brief 取第 idx 首的名字（不含扩展名）
+ * @return false = 越界或还没扫到
+ */
+bool board_diag_player_track_name(int idx, char *out, size_t cap);
+
 #ifdef __cplusplus
 }
 #endif
