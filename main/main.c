@@ -23,6 +23,7 @@
 /* ★ 播放页实现选择：1 = AiDoGUI 导出界面，0 = 旧的手写 player_page */
 #define UI_USE_AIDO_PLAYER 1
 #include "ui_player_bind.h"
+#include "web_portal.h"
 #include "ui_icons.h"   /* AiDoGUI 导出的播放器界面（generated/ui_player） */
 #include "spectrum_page.h"
 #include "esp_lcd_panel_vendor.h"
@@ -460,10 +461,20 @@ static void net_status_task(void *arg)
 
         status_icons_update(st);
 
-        /* 第一次拿到 IP → 启动 SNTP 校时（必须有网才能用） */
+        /* 第一次拿到 IP → 启动 SNTP 校时 + 板载小网站（有网才能用） */
         if (!sntp_started && st == NET_WIFI_CONNECTED) {
             sntp_started = true;
             net_time_start();
+            /* ★ 板子当 Web 服务器：浏览器打开 http://<IP>/ 就能看状态、控音量/播放 */
+            esp_err_t we = web_portal_start();
+            if (we != ESP_OK) {
+                ESP_LOGW(TAG, "web portal start failed: %s", esp_err_to_name(we));
+            } else {
+                net_wifi_info_t wi;
+                if (net_wifi_get_info(&wi)) {
+                    ESP_LOGI(TAG, "★ 浏览器打开: http://%s/", wi.ip);
+                }
+            }
         }
 
         if (st != last) {
