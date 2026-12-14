@@ -15,7 +15,7 @@
 #define DIST_MIN     50   /* 上划至少 50px 才算 */
 #define DUR_SHORT_MS 800  /* 必须在 800ms 内完成 */
 
-typedef struct
+struct ui_back_gesture_handle
 {
     ui_back_gesture_cb_t cb;
     lv_obj_t *strip;
@@ -26,7 +26,10 @@ typedef struct
     int32_t   start_y;
     uint32_t  t0;
     bool      dragging;
-} bg_gest_t;
+    bool      enabled;
+};
+
+typedef struct ui_back_gesture_handle bg_gest_t;
 
 static void fill_set(bg_gest_t *g, int32_t pct)   /* pct: 0..1000 */
 {
@@ -48,6 +51,11 @@ static void strip_cb(lv_event_t *e)
 {
     bg_gest_t *g = (bg_gest_t *)lv_event_get_user_data(e);
     lv_event_code_t code = lv_event_get_code(e);
+
+    if (!g->enabled)
+    {
+        return;
+    }
 
     if (code == LV_EVENT_PRESSED)
     {
@@ -135,26 +143,49 @@ static void gesture_on_page_deleted(lv_event_t *e)
     lv_free(g);
 }
 
-void ui_back_gesture_attach(lv_obj_t *page_root, ui_back_gesture_cb_t on_back)
+void ui_back_gesture_enable(ui_back_gesture_handle_t *h, bool en)
+{
+    if (h == NULL || h->strip == NULL)
+    {
+        return;
+    }
+    h->enabled = en;
+    if (en)
+    {
+        lv_obj_remove_flag(h->strip, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_add_flag(h->strip, LV_OBJ_FLAG_HIDDEN);
+        if (h->track != NULL)
+        {
+            lv_obj_add_flag(h->track, LV_OBJ_FLAG_HIDDEN);
+        }
+        h->dragging = false;
+    }
+}
+
+ui_back_gesture_handle_t *ui_back_gesture_attach(lv_obj_t *page_root, ui_back_gesture_cb_t on_back)
 {
     if (page_root == NULL)
     {
-        return;
+        return NULL;
     }
     int32_t scr_w = lv_obj_get_width(lv_layer_top());
     int32_t scr_h = lv_obj_get_height(lv_layer_top());
     if (scr_w <= 0 || scr_h <= 0)
     {
-        return;
+        return NULL;
     }
 
     bg_gest_t *g = (bg_gest_t *)lv_malloc(sizeof(bg_gest_t));
     if (g == NULL)
     {
-        return;
+        return NULL;
     }
     memset(g, 0, sizeof(*g));
     g->cb = on_back;
+    g->enabled = true;
     g->w_max = scr_w / 2;
     if (g->w_max < 40)
     {
@@ -202,4 +233,5 @@ void ui_back_gesture_attach(lv_obj_t *page_root, ui_back_gesture_cb_t on_back)
 
     /* 页面销毁 → 手势层跟着销毁 */
     lv_obj_add_event_cb(page_root, gesture_on_page_deleted, LV_EVENT_DELETE, g);
+    return g;
 }

@@ -24,8 +24,17 @@ ui_back_gesture_attach(page_root, on_back_cb);
 ```
 
 - 组件：`components/ui_back_gesture/`（只依赖 lvgl）
+- 接口：
+  ```c
+  ui_back_gesture_handle_t *ui_back_gesture_attach(lv_obj_t *page_root, ui_back_gesture_cb_t on_back);
+  void ui_back_gesture_enable(ui_back_gesture_handle_t *h, bool en);   /* 常驻屏临时开关 */
+  ```
 - 手势层对象建在 `lv_layer_top()` 上（设置页的 root 是 flex 容器，直接挂会被重排），
   监听 `page_root` 的 `LV_EVENT_DELETE` 一起销毁，所以页面 `lv_obj_delete` 后不会残留。
 - `on_back_cb` 在 LVGL 事件回调里执行（**已持锁**）：直接调页面自己的 `page_destroy()`，不要再 `lock`。
-- 已接入：`ui_bili_page`（热搜页）、`ui_settings` 的设置主页 + 可用网络扫描页。
-  （频谱页 / 播放页未接；需要就同样一行 `attach`。）
+- 已接入（**全页面**）：
+  - `ui_bili_page`（热搜页）√
+  - `ui_settings` 设置主页 + 可用网络扫描页 √
+  - `player/spectrum_page.c` 频谱页 √ —— 弹一次建一次，`show(true)` 时 `enable(true)`、`show(false)` 时 `enable(false)` 后随 root 异步删除清掉。
+  - `main.c` 播放页（`aidogui_ui.player.root`）√ —— 常驻屏：手势层常驻，回调里先判 `spectrum_page_visible()`（开着就关频谱），再判 `lv_screen_active()==player.root` 才回首页，所以首页上滑是空操作。
+- 注意：`p4_sim_spectrum` 模拟器目标编译不过（`board_diag_player_is_playing` 在 `sim/shim/board.h` 里没有声明，**本次改动之前就这样**，未动）。

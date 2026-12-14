@@ -194,6 +194,7 @@ add_executable(p4_sim_spectrum
     main_spectrum.c
     "${PLAYER_DIR}/spectrum_page.c"
     "${SPEC_DIR}/spectrum_gen.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/ui_back_gesture.c"
 )
 target_include_directories(p4_sim_spectrum PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/shim"
@@ -201,6 +202,7 @@ target_include_directories(p4_sim_spectrum PRIVATE
     "${PLAYER_DIR}/include"
     "${THEME_DIR}/include"
     "${SPEC_DIR}/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/include"
 )
 target_compile_definitions(p4_sim_spectrum PRIVATE P4_SIM=1)
 target_link_libraries(p4_sim_spectrum PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)

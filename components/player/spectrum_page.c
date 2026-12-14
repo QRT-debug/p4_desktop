@@ -46,6 +46,7 @@ static void spec_persist_save(void);
 #include <stdlib.h>
 #define SP_NOW_US()  ((int64_t)lv_tick_get() * 1000LL)   /* 模拟器：lv_tick 精度够用 */
 #endif
+#include "ui_back_gesture.h"
 
 static const char *TAG = "spectrum_page";
 
@@ -592,6 +593,13 @@ static void back_event_cb(lv_event_t *e)
     spectrum_page_show(false);
 }
 
+/* 底部上划返回（手势层在 LVGL 事件里回调，已持锁 → 直接走 show(false)） */
+static ui_back_gesture_handle_t *s_bgest = NULL;
+static void gesture_back_cb(void)
+{
+    spectrum_page_show(false);
+}
+
 /* ★ 无 UI 元素的交互（2026-12-08）：
  *     · 短按画面   → 循环切换模式
  *     · 长按 400ms → 冻结/解冻
@@ -723,6 +731,12 @@ lv_obj_t *spectrum_page_create(lv_obj_t *parent)
 
 
 
+    /* 底部上划返回：建好时页面是隐藏的 ⇒ 手势先关，show(true) 再开 */
+    s_bgest = ui_back_gesture_attach(s_root, gesture_back_cb);
+    if (s_bgest != NULL) {
+        ui_back_gesture_enable(s_bgest, false);
+    }
+
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     ESP_LOGI(TAG, "single-object spectrum: %d bars (%dpx) + %d dots, all in one DRAW_MAIN",
              N_BARS, (int)s_bar_w, N_DOTS);
@@ -747,6 +761,7 @@ void spectrum_page_show(bool show)
 
         lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_root);
+        ui_back_gesture_enable(s_bgest, true);
         dots_reset();
         lv_obj_invalidate(s_plot);
     } else {
@@ -755,6 +770,9 @@ void spectrum_page_show(bool show)
          *   用 delete_async：本函数可能由页内按钮的事件回调触发，同步删除会踩到正在派发的事件。
          *   ★ 瀑布图缓冲是懒分配的，销毁页面时必须一并释放，否则下次 create 会拿到
          *     悬空的 canvas 指针（对象已删、缓冲还在）。 */
+        /* 手势层随 s_root 的 LV_EVENT_DELETE 自动销毁；先关掉并清句柄 */
+        ui_back_gesture_enable(s_bgest, false);
+        s_bgest = NULL;
         lv_obj_delete_async(s_root);
         s_root = NULL;
         s_plot = NULL;

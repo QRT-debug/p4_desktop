@@ -14,6 +14,7 @@
 #include "aidogui_ui.h"
 #include "settings_page.h"   /* ★ 设置页（独立组件，绕开 AiDoGUI） */      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
 #include "ui_bili_page.h"    /* ★ B站热搜页（独立组件，同样绕开 AiDoGUI） */
+#include "ui_back_gesture.h" /* ★ 底部上滑返回手势 */
 #include "bili_hot.h"        /* ★ B站热搜抓取任务 */
 #include "net_wifi.h"
 #include <stdlib.h>
@@ -46,6 +47,18 @@
 #include "esp_timer.h"
 
 static const char *TAG = "app";
+
+/* 播放页底部上划返回：频谱页开着先关频谱，否则回首页（手势回调已持锁，直接 load） */
+static void gesture_player_back(void)
+{
+    if (spectrum_page_visible()) {
+        spectrum_page_show(false);
+        return;
+    }
+    if (aidogui_ui.screen1.root != NULL && lv_screen_active() == aidogui_ui.player.root) {
+        lv_screen_load(aidogui_ui.screen1.root);
+    }
+}
 
 /* 首页「热搜」方块的回调：同 settings_open_cb，必须是 from_cb 版本（回调内已持锁） */
 static void bili_open_cb(lv_event_t *e)
@@ -687,6 +700,11 @@ void app_main(void)
                 ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkBili);
                 lv_obj_add_event_cb(aidogui_ui.screen1.blkBili, bili_open_cb,
                                     LV_EVENT_CLICKED, NULL);
+            }
+            /* ★ 底部上划返回（播放页）：播放页 root 是常驻屏，手势层常驻；
+             *   首页上滑会被 gesture_player_back 的屏幕判断挡掉，只有播放页才生效。 */
+            if (aidogui_ui.player.root != NULL) {
+                ui_back_gesture_attach(aidogui_ui.player.root, gesture_player_back);
             }
             /* 播放页左上角「< Back」→ 回主界面 */
             if (aidogui_ui.player.back != NULL) {
