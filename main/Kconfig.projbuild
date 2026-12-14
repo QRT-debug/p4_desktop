@@ -13,4 +13,12 @@ menu "p4_desktop config"
         help
             WPA2 密码，8-63 字符。留空表示开放网络。
 
+    config APP_BILI_RELAY
+        string "B站热搜中转 host:port（空 = 只直连 api.bilibili.com）"
+        default ""
+        help
+            设备直连 B 站 TLS 若超时，可填 PC 中转脚本的 host:port
+            （拉 http://host:port/api/bili.txt，纯文本 `词|热度`）。
+            直连失败一次后会自动切换到中转。
+
 endmenu

@@ -160,3 +160,35 @@ P4 首页是 AiDoGUI 画布生成的（大时钟 + 音乐 + 设置），**没有
 
 1. **入口**：v1 走"设置页加一行"可以吗？还是直接回 AiDoGUI 在首页画布上给热搜留个方块？
 2. **数据源底线**：如果 Step 0 直连不通，接受"PC 上跑一个中转脚本"这个前提吗？（S31 现在就是这么跑的）
+
+---
+
+## 9. 实施记录（2026-12-15，已上板验证）
+
+### 结果
+
+| 项 | 实测 |
+|---|---|
+| 数据源 | **直连 HTTPS 通了**（不用 PC 中转）：`bili_hot: direct OK 10 items, #1 … (heat 455550)`，开机后约 11.5s 拿到 |
+| 中转兜底 | 代码保留（`CONFIG_APP_BILI_RELAY="host:port"`，空则只直连；直连失败一次自动切中转并记 `s_direct_dead`） |
+| 固件体积 | 2,556,064 → **3,519,104 B（+963 KB）** = cn18 五件套 + TLS 栈/证书包(200 张) + 新组件。app 分区 6MB，仍余 ~2.4MB |
+| 内部 DMA 余量 | 静止 **39 KB**（历史基线 36~37KB 正常）；**TLS 握手瞬间 min 掉到 1 KB** 后恢复 —— 以后若同时开音乐(I2S DMA)要留意这 1 秒窗口 |
+| 上板 | 点首页「热搜」→ `ui_bili: bili page built` → 返回键 `bili page hidden`，反复开合正常 |
+
+### 实际落地文件
+
+- `components/net_bili/{include/bili_hot.h, bili_hot.c, CMakeLists.txt}`：抓取任务（优先直连，失败切中转）；`REQUIRES esp_http_client mbedtls net`
+- `components/ui_bili/{include/ui_bili_page.h, ui_bili_page.c, CMakeLists.txt}`：页面（`lv_layer_top()` 全屏页，照 `settings_page.c`）；`REQUIRES lvgl net_bili ui_fonts espressif__esp_lvgl_adapter`
+- `main/main.c`：`blkBili` 点击 → `bili_open_cb()` → `ui_bili_show_from_cb()`；`bili_start()` 在 `net_wifi_start()` 后调用
+- `main/Kconfig.projbuild`：新增 `APP_BILI_RELAY`
+- `sim/main_bili.c` + `sim/CMakeLists.txt` 新目标 `p4_sim_bili`（假数据出图，`--shot out.bmp`，`--state ok|loading|fail`）
+
+### 与 §3 表格的偏差（实测版面）
+
+- 标题用 `lv_font_montserrat_24`（P4 只开到 24，没为 32 去改 sdkconfig）；序号/热度用 16；其余照表。
+- 分隔线 / 行线从 C_LINE 取色（`#2B3240`），页脚 y=566；行区 y=130+42*i。
+
+### 遗留
+
+- 无缓存：重启后到首次抓取成功（约 12s）之间页面显示 `--` / 空行（S31 有 NVS 缓存，本版没做）
+- 缺字统计只在 `sanitize()` 里替换成 `?`，没有逐条打日志（要看缺字时再加）

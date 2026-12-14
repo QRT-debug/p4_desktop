@@ -13,6 +13,8 @@
 #include "board_usb_msc.h"
 #include "aidogui_ui.h"
 #include "settings_page.h"   /* ★ 设置页（独立组件，绕开 AiDoGUI） */      /* ★ AiDoGUI 导出的 UI（generated/ui_p4），入口 aidogui_init() */
+#include "ui_bili_page.h"    /* ★ B站热搜页（独立组件，同样绕开 AiDoGUI） */
+#include "bili_hot.h"        /* ★ B站热搜抓取任务 */
 #include "net_wifi.h"
 #include <stdlib.h>
 #include <time.h>
@@ -44,6 +46,13 @@
 #include "esp_timer.h"
 
 static const char *TAG = "app";
+
+/* 首页「热搜」方块的回调：同 settings_open_cb，必须是 from_cb 版本（回调内已持锁） */
+static void bili_open_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_bili_show_from_cb();
+}
 
 /* 首页"设置"方块的回调（运行时绑定，见 aidogui_init 之后） */
 static void settings_open_cb(lv_event_t *e)
@@ -673,6 +682,12 @@ void app_main(void)
                 /* ★ 2026-12-10 23:4x：旧的 on_set_tap 已删（只打日志）。
                  *   设置入口统一由 settings_open_cb 处理，避免同一控件两个回调同时触发。 */
             }
+            if (aidogui_ui.screen1.blkBili != NULL) {
+                /* ★ 2026-12-15：首页「热搜」方块 → B站热搜页（B站小电视图标） */
+                ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkBili);
+                lv_obj_add_event_cb(aidogui_ui.screen1.blkBili, bili_open_cb,
+                                    LV_EVENT_CLICKED, NULL);
+            }
             /* 播放页左上角「< Back」→ 回主界面 */
             if (aidogui_ui.player.back != NULL) {
                 ui_player_bind_add_press_feedback(aidogui_ui.player.back);
@@ -713,6 +728,9 @@ void app_main(void)
     /* SSID 为空也调用：只初始化栈、不自动连（用户在设置里手动选网络） */
     esp_err_t err = net_wifi_start(CONFIG_APP_WIFI_SSID, CONFIG_APP_WIFI_PASSWORD);
     ESP_LOGI(TAG, "net_wifi_start -> %s", esp_err_to_name(err));
+
+    /* B站热搜后台任务：等 WiFi 连上才开抓（任务内部自己等，不阻塞开机） */
+    bili_start();
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);

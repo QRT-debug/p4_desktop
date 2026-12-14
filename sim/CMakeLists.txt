@@ -268,3 +268,29 @@ if(WIN32)
                 "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
                 "$<TARGET_FILE_DIR:p4_sim_settings>")
 endif()
+
+# ---------------------------------------------------------------- B站热搜页模拟器
+# 只编 ui_bili_page.c + 全量中文字库（cn18 五件套）；数据用 main_bili.c 里的假数据。
+add_executable(p4_sim_bili
+    main_bili.c
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_bili/ui_bili_page.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
+)
+target_include_directories(p4_sim_bili PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_bili/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/net_bili/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
+)
+target_compile_definitions(p4_sim_bili PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_bili PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_bili POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_bili>")
+endif()
