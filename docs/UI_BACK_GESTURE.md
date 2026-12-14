@@ -1,0 +1,31 @@
+# 底部上划返回（手势）
+
+来源：微雪 7B 参考仓库 `ref/waveshare-7b/firmware/brookesia/components/brookesia_core/systems/phone/`
+（esp_brookesia 的 phone 例程手势模块）。本仓不引整套 brookesia，只实现"短促上划 = 返回"这一条。
+
+## 判据（全部照 `stylesheets/1024_600/dark/gesture_data.hpp` 的数值）
+
+| 参数 | 值 | 含义 |
+|---|---|---|
+| `vertical_edge` | **20 px** | 手指起点必须在屏幕底部 20px 内 |
+| `direction_vertical` | **50 px** | 往上划的距离 ≥ 50px |
+| 方向 | `|dx| ≤ |dy|` | 基本竖直（对应例程的 `direction_angle = 60` 判方向） |
+| `duration_short_ms` | **800 ms** | 必须在 800ms 内完成（慢拖不算） |
+
+指示条（同例程底部条）：高 10、最大宽 50% 屏宽（1024 屏 = 512）、圆角 5、底 `#1A1A1A` + 白色内条；
+拖动时出现，白条按"上划距离 / 50px"长出来；松手隐藏（**没做**例程的 500ms 回弹动画）。
+例程里还有"长按上划 = 最近任务"——本仓没有最近任务，没做。
+
+## 用法
+
+```c
+#include "ui_back_gesture.h"
+ui_back_gesture_attach(page_root, on_back_cb);
+```
+
+- 组件：`components/ui_back_gesture/`（只依赖 lvgl）
+- 手势层对象建在 `lv_layer_top()` 上（设置页的 root 是 flex 容器，直接挂会被重排），
+  监听 `page_root` 的 `LV_EVENT_DELETE` 一起销毁，所以页面 `lv_obj_delete` 后不会残留。
+- `on_back_cb` 在 LVGL 事件回调里执行（**已持锁**）：直接调页面自己的 `page_destroy()`，不要再 `lock`。
+- 已接入：`ui_bili_page`（热搜页）、`ui_settings` 的设置主页 + 可用网络扫描页。
+  （频谱页 / 播放页未接；需要就同样一行 `attach`。）

@@ -3,5 +3,5 @@ idf_component_register(
          "fonts/settings_18.c"
          "fonts/settings_22.c"
     INCLUDE_DIRS "include"
-    REQUIRES lvgl board ui_player ui_theme net spi_flash
+    REQUIRES lvgl board ui_player ui_theme net spi_flash ui_back_gesture
 )

@@ -254,11 +254,13 @@ add_executable(p4_sim_settings
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/fonts/settings_18.c"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/fonts/settings_22.c"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme/ui_theme.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/ui_back_gesture.c"
 )
 target_include_directories(p4_sim_settings PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/shim"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_settings/include"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_theme/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/include"
 )
 target_compile_definitions(p4_sim_settings PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
 target_link_libraries(p4_sim_settings PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
@@ -279,12 +281,14 @@ add_executable(p4_sim_bili
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/ui_back_gesture.c"
 )
 target_include_directories(p4_sim_bili PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/shim"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_bili/include"
     "${CMAKE_CURRENT_LIST_DIR}/../components/net_bili/include"
     "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/include"
 )
 target_compile_definitions(p4_sim_bili PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
 target_link_libraries(p4_sim_bili PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)

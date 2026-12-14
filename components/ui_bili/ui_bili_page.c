@@ -17,6 +17,7 @@
 
 #include "bili_hot.h"
 #include "ui_fonts.h"
+#include "ui_back_gesture.h"
 #include "esp_lv_adapter.h"
 #include "esp_log.h"
 #include "lvgl.h"
@@ -167,6 +168,12 @@ static void back_cb(lv_event_t *e)
 {
     (void)e;
     page_destroy();   /* 回调里已持 LVGL 锁：直接销毁，不要再加锁 */
+}
+
+/* 底部上滑返回（同 back_cb，在 LVGL 事件里执行） */
+static void gesture_back_cb(void)
+{
+    page_destroy();
 }
 
 static void refresh_cb(lv_event_t *e)
@@ -353,6 +360,10 @@ static void page_build(void)
 
     fill_bili();
     s_tick = lv_timer_create(tick_cb, 500, NULL);
+
+    /* 底部上划返回（挂 lv_layer_top 上的手势层，随 page_root 删除自动清理） */
+    ui_back_gesture_attach(root, gesture_back_cb);
+
     ESP_LOGI(TAG, "bili page built");
 }
 

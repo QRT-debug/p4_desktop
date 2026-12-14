@@ -16,6 +16,7 @@
 #include "board.h"
 #include "ui_theme.h"
 #include "ui_player_bind.h"
+#include "ui_back_gesture.h"
 #include "net_wifi.h"
 #include "esp_timer.h"
 #include "esp_flash.h"
@@ -198,6 +199,9 @@ static void ui_apply_scrollbar(lv_obj_t *o)
 /* ---------------- 事件 ---------------- */
 
 static void on_back(lv_event_t *e) { (void)e; page_destroy(); }
+/* 底部上滑返回（手势层在 LVGL 事件里回调，已持锁 ⇒ 直接销毁） */
+static void gesture_back_main(void) { page_destroy(); }
+static void gesture_back_scan(void) { scan_page_destroy(); }
 
 static void on_vol_changed(lv_event_t *e)
 {
@@ -420,6 +424,7 @@ static void page_build(void)
 
     ESP_LOGI(TAG, "settings page shown (dark)");
     settings_page_refresh();
+    ui_back_gesture_attach(s_root, gesture_back_main);
 #ifdef P4_SIM
     lv_obj_update_layout(s_root);
     printf("[diag] root h=%d content_h=%d scroll_bottom=%d sbar_w=%d mode=%d\n",
@@ -1062,6 +1067,7 @@ static void scan_page_build(void)
     scan_refresh_ui();
     if (s_scan_tick != NULL) { lv_timer_del(s_scan_tick); s_scan_tick = NULL; }  /* ★ 防 timer 泄漏 */
     s_scan_tick = lv_timer_create(scan_tick, 500, NULL);
+    ui_back_gesture_attach(s_scan_root, gesture_back_scan);
 }
 
 static void scan_page_destroy(void)
