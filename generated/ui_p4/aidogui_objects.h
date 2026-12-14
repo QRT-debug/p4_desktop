@@ -36,6 +36,10 @@ typedef struct {
     lv_obj_t * wifiDot_1;
     lv_obj_t * lblSd;
     lv_obj_t * imgWifi;
+    lv_obj_t * blkBili;
+    lv_obj_t * imgBili;
+    lv_obj_t * lblBili;
+    lv_obj_t * glyphPool16;
 } aidogui_screen1_objects_t;
 /* 屏幕对象：通过 aidogui_ui.player 访问，root 是屏幕根对象。 */
 typedef struct {
