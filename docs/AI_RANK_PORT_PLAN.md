@@ -3,6 +3,9 @@
 > 口径：本文指 S31 工程 `sample_project` 的 **国内 AI 产品榜（AICPB · China AI Rankings）**
 > （`components/netapp/src/ai_rank.c` + `components/ui/src/scene_ai_rank.c`，站点 `aicpb.com`）。
 > 同一天刚落地的 HF 开源热榜（`docs/HF_TREND_PORT_PLAN.md`）的骨架直接复用。
+>
+> **2026-12-21 更正**：初版 §3.2 做成了「5 行×4 页」翻页——**作废**。S31 这页是**整页竖向滚动**
+> （2 分节头 + 20 行、原生惯性滚动 + 右侧滚动条），现按 S31 原样改回滚动显示。
 
 ---
 
@@ -16,7 +19,7 @@
 | 解析 | 零 JSON 库：锚点 `"position":` → 其后首个 `"name":"…"`；gzip 用 `esp_rom` 自带 `miniz`（`tinfl_decompress_mem_to_mem`），解压失败自动回退普通请求 | `ai_rank.c:118-311` |
 | 中文名 | S31 面板字库只有 ASCII ⇒ 内置 20 条「中文→英文」映射表（未命中 → `AI PRODUCT #N`），**英文当主行、中文原名当副行** | `ai_rank.c:57-98`、`scene_ai_rank.c:331-364` |
 | 刷新 | WiFi 就绪后等 6s 首拉；成功 **24h** / 失败 30min；NVS 缓存 `data_cache("ai")`（~2.7KB）；成功后 `gen++` 让 UI 感知 | `ai_rank.c:315-399` |
-| 页面 | 800×480 单页**垂直滚动**：2 个分节头（WEBSITE / BY VISITS、APP / BY MAU）+ 20 行（行高 104 = 序号框 60 + 英文 24 + 中文 18 + 口径 20）+ 右侧滚动条；左上返回、右上刷新、底部 `AICPB.COM / SWIPE TO SCROLL` + `UPD` | `scene_ai_rank.c:217-321` |
+| **页面** | **800×480 单页垂直滚动**：2 个分节头（WEBSITE / BY VISITS、APP / BY MAU）+ 20 行（行高 104 = 序号框 60 + 英文 24 + 中文 18 + 口径 20）+ 右侧滚动条；左上返回、右上刷新、底部 `AICPB.COM / SWIPE TO SCROLL` + `UPD`；**无分页、无翻页钮、无进度方块** | `scene_ai_rank.c:217-321` |
 | 配色 | 深色终端绿：底 `#0E1412` 字 `#B9D4C0` 暗 `#6E8577` 线 `#24342A` 框 `#151D18` 强调 `#4FD08A` | `scene_ai_rank.c:61-70` |
 | 踩过的坑 | 刷新只改文字不重建；`build` 时 `lv_obj_clean` 后必须清空静态指针（否则野指针崩溃）；中文按 UTF-8 边界截断；`font_covers()` 判缺字降级 `-` | `scene_ai_rank.c:117-169, 223-230` |
 
@@ -52,10 +55,11 @@ dateModified: 数据集 2026-07-08 ; 两份 ItemList "Jun 2026"
 |---|---|---|
 | TLS 串行闸 | `components/net_gate` 已落地，bili + hf 共用 | ai 直接接进同一把闸（第 3 个 HTTPS 任务），首拉错峰 **5s / 10s / 15s** |
 | 数据层模板 | `components/net_hf`（PSRAM 缓冲 + 静态快照 + 互斥 + **NVS blob 缓存** `namespace "hf"` + 任务栈 8192） | `net_ai` 照它写；缓存 blob 从 S31 的 `data_cache("ai")` 换成同样的 NVS 写法（namespace `"ai"`） |
-| 页面模板 | `components/ui_hf`（`lv_layer_top` 全屏页、5 行×88 槽预建、`set_text_if_changed`、10 进度方块、左右滑翻页、底滑返回、`lv_timer` 500ms 轮询） | `ui_ai` 直接照抄外壳，只换内容与页数 |
-| **中文字库** | `ui_fonts` cn18 链共 **3,879 个码位**（GB2312 一级 + 标点），16px 池 `glyphPool16` 已有「榜」 | ★ 实测今天 20 条中文名**缺字 0**（含 `｜` `「」` `&`）⇒ **不需要 S31 的映射表**，中文原名可直接显示；`font_covers()` 仍留作保护 |
-| 页面字号 | 中文字库只有 **18px** 一档（cn18）；英文有 Montserrat 14/16/18/20/22/24/28 | 中文主行只能是 18px；英文副行用 Montserrat 16；序号 Montserrat 24 |
+| 页面模板 | `components/ui_hf`（`lv_layer_top` 全屏页、槽预建、`set_text_if_changed`、`lv_timer` 500ms 轮询、底滑返回、左上返回、右上刷新） | `ui_ai` 外壳照抄；**内容区按 S31 改成滚动容器**（HF 的分页/翻页钮/进度方块不搬） |
+| **中文字库** | `ui_fonts` cn18 链共 **3,879 个码位**（GB2312 一级 + 标点），16px 池 `glyphPool16` 已有「榜」 | ★ 实测今天 20 条中文名**缺字 0**（含 `｜` `「」` `&`）⇒ **不需要 S31 的映射表当主行**，中文原名可直接显示；`font_covers()` 仍留作保护 |
+| 页面字号 | 中文字库只有 **18px** 一档（cn18）；英文有 Montserrat 14/16/18/20/22/24/28 | 中文主行只能是 18px；英文副行用 Montserrat 16；序号 Montserrat 28 |
 | gzip | P4 IDF `components/esp_rom/include/miniz.h` 提供 `tinfl_decompress_mem_to_mem`（`REQUIRES esp_rom`） | S31 的 gzip 逻辑可原样搬；失败仍自动回退 plain（160KB 缓冲在 PSRAM，随便放） |
+| 触摸 | P4 是电容触摸 + LVGL 9.6 原生滚动（惯性 + 滚动条） | 与 S31 同为 LVGL 9，`lv_obj_set_scroll_dir(VER)` + `LV_SCROLLBAR_MODE_ACTIVE` 直接照搬 |
 | 首页入口 | 画布 `Screen1` 现在 **4 块**：音乐 236 / 开源榜 380 / 热搜 524 / 设置 668（120×120 @y=326，gap 24，居中） | 加第 5 块要重排为 **164 / 308 / 452 / 596 / 740** + 改 AiDoGUI 画布 + 重导出；详见 §3.3 |
 | 固件/内存基线 | 固件 **3,557,648 B**（app 分区 6MB）；`internalDMA` 26KB / min 5KB；PSRAM 余 ~25MB；NVS 分区 24KB（bili 1.1KB + hf 1.3KB） | 增量估算见 §5 |
 
@@ -76,30 +80,39 @@ dateModified: 数据集 2026-07-08 ; 两份 ItemList "Jun 2026"
 - 周期：成功 24h / 失败 30min；首拉等 **15s**（排 bili 5s、hf 10s 之后）；fetch 外套 `net_gate_take(120000)` / `net_gate_give()`（与 bili、hf 共用）。
 - 任务栈 8192，`s_tmp` 等大结构放静态（`net_hf` 同款）；`REQUIRES esp_http_client mbedtls net net_gate nvs_flash esp_rom`。
 
-### 3.2 页面层 `components/ui_ai/`（新建，约 450 行，外壳照 `ui_hf_page.c`）
+### 3.2 页面层 `components/ui_ai/`（新建，约 450 行；**按 S31 原样：整页竖向滚动**）
 
-**版面（1024×600，终端绿，5 行/页 × 4 页）**——上图即按此画。20 条 = 网站榜 2 页 + App 榜 2 页：
+**版面（1024×600，终端绿）**——上方线框即按此画：
 
 ```
+固定头部（不随滚动）：
 y6     [<] 返回 46×28 @32
-y36    AI PRODUCTS / CN (Montserrat 24)     DATA Jun 2026 (14)  OK/ERR (14 @888)  [↻ 44×30 @948]
-y84    分节标题（随页切换）：WEBSITE / BY VISITS — TOP 10   ⇄   APP / BY MAU — TOP 10
-y108   分隔线
-y116   5 行 × 88：
-         [ 62×62 框：底色 #1B2733 + 圆心 #01 (Montserrat 24, #4FD08A) ]
-         x80 主行：中文产品名（cn18 18px, #B9D4C0）
-         x80 副行：英文映射名/口径（Montserrat 16, #6E8577）
-         x80 标签：WEB / VISITS  或  APP / MAU（Montserrat 14, #6E8577）
-         行末 1px 线 #24342A
-y568   10 个进度方块（对应当前榜单 10 条，本页 5 个填充） + 页码 WEB 1/2 (14) + AICPB.COM / MONTHLY (14)
-y560   [‹] [›] 翻页钮 44×30 @888,936（左右滑屏也可翻页：位移 >40px 且横向为主，同 HF 页）
+y36    AI PRODUCTS / CN (Montserrat 24)     DATA Jun 2026 (14, 右对齐到 992)   OK/ERR (14 @888)   [↻ 44×30 @948]
+y108   分隔线 32→992
+
+滚动视口（x=0, y=112, w=1024, h=436 → 到 548；pad_right 14 留给滚动条）：
+  分节头 1  y=0   (高 52)：WEBSITE / BY VISITS（Montserrat 20, #4FD08A） + 细线
+  10 行     行高 92，共 920：
+      [62×62 框 @x32, #1B2733，框内 #01 Montserrat 28 #4FD08A]
+      x=112：主行 中文产品名（cn18 18px, #B9D4C0） @+8
+             副行 英文映射名（Montserrat 16, #6E8577） @+34（空则不写）
+             标签 WEB / VISITS 或 APP / MAU（Montserrat 14, #6E8577） @+58
+      行末细线 32→980
+  分节头 2  APP / BY MAU + 10 行（同样 920）
+  ⇒ 内容总高 ≈ 1956，一屏约 4.7 行（底部露出半行当滚动提示）
+  右侧滚动条：宽 8，色 #6E8577（opa 80），圆角 4，ACTIVE
+
+固定页脚（不随滚动，位于手势带之上）：
+y560   AICPB.COM / SWIPE TO SCROLL（14, #6E8577）@32     UPD MM-DD HH:MM（14，右对齐到 992）
+       （底 20px 是 ui_back_gesture 的手势带：底部上划返回）
 ```
 
-- **行槽预建** `s_slot[5]`，翻页/刷新/定时轮询只改文字 → 不重建对象（S31 铁律）。
-- 平移映射：`page 0→web[0..4]`、`1→web[5..9]`、`2→app[0..4]`、`3→app[5..9]`；翻页循环 4 页。
-- 状态字段：`DATA Jun 2026` / `OK | ERR <http> | .. | --` / `UPD MM-DD HH:MM`（`updated` 来自本机时刻，同 S31）。
-- 左右滑翻页、底滑返回（`ui_back_gesture_attach(root, cb)` 随 root 删除）、左上返回、右上刷新（`ai_rank_refresh_now()`）——与 HF 页同款代码。
+- **容器**：`lv_obj_create(root)`，`lv_obj_set_scroll_dir(VER)`、`LV_SCROLLBAR_MODE_ACTIVE`、透明底、无边框、pad 0、`pad_right 14`（滚动条画在 padding 区，同 S31 `scene_ai_rank.c:281-295`）；子对象手动 `lv_obj_set_pos` 定位（不依赖 flex，同 S31）。
+- **全部预建**：2 分节头 + 20 行（22 组）在 `page_build()` 一次建完；`fill_list()` 只改文字（`set_text_if_changed`）；`timer 500ms` 轮询 `count/state/gen` 变化才 `fill_list()`；**数据变化绝不清空/重建，滚动位置自动保留**。条数不足 10 时 `clear_row()` 清文字（同 S31 `scene_ai_rank.c:389-407`）。
+- 头部 `DATA Jun 2026`、状态 `OK | ERR <http> | .. | --`、`UPD MM-DD HH:MM`（本机时刻）。
+- 左上返回、右上刷新（`ai_rank_refresh_now()`）、**底部上划返回**（`ui_back_gesture_attach(root, cb)`，随 root 删除）——与 HF 页同款。
 - 缺字保护：中文名先 `utf8_trunc` 再 `font_covers`，不覆盖则显示 `-`（今天实测 0 缺字，纯保险）。
+- 和分页版的差别（已删）：没有翻页钮、没有左右滑翻页、没有 10 个进度方块——S31 本来就没有。
 - `CMakeLists.txt`：`REQUIRES lvgl net_ai ui_fonts ui_back_gesture espressif__esp_lvgl_adapter`。
 
 ### 3.3 入口：首页第 5 块（AiDoGUI 画布 `D:\p4\ui`）
@@ -120,17 +133,17 @@ y560   [‹] [›] 翻页钮 44×30 @888,936（左右滑屏也可翻页：位移
 
 ### 3.4 模拟器 `p4_sim_ai`
 
-`sim/main_ai.c`（假数据 = 今天实测 20 条）+ `sim/CMakeLists.txt` 新目标 `p4_sim_ai`（编 `ui_ai_page.c` + `ui_back_gesture.c` + cn18 五件套），`--shot` 出 BMP → 转 `design/ai_page_sim.png` 供看版面。不烧板先把 4 页都盯一遍。
+`sim/main_ai.c`（假数据 = 今天实测 20 条）+ `sim/CMakeLists.txt` 新目标 `p4_sim_ai`（编 `ui_ai_page.c` + `ui_back_gesture.c` + cn18 五件套），`--shot` 出 BMP → 转 `design/ai_page_sim.png` 供看版面（首屏应看到分节头 1 + 4.7 行 + 滚动条）。
 
 ---
 
 ## 4. 分步实施
 
-1. **页面 + 模拟器**（假数据）：`ui_ai` + `p4_sim_ai`，`--shot` 调行距/字号（中文 18px 主行会不会偏小），确认 4 页、分节标题切换、翻页、进度方块。
+1. **页面 + 模拟器**（假数据）：`ui_ai` + `p4_sim_ai`，`--shot` 看首屏（分节头/行距/字号/滚动条/半行提示），再滚到 APP 分节确认第二段。
 2. **数据层**：`net_ai`（gzip+解析+NVS 缓存+net_gate），先只做编译验证。
 3. **画布**：AiDoGUI 改 5 块 → 用户接受 → 导出同步 `generated/ui_p4`。
 4. **接线**：`main.c` 绑定 + `ai_start()` + CMake。
-5. **构建 + 烧录 + 串口验证**：`ai_rank: gzip 27308 -> 121722` → `parsed web=10 app=10, #1 豆包… / 豆包…`；复位看 `cache hit`；页面 `ui_ai: page built / hidden`；`net gate timeout` 不出现；读 `internalDMA`。
+5. **构建 + 烧录 + 串口验证**：`ai_rank: gzip 27308 -> 121722` → `parsed web=10 app=10, #1 … / …`；复位看 `cache hit`；页面 `ui_ai: page built / hidden`；`net gate timeout` 不出现；读 `internalDMA`；真机滑动确认惯性滚动、底滑返回、滚动位置在刷新后不被重置。
 6. 更新 `docs/UI_BACK_GESTURE.md`（接入清单）、本文档补实施记录、写 `.workbuddy/memory/2026-12-21.md`、提交。
 
 ---
@@ -141,12 +154,13 @@ y560   [‹] [›] 翻页钮 44×30 @888,936（左右滑屏也可翻页：位移
 |---|---|---|
 | TLS 并发 | 3 个 HTTPS 任务（bili / hf / ai）共用 `net_gate`；错峰 5 / 10 / 15s | 实测单次握手 internalDMA min 掉到 5KB（加 HF 后）；串行后峰值不叠加 |
 | 内部 RAM | 新增任务栈 **8192** → 稳态 `internalDMA` 26KB → **约 17~18KB**（估，待实测） | hf 任务 8192 栈上线时稳态 39→26KB；若实测偏低可降到 6144（本任务无大栈变量） |
-| PSRAM | +32KB +160KB = **+192KB** | 余 25MB，无压力 |
+| PSRAM | 数据缓冲 +32KB +160KB = **+192KB**；页面对象约 22 组（~130 个 LVGL 对象，同 S31） | 余 25MB，无压力 |
 | Flash | 新增代码 ~10–14KB，**无新字库**；3,557,648 → **≈3.57MB** | app 分区 6MB，余 ~2.4MB |
 | NVS | +~2.7KB（namespace `"ai"`） | 24KB 分区：bili 1.1 + hf 1.3 + ai 2.7 ≈ 5.1KB + 开销，够 |
 | gzip | P4 `esp_rom` 有 miniz；若 ROM 不提供 → 自动回退 plain（121KB，PSRAM 缓冲 160KB 已备） | `ai_rank.c` 自带 `s_use_gzip=false` 回退分支 |
 | 站点改版 | 纯字符串锚点；锚点消失 → parse fail → 保留旧缓存并标 `ERR` | 今天实测锚点各命中 1 次；解析失败不影响已有缓存 |
-| 语种/长度 | 最长 21 字（cn18 18px ≈ 378px），区域宽 ~700px 足够；仍留 `utf8_trunc` | — |
+| 滚动与手势 | 滚动容器占 y112–548；底部 20px 手势带在其下方，互不重叠；从列表里拖动=滚动，从底边 20px 上划=返回 | 同 S31 的 `SWIPE TO SCROLL`；`ui_back_gesture` 层在 `lv_layer_top` |
+| 语种/长度 | 最长 21 字（cn18 18px ≈ 378px），行文字区宽 ~860px 足够；仍留 `utf8_trunc` | — |
 
 **工作量**：0.5~1 天（HF 页同款外壳，界面层基本照抄，主要时间在画布 5 块重排与上板验证）。
 
@@ -158,8 +172,9 @@ y560   [‹] [›] 翻页钮 44×30 @888,936（左右滑屏也可翻页：位移
 - **访问量数值**：JSON-LD 只有排位+名字，数值在正文表格里；S31 没抓，这里也不抓。
 - AICPB 的其他榜（全球榜等）/ 详情页跳转。
 - 不做 10 条以外的数据、不做 AICPB 的月度历史对比。
+- 不做翻页/进度方块（S31 没有，初版规划里的分页方案已作废）。
 
 待你定（3 件，定了就开工）：
-1. **主行用中文还是英文**：P4 有全量中文字库，我建议 **中文原名当主行（18px）+ 英文映射名当副行（16px）**；要 1:1 照 S31 就反过来（英文 24 主行 + 中文 18 副行）。
+1. **主行用中文还是英文**：P4 有全量中文字库，我建议 **中文原名当主行（18px）+ 英文映射名当副行（16px）**；要 1:1 照 S31 就反过来（英文 24 主行 + 中文 18 副行，映射表照搬）。
 2. **标签**：`AI榜`（S31 首页同款）还是 `国内榜`；它放在「开源榜」和「热搜」之间（顺序 音乐 / 开源榜 / AI榜 / 热搜 / 设置）。
-3. 页面头部口径写 `AICPB.COM / MONTHLY`（今天站点文案是 monthly，S31 当时写的 QUARTERLY）—— 可以吗？
+3. 页脚/页头口径写 `AICPB.COM / SWIPE TO SCROLL` 与 `DATA Jun 2026`（今天的站点文案是 monthly，S31 当时写 QUARTERLY 的 `/ QUARTERLY` 后缀我就不加了）—— 可以吗？
