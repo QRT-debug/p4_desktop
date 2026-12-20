@@ -75,7 +75,7 @@
 | task (`pipeline_tag`) | x=112, y+40，Montserrat_16，暗绿，`null`→`--`，最多 28 字 | 实测最长 18 字，放得下 |
 | 创建时间 | 迷你钟(15×15)+ `MM-DD HH:MM`：钟 @ x=628,y+46；字 @ x=648,y+44，M16 暗绿 | 同 S31 `mk_clock` 的画法（圆+时针/分针两个小 obj，随行一起隐藏） |
 | 点赞 | 图标 @ x=760, y+42，字号 20，红 `#E0443E`；数值 @ x=786, y+44，M18 主绿 | ★ **不用 ♥ 字形**：改 `ui_font_cn18` 的 `"赞"`（GB2312 一级，需在 sim 里确认字库有）；数字 `1.2k / 4.2k` |
-| 下载 | 图标 `LV_SYMBOL_DOWNLOAD`（Montserrat 私有区有，实测 cmap 含 0xF019），M18 暗绿 @ x=856,y+44；数值 @ x=880,y+44，M18 主绿 | `38.9M / 121.8k / 0` |
+| 下载 | 图标 `ui_hf_font_22` 的 `↓`（U+2193，同 S31 用的箭头）@ x=824, y+45，暗绿；数值 @ x=848, y+44，M18 主绿 | `38.9M / 121.8k / 0` |
 | 行分隔线 | x=32, y+86, w=960, 1px，线绿 | 5 行都有（或末行不画） |
 | 进度方块 ×10 | 12×12 @ (32 + i×17, 568)，1px 描边，当前页的 5 个填实 | 同 S31 |
 | 页码 `1/2` | x=224, y=566, M14 | — |
@@ -146,7 +146,7 @@
 | 画布 | 四块重排 **236 / 380 / 524 / 668**（y=326，120×120，gap 24）；顺序：音乐 / **开源榜** / 热搜 / 设置。`blkHF` 底 `#FFD21E`；`symHF` 白色 "HF"（prepare_font_assets 用 arialbd.ttf 出 60px，`custom:ai_ai_font_9e77165c..._ttf_60`，缺字 0）；`lblHF` 开源榜（16px OTF）；`glyphPool16` 文本补成 `音乐设置热搜开源榜` |
 | 导出/同步 | `project_export(c)` → `D:/p4/ui/export` → 同步 `generated/ui_p4`（`ui.h`→`aidogui_ui.h` + sed）；新增 `fonts/ui_font_ai_ai_font_9e77165c..._ttf_60.c`；`aidogui_objects.h` 新增 `blkHF/lblHF/symHF` |
 | 新组件 | `components/net_gate`（TLS 串行闸，照 S31）；`components/net_hf`（hf_trend.c + NVS `namespace "hf"` blob 缓存）；`components/ui_hf`（5 行×2 页终端绿，底滑返回）；`bili_hot.c` 套 `net_gate`；`main.c` 绑 `blkHF`→`hf_open_cb` + `hf_start()` |
-| 字体坑 | ① `NAME_MAX` 与 `<limits.h>` 冲突（编译错）→ 改名 `HF_NAME_MAX`；② ♥/↓ 缺字 → 赞用 cn18「赞」、下载用 `LV_SYMBOL_DOWNLOAD`（sim 截图已确认两字正常） |
+| 字体坑 | ① `NAME_MAX` 与 `<limits.h>` 冲突（编译错）→ 改名 `HF_NAME_MAX`；② ♥/↓ 缺字（Montserrat 与 cn18 都没有 U+2665/U+2193）→ **照 S31 做法**：S31 的 `ui_font_28.c` 头部写着 `--font C:/Windows/Fonts/segoeui.ttf --size 28 --range …,0x2191,0x2193,0x2665`；这边用同一 `lv_font_conv` 生成 `components/ui_hf/fonts/ui_hf_font_22.c`（segoeui.ttf，22px bpp4，`--range 0x2665,0x2193`，仅 2 字形，源 4.2KB），页面上 `♥`(红 `#E0443E`) / `↓`(暗绿) 直接用该字体；sim 放大图已确认 |
 | 模拟器 | `sim/main_hf.c` + 目标 **`p4_sim_hf`**，假数据=2026-12-21 curl 实测 10 条（含 43 字长名截断 `~`、0 下载、+ 新进标记） |
 | 固件 | 3,519,104 → **3,557,360 B（+38,256 B）**；构建 20.3 s |
 | 上板①（无缓存） | COM7 串口：`bili_hot: direct OK 10 items` @11.4s → `hf_trend: fetching` @16.0s → **`hf_trend: OK 10 items, first: deepseek-ai/DeepSeek-V4.1-Flash-1214` @18.1s**；无 `net gate timeout`；用户翻页日志 `ui_hf: page -> 1 / -> 0` 反复正常；40.1s 再次 fetch（点刷新）正常 |

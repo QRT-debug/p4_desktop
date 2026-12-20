@@ -12,12 +12,11 @@
  *   y568 10 个进度方块 + 页码 1/2 + 页脚 + [‹][›] 翻页钮（左右滑也可翻页）
  *
  * ★ 行槽预建，翻页/刷新只改文字与显隐（S31 11-22 崩溃教训：绝不 clean 重建行）
- * ★ 不用 ♥/↓ 字符：Montserrat 无 U+2665/U+2193（cmap 实测）；赞用 cn18 的"赞"，下载用 LV_SYMBOL_DOWNLOAD
+ * ★ ♥/↓ 照 S31：Segoe UI 生成的位图字体 ui_hf_font_22（U+2665 / U+2193）—— Montserrat 无这两个字形
  */
 #include "ui_hf_page.h"
 
 #include "hf_trend.h"
-#include "ui_fonts.h"
 #include "ui_back_gesture.h"
 #include "esp_lv_adapter.h"
 #include "esp_log.h"
@@ -25,6 +24,8 @@
 
 #include <stdio.h>
 #include <string.h>
+
+LV_FONT_DECLARE(ui_hf_font_22);   /* Segoe UI 22px，只含 ♥ U+2665 / ↓ U+2193（照 S31 生成法） */
 
 static const char *TAG = "ui_hf";
 
@@ -495,12 +496,12 @@ static void page_build(void)
         s->clock = mk_clock(s->row, 596, 46, C_DIM);
         s->time_hm = mk_label(s->row, 616, 44, &lv_font_montserrat_16, C_DIM, "");
 
-        /* 赞：cn18 的「赞」字（Montserrat 无 ♥） */
-        mk_label(s->row, 728, 44, &ui_font_cn18, C_HEART, "赞");
+        /* 小红心 + 下载箭头：照 S31 一路 —— Segoe UI 位图字体里的 ♥ U+2665 / ↓ U+2193
+         * （Montserrat 与 cn18 都没有这两个字形；S31 的 ui_font_28 也是 segoeui.ttf 生成的） */
+        mk_label(s->row, 726, 45, &ui_hf_font_22, C_HEART, "\u2665");
         s->likes = mk_label(s->row, 752, 44, &lv_font_montserrat_18, C_FG, "");
 
-        /* 下载：LV_SYMBOL_DOWNLOAD（Montserrat 私有区含） */
-        mk_label(s->row, 824, 44, &lv_font_montserrat_18, C_DIM, LV_SYMBOL_DOWNLOAD);
+        mk_label(s->row, 824, 45, &ui_hf_font_22, C_DIM, "\u2193");
         s->dls = mk_label(s->row, 848, 44, &lv_font_montserrat_18, C_FG, "");
 
         mk_hline(s->row, 0, ROW_H - 2, 960, C_LINE);
