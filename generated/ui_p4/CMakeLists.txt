@@ -23,6 +23,7 @@ SET(SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_24.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_60.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1885f78940c02f57aca72620_ttf_16.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_40.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ui_font_ai_ai_font_1885f78940c02f57aca72620_ttf_20.c"

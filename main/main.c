@@ -16,6 +16,8 @@
 #include "ui_bili_page.h"    /* ★ B站热搜页（独立组件，同样绕开 AiDoGUI） */
 #include "ui_back_gesture.h" /* ★ 底部上滑返回手势 */
 #include "bili_hot.h"        /* ★ B站热搜抓取任务 */
+#include "ui_hf_page.h"      /* ★ 开源 AI 热榜页（HF Trending） */
+#include "hf_trend.h"        /* ★ HF 热榜抓取任务 */
 #include "net_wifi.h"
 #include <stdlib.h>
 #include <time.h>
@@ -58,6 +60,13 @@ static void gesture_player_back(void)
     if (aidogui_ui.screen1.root != NULL && lv_screen_active() == aidogui_ui.player.root) {
         lv_screen_load(aidogui_ui.screen1.root);
     }
+}
+
+/* 首页「开源榜」方块的回调 */
+static void hf_open_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_hf_show_from_cb();
 }
 
 /* 首页「热搜」方块的回调：同 settings_open_cb，必须是 from_cb 版本（回调内已持锁） */
@@ -701,6 +710,12 @@ void app_main(void)
                 lv_obj_add_event_cb(aidogui_ui.screen1.blkBili, bili_open_cb,
                                     LV_EVENT_CLICKED, NULL);
             }
+            if (aidogui_ui.screen1.blkHF != NULL) {
+                /* ★ 2026-12-21：首页「开源榜」方块 → HuggingFace Trending 页 */
+                ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkHF);
+                lv_obj_add_event_cb(aidogui_ui.screen1.blkHF, hf_open_cb,
+                                    LV_EVENT_CLICKED, NULL);
+            }
             /* ★ 底部上划返回（播放页）：播放页 root 是常驻屏，手势层常驻；
              *   首页上滑会被 gesture_player_back 的屏幕判断挡掉，只有播放页才生效。 */
             if (aidogui_ui.player.root != NULL) {
@@ -749,6 +764,8 @@ void app_main(void)
 
     /* B站热搜后台任务：等 WiFi 连上才开抓（任务内部自己等，不阻塞开机） */
     bili_start();
+    /* ★ 2026-12-21：开源 AI 热榜（HF Trending，hf-mirror）—— 与 bili 共用 net_gate 串行 TLS */
+    hf_start();
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);

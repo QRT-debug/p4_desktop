@@ -24,6 +24,7 @@
 #include "freertos/semphr.h"
 #include "sdkconfig.h"
 #include "net_wifi.h"
+#include "net_gate.h"
 
 #ifndef CONFIG_APP_BILI_RELAY
 #define CONFIG_APP_BILI_RELAY ""
@@ -315,7 +316,14 @@ static void bili_task(void *arg)
 
         bili_data_t tmp;
         memset(&tmp, 0, sizeof(tmp));
+        /* ★ 2026-12-21：与 net_hf 共用 TLS 串行闸（一次只允许一个 HTTPS 握手） */
+        bool gate_ok = net_gate_take(120000);
         bool ok = fetch_auto(&tmp);
+        net_gate_give();
+        if (!gate_ok)
+        {
+            ESP_LOGW(TAG, "net gate timeout (proceeded)");
+        }
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (ok)

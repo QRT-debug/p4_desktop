@@ -69,7 +69,7 @@ void ui_comp_i18n_sweep(void)
 void ui_comp_refresh_i18n(void)
 {
     for (ui_comp_context_t * context = i18n_instances; context != NULL && aidogui_i18n_can_refresh(); context = context->i18n_next)
-        if (context->remaining != 0 && context->i18n_epoch != aidogui_i18n_refresh_epoch()) context->refresh_i18n(context);
+        if (context->remaining != 0 && context->objects[0] != NULL && context->i18n_epoch != aidogui_i18n_refresh_epoch()) context->refresh_i18n(context);
 }
 void del_component_child_event_cb(lv_event_t * e)
 {
