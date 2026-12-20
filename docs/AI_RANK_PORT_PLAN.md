@@ -57,7 +57,7 @@ dateModified: 数据集 2026-07-08 ; 两份 ItemList "Jun 2026"
 | 数据层模板 | `components/net_hf`（PSRAM 缓冲 + 静态快照 + 互斥 + **NVS blob 缓存** `namespace "hf"` + 任务栈 8192） | `net_ai` 照它写；缓存 blob 从 S31 的 `data_cache("ai")` 换成同样的 NVS 写法（namespace `"ai"`） |
 | 页面模板 | `components/ui_hf`（`lv_layer_top` 全屏页、槽预建、`set_text_if_changed`、`lv_timer` 500ms 轮询、底滑返回、左上返回、右上刷新） | `ui_ai` 外壳照抄；**内容区按 S31 改成滚动容器**（HF 的分页/翻页钮/进度方块不搬） |
 | **中文字库** | `ui_fonts` cn18 链共 **3,879 个码位**（GB2312 一级 + 标点），16px 池 `glyphPool16` 已有「榜」 | ★ 实测今天 20 条中文名**缺字 0**（含 `｜` `「」` `&`）⇒ **不需要 S31 的映射表当主行**，中文原名可直接显示；`font_covers()` 仍留作保护 |
-| 页面字号 | 中文字库只有 **18px** 一档（cn18）；英文有 Montserrat 14/16/18/20/22/24/28 | 中文主行只能是 18px；英文副行用 Montserrat 16；序号 Montserrat 28 |
+| 页面字号 | 中文字库只有 **18px** 一档（cn18）；英文有 Montserrat 14/16/18/20/22/24（28 未启用） | 中文主行只能是 18px；英文副行用 Montserrat 16；序号用 Montserrat 24 |
 | gzip | P4 IDF `components/esp_rom/include/miniz.h` 提供 `tinfl_decompress_mem_to_mem`（`REQUIRES esp_rom`） | S31 的 gzip 逻辑可原样搬；失败仍自动回退 plain（160KB 缓冲在 PSRAM，随便放） |
 | 触摸 | P4 是电容触摸 + LVGL 9.6 原生滚动（惯性 + 滚动条） | 与 S31 同为 LVGL 9，`lv_obj_set_scroll_dir(VER)` + `LV_SCROLLBAR_MODE_ACTIVE` 直接照搬 |
 | 首页入口 | 画布 `Screen1` 现在 **4 块**：音乐 236 / 开源榜 380 / 热搜 524 / 设置 668（120×120 @y=326，gap 24，居中） | 加第 5 块要重排为 **164 / 308 / 452 / 596 / 740** + 改 AiDoGUI 画布 + 重导出；详见 §3.3 |
@@ -93,7 +93,7 @@ y108   分隔线 32→992
 滚动视口（x=0, y=112, w=1024, h=436 → 到 548；pad_right 14 留给滚动条）：
   分节头 1  y=0   (高 52)：WEBSITE / BY VISITS（Montserrat 20, #4FD08A） + 细线
   10 行     行高 92，共 920：
-      [62×62 框 @x32, #1B2733，框内 #01 Montserrat 28 #4FD08A]
+      [62×62 框 @x32, #151D18，框内 #01 Montserrat 24 #4FD08A]
       x=112：主行 中文产品名（cn18 18px, #B9D4C0） @+8
              副行 英文映射名（Montserrat 16, #6E8577） @+34（空则不写）
              标签 WEB / VISITS 或 APP / MAU（Montserrat 14, #6E8577） @+58
@@ -178,3 +178,34 @@ y560   AICPB.COM / SWIPE TO SCROLL（14, #6E8577）@32     UPD MM-DD HH:MM（14�
 1. **主行用中文还是英文**：P4 有全量中文字库，我建议 **中文原名当主行（18px）+ 英文映射名当副行（16px）**；要 1:1 照 S31 就反过来（英文 24 主行 + 中文 18 副行，映射表照搬）。
 2. **标签**：`AI榜`（S31 首页同款）还是 `国内榜`；它放在「开源榜」和「热搜」之间（顺序 音乐 / 开源榜 / AI榜 / 热搜 / 设置）。
 3. 页脚/页头口径写 `AICPB.COM / SWIPE TO SCROLL` 与 `DATA Jun 2026`（今天的站点文案是 monthly，S31 当时写 QUARTERLY 的 `/ QUARTERLY` 后缀我就不加了）—— 可以吗？
+
+
+---
+
+## 7. 实施记录（2026-12-21 已上板实测）
+
+### 结果
+
+| 项 | 实测 |
+|---|---|
+| 画布 | 五块重排 **164 / 308 / 452 / 596 / 740**（音乐 / 开源榜 / **AI榜** / 热搜 / 设置，120×120 @326，gap 24）；`blkAI` 底 `#4C9AFF`、`symAI` 白 "AI" 60px（`prepare_font_assets` arialbd `characters:"AI"` → `custom:ai_ai_font_9e77165c..._ttf_60`）、`lblAI`「AI榜」；`glyphPool16` → `音乐设置热搜开源榜AI`；用户接受（rev 4）→ 导出 → 同步 `generated/ui_p4`（变动：`aidogui_objects.h` +blkAI/lblAI/symAI、`screens/ui_screen1.c`、16px otf 与 60px ttf 字体、`.aidogui-export.json`） |
+| 新组件 | `components/net_ai`（`ai_rank.c/h`：gzip+JSON-LD 解析、NVS `"ai"` 缓存、net_gate、15s 错峰、24h/30min）；`components/ui_ai`（`ui_ai_page.c/h`：整页滚动 2 分节头+20 行预建、500ms 轻量轮询 `ai_rank_poll_meta`、底滑返回、刷新按钮、左上返回）；`sim/main_ai.c` + 目标 `p4_sim_ai`（`--shot` / `--scroll y`） |
+| 固件 | 3,557,648 → **3,568,800 B（+11,152 B）**；`internalDMA` 静止 **30 KB / min 0 KB**（握手瞬间 <1KB，成功后恢复；加本页前 26 KB / min 5 KB）；`free heap` ≈ 25.5 MB |
+| 上板①（复位后首拉） | COM7：`bili_hot: direct OK 10 items` @7.7s → `hf_trend: OK` @14.6s → **`ai_rank: gzip 27095 -> 121722 bytes` / `parsed web=10 app=10, #1 DeepSeek / Doubao (edition Jun 2026)` @20.7s**；手动刷新再次 27308→121722 @37.1s OK；无 `net gate timeout` |
+| 上板②（复位看缓存） | 1.9s：`hf_trend: cache hit: 10 items` + **`ai_rank: cache hit: web=10 app=10 (Jun 2026, updated 12-21 02:39)`** → 开机即出旧榜 |
+| 页面 | 串口见 `ui_ai: ai page built` / `hidden` 反复正常；模拟器截图 `design/ai_page_sim*.png`（含滚到 APP 分节） |
+| 字号/坑 | ① `lv_font_montserrat_28` 在固件与 sim 均未启用 → 序号改 **24**；② `snprintf("%s", d->month)` 触发 `-Werror=format-truncation` → 用 `%.15s` |
+
+### ★ 上板过程中修掉的两个内存/栈问题（都不是逻辑错，是资源）
+
+1. **TLS + AES-DMA 抢内部 DMA 堆**（首次上板）：hf 报 `ESP_ERR_HTTP_INCOMPLETE_DATA`、ai 报 `ESP_ERR_HTTP_FETCH_HEADER`，底因 `esp-aes: Failed to allocate memory`（P4 AES-DMA 解密一条 TLS record 需要 `AES_MAX_CHUNK_WRITE_SIZE=8KB` 对齐内部 DMA 缓冲 ×输入/输出）。当时 `internalDMA` 19KB/min 0。对策（两件）：
+   - 打开 `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`（本地 sdkconfig，**sdkconfig 被 git 忽略**，换机会话需保持该值）：把 7 个大静态快照挪 PSRAM（`EXT_RAM_BSS_ATTR`）：`bili s_snap`、`hf s_snap/s_tmp`、`ui_hf s_data`、`ai s_snap/s_tmp/s_infl`、`ui_ai s_data`；`.ext_ram.bss` 0x3224 → **0x5d14**。
+   - 量栈水位后缩栈：bili 8192→**6144**（峰值用 4160）、hf 8192→**5120**（3132）、ai 8192→**5120**（3112）→ 内部堆回暖到 30KB。
+2. **`tinfl` 的 10KB 状态结构在栈上**（缩栈后 ai 报 `Stack protection fault` in `ai_rank`）：S31 的 `ai_rank` 栈就是 **12288**（hf 10240 / bili 8192），因为 `tinfl_decompress_mem_to_mem` 把 `tinfl_decompressor`（~10.4KB）放调用者栈上。P4 给不起 12KB 栈 ⇒ 改为直接调底层 **`tinfl_decompress()`**（同 ROM 0x4fc000f8 实现）+ 状态结构 `static EXT_RAM_BSS_ATTR tinfl_decompressor s_infl` 放 PSRAM；封装 `inflate_raw()` 循环喂输入/输出（`TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF`）。之后 ai 栈稳定（水位 2008/5120，无 panic）。
+
+### 已知边界
+
+- `internalDMA min=0`：三次握手共用 `net_gate` 串行，但单次握手+证书验证仍会把内部 DMA 堆压到 <1KB（成功后回 30KB）。**再加第 4 个 HTTPS 任务就很可能复现 esp-aes 失败**；要加就先考虑 `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP` 或把某些内部分配挪 PSRAM，再上。
+- 缺字 0（今天 20 条名全由 cn18 覆盖）；若站点以后出现 cn18 没有的字，主行会降级成英文映射名，副行显示 "-"。
+- 数据无访问量数值（JSON-LD 本来就没有）。
+- `sdkconfig` 的 `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y` 不在仓库里（被忽略），已在上面记录。

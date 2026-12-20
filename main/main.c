@@ -18,6 +18,8 @@
 #include "bili_hot.h"        /* ★ B站热搜抓取任务 */
 #include "ui_hf_page.h"      /* ★ 开源 AI 热榜页（HF Trending） */
 #include "hf_trend.h"        /* ★ HF 热榜抓取任务 */
+#include "ui_ai_page.h"      /* ★ 国内 AI 产品榜页（AICPB） */
+#include "ai_rank.h"         /* ★ 国内 AI 榜抓取任务 */
 #include "net_wifi.h"
 #include <stdlib.h>
 #include <time.h>
@@ -67,6 +69,13 @@ static void hf_open_cb(lv_event_t *e)
 {
     (void)e;
     ui_hf_show_from_cb();
+}
+
+/* 首页「AI榜」方块的回调 */
+static void ai_open_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_ai_show_from_cb();
 }
 
 /* 首页「热搜」方块的回调：同 settings_open_cb，必须是 from_cb 版本（回调内已持锁） */
@@ -716,6 +725,12 @@ void app_main(void)
                 lv_obj_add_event_cb(aidogui_ui.screen1.blkHF, hf_open_cb,
                                     LV_EVENT_CLICKED, NULL);
             }
+            if (aidogui_ui.screen1.blkAI != NULL) {
+                /* ★ 2026-12-21：首页「AI榜」方块 → 国内 AI 产品榜页（AICPB） */
+                ui_player_bind_add_press_feedback(aidogui_ui.screen1.blkAI);
+                lv_obj_add_event_cb(aidogui_ui.screen1.blkAI, ai_open_cb,
+                                    LV_EVENT_CLICKED, NULL);
+            }
             /* ★ 底部上划返回（播放页）：播放页 root 是常驻屏，手势层常驻；
              *   首页上滑会被 gesture_player_back 的屏幕判断挡掉，只有播放页才生效。 */
             if (aidogui_ui.player.root != NULL) {
@@ -766,6 +781,8 @@ void app_main(void)
     bili_start();
     /* ★ 2026-12-21：开源 AI 热榜（HF Trending，hf-mirror）—— 与 bili 共用 net_gate 串行 TLS */
     hf_start();
+    /* ★ 2026-12-21：国内 AI 产品榜（AICPB，aicpb.com）—— 第 3 个 HTTPS 任务，共用 net_gate；首拉错峰 15s */
+    ai_rank_start();
 
     xTaskCreate(net_status_task, "net_status", 4096, NULL, 3, NULL);
     xTaskCreate(clock_task, "clock", 3072, NULL, 2, NULL);

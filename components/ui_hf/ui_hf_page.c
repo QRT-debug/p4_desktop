@@ -20,6 +20,7 @@
 #include "ui_back_gesture.h"
 #include "esp_lv_adapter.h"
 #include "esp_log.h"
+#include "esp_attr.h"
 #include "lvgl.h"
 
 #include <stdio.h>
@@ -69,7 +70,7 @@ static int        s_last_page = -1;
 static int        s_last_count = -1;
 static int        s_last_state = -1;
 static unsigned   s_last_gen;
-static hf_data_t  s_data;      /* 静态快照：不在 LVGL 任务栈上开 1.3KB */
+static EXT_RAM_BSS_ATTR hf_data_t s_data;   /* 静态快照：放 PSRAM（内部 RAM 留给 TLS 握手） */
 
 static void page_build(void);
 static void page_destroy(void);

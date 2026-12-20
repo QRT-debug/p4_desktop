@@ -323,3 +323,31 @@ if(WIN32)
                 "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
                 "$<TARGET_FILE_DIR:p4_sim_hf>")
 endif()
+
+# ---------------------------------------------------------------- 国内 AI 产品榜页模拟器
+# 编 ui_ai_page.c + ui_back_gesture + cn18 五件套；数据用 main_ai.c 里的 2026-12-21 真实榜假数据。
+add_executable(p4_sim_ai
+    main_ai.c
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_ai/ui_ai_page.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/ui_back_gesture.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
+)
+target_include_directories(p4_sim_ai PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_ai/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/net_ai/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_back_gesture/include"
+)
+target_compile_definitions(p4_sim_ai PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_ai PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_ai POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_ai>")
+endif()

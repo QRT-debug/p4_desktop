@@ -19,6 +19,7 @@
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -39,7 +40,7 @@ static const char *TAG = "bili_hot";
 #define BILI_TIMEOUT    12000
 
 static SemaphoreHandle_t s_lock;
-static bili_data_t       s_snap;
+static EXT_RAM_BSS_ATTR bili_data_t s_snap;   /* PSRAM BSS：内部 RAM 留给 TLS/DMA */
 static char             *s_rx;
 static int               s_rx_len;
 static volatile bool     s_force;
@@ -370,7 +371,7 @@ void bili_start(void)
     configASSERT(s_lock != NULL);
     memset(&s_snap, 0, sizeof(s_snap));
     s_snap.state = BILI_INIT;
-    if (xTaskCreate(bili_task, "bili_hot", 8192, NULL, 3, NULL) == pdPASS)
+    if (xTaskCreate(bili_task, "bili_hot", 6144, NULL, 3, NULL) == pdPASS)
     {
         ESP_LOGI(TAG, "bili_hot task started");
     }

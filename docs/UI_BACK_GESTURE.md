@@ -35,6 +35,7 @@ ui_back_gesture_attach(page_root, on_back_cb);
 - 已接入（**全页面**）：
   - `ui_bili_page`（热搜页）√
   - `ui_hf_page`（开源 AI 热榜页）√
+  - `ui_ai_page`（国内 AI 产品榜滚动页）√
   - `ui_settings` 设置主页 + 可用网络扫描页 √
   - `player/spectrum_page.c` 频谱页 √ —— 弹一次建一次，`show(true)` 时 `enable(true)`、`show(false)` 时 `enable(false)` 后随 root 异步删除清掉。
   - `main.c` 播放页（`aidogui_ui.player.root`）√ —— 常驻屏：手势层常驻，回调里先判 `spectrum_page_visible()`（开着就关频谱），再判 `lv_screen_active()==player.root` 才回首页，所以首页上滑是空操作。

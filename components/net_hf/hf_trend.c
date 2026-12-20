@@ -25,6 +25,7 @@
 #include "esp_http_client.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -45,7 +46,7 @@ static const char *TAG = "hf_trend";
 #define HF_NVS_KEY        "snap"
 
 static SemaphoreHandle_t s_lock;
-static hf_data_t  s_snap;
+static EXT_RAM_BSS_ATTR hf_data_t s_snap;
 static char      *s_rx;
 static int        s_rx_len;
 static volatile bool s_force;
@@ -287,7 +288,7 @@ static bool fetch_once(hf_data_t *out)
 
 /* ---------------- 刷新任务 ---------------- */
 
-static hf_data_t s_tmp;   /* 单任务用：不放任务栈（P4 内部 RAM 紧，栈 8192 即可） */
+static EXT_RAM_BSS_ATTR hf_data_t s_tmp;   /* 单任务用：不放任务栈（P4 内部 RAM 紧，栈 8192 即可） */
 
 static void hf_task(void *arg)
 {
@@ -399,7 +400,7 @@ void hf_start(void)
         s_snap.state = HF_STATE_INIT;
     }
 
-    if (!s_task_started && xTaskCreate(hf_task, "hf_trend", 8192, NULL, 3, NULL) == pdPASS)
+    if (!s_task_started && xTaskCreate(hf_task, "hf_trend", 5120, NULL, 3, NULL) == pdPASS)
     {
         s_task_started = true;
         ESP_LOGI(TAG, "hf task started (hf-mirror, 1h)");
