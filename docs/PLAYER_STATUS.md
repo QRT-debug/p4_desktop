@@ -116,3 +116,10 @@
 - 最终方案：底栏**中间整块不加任何提示**，只留 `LOCAL LIBRARY · SD CARD`（左）与 `ESP32-P4 · 1024 × 600`（右）；`components/ui_player/ui_player_bind.c` 删除键帽组、中文提示块和不再使用的 `text_w()`；`ui_pl_cn_11/13/15.c` 还原到原提交（曾临时补 8 个汉字，已回退）。网页稿保留键盘提示（网页里 Space/←→/M 是真快捷键）。
 - 新增可复现工具 `tools/gen_player_fonts.py`（lv_font_conv 生成 `components/ui_player/fonts/web/ui_pl_*.c`，子集 = 曲目字 + `本地文件播放暂停切歌静音封面、`）。
 - 上一次烧录在 37.1% 被中断；这次完整重烧：构建 15.6s + 烧录 50.4s（Hash verified）。固件 **5,773,920 B（91.77%，余 505KB）**，启动日志 `web player built` / `player page up, spectrum tap armed` / `volume restored: 30%`，无 panic。模拟器截图 `design/sim_uiplayer_footer.png`。
+
+## 2026-12-26: load queue and track info without pressing play
+
+- Symptom: entering the player page, the UP NEXT queue and SPECS/title were empty until Play was pressed once.
+- Cause: track scan only ran inside player_task when a play request existed. Before playback s_scanned was false, board_diag_player_current_track() returned false, and the main 250ms poll fell into set_song(NULL,-1,0), which also skipped filling the queue and metadata.
+- Fix: components/board/board_diag_player.c player_task now runs scan_tracks() once in the background as soon as the SD card is mounted (auto_scan_tried, reset on remount; an empty card does not rescan every 50ms). The play-request path still calls scan_tracks() as fallback. After the scan, s_scanned=true and s_cur=0, so the 250ms poll fills TRACK 01/N, title/artist/path, SPECS, FILE size and all 13 queue rows before any playback.
+- Board verification (reset, no touch, 14s serial capture): after SD mount at ~9.0s, log shows "扫描到 13 首 wav" at ~9.35s without any button press; no panic. Firmware 5,773,920 B (91.77% of 6MB, 505KB free).

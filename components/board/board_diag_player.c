@@ -305,14 +305,23 @@ static void stream_wav(const char *path, int idx)
 static void player_task(void *arg)
 {
     (void)arg;
+    bool auto_scan_tried = false;   /* 每次挂载后自动扫一次曲目表（不点播放也要填歌单/基本信息） */
     for (;;) {
         /* ★ SD 从"未挂载"恢复 ⇒ 曲目表作废，下次播放重新扫描（换卡/加歌不必重启） */
         const bool now_mounted = board_sd_mounted();
         if (now_mounted && !s_last_mounted) {
             s_scanned = false;
+            auto_scan_tried = false;
             ESP_LOGI(TAG, "SD 重新挂载，曲目表作废（下次播放重扫）");
         }
         s_last_mounted = now_mounted;
+
+        /* ★ 2026-12-26：进播放页不点播放也要显示歌单/基本信息 → 挂上卡就后台扫一次。
+         *   只试一次（空卡不反复扫目录）；播放请求仍保留 scan_tracks() 每次兜底。 */
+        if (now_mounted && !s_scanned && !auto_scan_tried) {
+            auto_scan_tried = true;
+            scan_tracks();
+        }
 
         if (s_req >= 0) {
             scan_tracks();                       /* 第一次播放前扫一遍（SD 这时才挂上） */
