@@ -94,3 +94,11 @@
   - 非活动屏直接 return（首页时不再后台空算）；`audio_fft_task` 在 `UI_USE_AIDO_PLAYER=1` 下跳过无人使用的 `spectrum_gen_step_bands4`。
 - 修复后实测：`render: avg 0.55~0.60 ms / max 1.3~2.2 ms / 50 fps`，`fps: 102-103 frames/2s | instant=52 fps | avg gap 19 ms | max gap 22-23 ms | worst 43-45 fps`（50Hz 定时器上限）。画面经真机 framebuffer 截图确认 24 柱渐变、网格、峰值帽、橙 accent 帽均正常。
 - 固件 5,791,424 B（6MB 的 92.05%，余 488 KB）。启动日志正常（web player built / player page up / volume restored 30%，无 panic）。
+
+## 2026-12-26（模拟器已验，尚未烧板）：小字上提 + 小频谱 180×64 + 歌单可滑无滑条
+
+- 字号（`components/ui_player/ui_player_bind.c`）：9/10/11px 统一上提——`50 Hz / 8 kHz`、`NO ARTWORK` → mono 11；分区标题（TRACK/SIGNAL/NOW PLAYING/UP NEXT/SPECTRUM/LOCAL AUDIO）、SPECS 列名、`0/12 TRACKS` → 新增 `ui_pl_disp_12`（Bahnschrift 12，ASCII+·×）；SPECS 数值、进度时间 → mono 13；歌单歌名 cn 15 / 歌手 cn 13 / 序号与时长 mono 11；路径、底栏中文提示、`← →` 键帽 → cn 13；`SPACE / M` 键帽 mono 11，键帽框高 15→17。`C_FAINT #75736e→#8a8883`（对比 4.13→5.53:1）。
+- 小频谱 180×48 → 180×64：`BAR_H_MAX 38→54`（=H-10）、`BAR_BASE_Y 46→62`（=H-2）、网格按 maxH 25/50/75% 计算（`lroundf(BASE - MAX*k/4)`）；canvas 缓冲 23,040B 仍放 PSRAM BSS；`SIGNAL` y460→442、`SPECTRUM ↗` 按钮 (104,439,100,20)、meter (24,465)，`50 Hz / 8 kHz` y534。比例依据：网页桌面版 236×88（0.373）→180×67→取 8 网格 64；细长比与桌面网页同档。
+- 歌单：`s_qlist` 加 `LV_OBJ_FLAG_SCROLLABLE`、`LV_DIR_VER`、`LV_SCROLLBAR_MODE_OFF`（无滑条）；`ui_player_bind_set_song` 曲目变时 `lv_obj_scroll_to_view(row, LV_ANIM_ON)` 自动把当前行滚入视野（不打断手势）。12 行内容高 588 > 视口 467。
+- 模拟器 `sim/main_uiplayer.c`：demo 12 首 + 元信息/播放态/进度/48 bins 动态包络；`--shot <bmp>` 1.6s 截图退出、`--track <0..11>` 指定当前曲目（测自动滚动）、`--song` 仍可。已实测拖动：上滑列表滚出后续曲目，无滑条，行点击区分滚动/点击；截图 `design/sim_uiplayer_after.png`、`sim_uiplayer_scroll.png`、`sim_uiplayer_drag_crop.png`。
+- 未做/待办：板子未构建未烧录；`design/web_player.html` 与 `p4_sim_webplayer` 仍是旧字号/48px 版。

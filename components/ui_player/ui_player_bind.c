@@ -30,6 +30,7 @@
 LV_FONT_DECLARE(ui_player_song_28);
 LV_FONT_DECLARE(ui_pl_disp_10);
 LV_FONT_DECLARE(ui_pl_disp_11);
+LV_FONT_DECLARE(ui_pl_disp_12);
 LV_FONT_DECLARE(ui_pl_disp_15);
 LV_FONT_DECLARE(ui_pl_disp_21);
 LV_FONT_DECLARE(ui_pl_disp_28);
@@ -52,7 +53,7 @@ LV_FONT_DECLARE(ui_pl_cn_15);
 #define C_BG        0x0b0c0e
 #define C_TEXT      0xecebe6
 #define C_MUTED     0x9a9791
-#define C_FAINT     0x75736e
+#define C_FAINT     0x8a8883
 #define C_ACCENT    0xff5a26
 #define C_DD        0xcfcdc7
 #define C_ITEM_T    0xc9c7c1
@@ -61,10 +62,10 @@ LV_FONT_DECLARE(ui_pl_cn_15);
 #define OPA_LINE   19
 #define OPA_STRONG 36
 
-#define BAR_H_MAX 38
-#define BAR_BASE_Y 46
+#define BAR_H_MAX 54     /* SIG_H - 10：顶部 10px 留给峰值帽 */
+#define BAR_BASE_Y 62    /* 基线：SIG_H - 2 */
 #define SIG_W     180
-#define SIG_H     48
+#define SIG_H     64
 
 static const char *TAG = "ui_player";
 static lv_obj_t *s_root;
@@ -298,11 +299,11 @@ static void sig_canvas_draw(void)
         s_sig_buf[i] = bg;
     }
 
-    /* 25/50/75% 网格线（与原先 hline opa 13 一致） */
-    static const int gy[3] = { 18, 28, 37 };
+    /* 25/50/75% 网格线（按 maxH 等分；与原先 hline opa 13 一致） */
     const uint16_t grid = rgb565_of(mixc(C_BG, 0xffffff, 13.0f / 255.0f));
-    for (int k = 0; k < 3; k++) {
-        uint16_t *row = s_sig_buf + gy[k] * SIG_W;
+    for (int k = 1; k <= 3; k++) {
+        const int gy = (int)lroundf((float)BAR_BASE_Y - (float)BAR_H_MAX * (float)k / 4.0f);
+        uint16_t *row = s_sig_buf + gy * SIG_W;
         for (int x = 0; x < SIG_W; x++) row[x] = grid;
     }
     /* 基线 y=46（原 opa 31） */
@@ -374,7 +375,7 @@ static void bars_tick(lv_timer_t *t)
         if (h > 0 && h < 2) h = 2;
         if (h > BAR_H_MAX) h = BAR_H_MAX;
         const int capvis = (s_pk[i] > 0.05f);
-        int cy = (int)lroundf(43.0f - s_pk[i] * BAR_H_MAX);
+        int cy = (int)lroundf((float)(BAR_BASE_Y - 3) - s_pk[i] * (float)BAR_H_MAX);
         if (cy < 0) cy = 0;
         const int acc = (s_playing && i == max_i);
 
@@ -450,14 +451,14 @@ static void queue_make_row(int idx)
 
     char idxs[8];
     snprintf(idxs, sizeof(idxs), "%02d", idx + 1);
-    s_q[idx].idx = txt(row, idxs, &ui_pl_mono_10, C_FAINT, 12, 18, 0, LV_TEXT_ALIGN_LEFT);
-    s_q[idx].title = txt(row, "", &ui_pl_cn_13, C_ITEM_T, 48, 5, 152, LV_TEXT_ALIGN_LEFT);
+    s_q[idx].idx = txt(row, idxs, &ui_pl_mono_11, C_FAINT, 12, 17, 0, LV_TEXT_ALIGN_LEFT);
+    s_q[idx].title = txt(row, "", &ui_pl_cn_15, C_ITEM_T, 48, 4, 152, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_height(s_q[idx].title, 19);
     lv_label_set_long_mode(s_q[idx].title, LV_LABEL_LONG_DOT);
-    s_q[idx].artist = txt(row, "", &ui_pl_cn_11, C_FAINT, 48, 24, 152, LV_TEXT_ALIGN_LEFT);
+    s_q[idx].artist = txt(row, "", &ui_pl_cn_13, C_FAINT, 48, 23, 152, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_height(s_q[idx].artist, 18);
     lv_label_set_long_mode(s_q[idx].artist, LV_LABEL_LONG_DOT);
-    s_q[idx].dur = txt(row, "", &ui_pl_mono_10, C_FAINT, 205, 18, 34, LV_TEXT_ALIGN_RIGHT);
+    s_q[idx].dur = txt(row, "", &ui_pl_mono_11, C_FAINT, 205, 17, 34, LV_TEXT_ALIGN_RIGHT);
 }
 
 void ui_player_bind_queue_set_row(int idx, const char *name, uint32_t dur_ms)
@@ -667,6 +668,10 @@ void ui_player_bind_set_song(const char *name, int idx, int total)
     if (eff_idx != s_cur) {
         s_cur = eff_idx;
         queue_restyle();
+        /* 切歌（点歌单 / 上一首 / 下一首）后把当前行滚进可视区，但不打断用户自己的手势 */
+        if (s_qlist != NULL && s_cur >= 0 && s_cur < QMAX && s_q[s_cur].row != NULL) {
+            lv_obj_scroll_to_view(s_q[s_cur].row, LV_ANIM_ON);
+        }
     }
 }
 
@@ -810,9 +815,9 @@ static void build_screen(lv_obj_t *scr)
     lv_obj_t *l = txt(scr, "P4", &ui_pl_disp_15, C_TEXT, 45, 19, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
     vline(scr, 81, 21, 13, OPA_STRONG);
-    l = txt(scr, "LOCAL AUDIO", &ui_pl_disp_11, C_MUTED, 96, 21, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "LOCAL AUDIO", &ui_pl_disp_12, C_MUTED, 96, 21, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
-    l = txt(scr, "WAV · 48 kHz · 16-bit", &ui_pl_mono_11, C_FAINT, 787, 21, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "WAV · 48 kHz · 16-bit", &ui_pl_mono_12, C_FAINT, 780, 21, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 0);
     s_clock = txt(scr, "--:--", &ui_pl_mono_13, C_MUTED, 958, 20, 42, LV_TEXT_ALIGN_RIGHT);
     set_ls(s_clock, 0);
@@ -823,7 +828,7 @@ static void build_screen(lv_obj_t *scr)
     vline(scr, 754, 56, 504, OPA_LINE);
 
     /* ---------------- 左栏 0..220 ---------------- */
-    l = txt(scr, "TRACK", &ui_pl_disp_11, C_MUTED, 24, 72, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "TRACK", &ui_pl_disp_12, C_MUTED, 24, 72, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
     s_idx_big = txt(scr, "--", &ui_pl_disp_84, C_TEXT, 24, 97, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(s_idx_big, -2);
@@ -837,9 +842,9 @@ static void build_screen(lv_obj_t *scr)
         const int y0 = 204, rh = 23;
         hline(scr, 24, y0, 180, OPA_LINE);
         for (int i = 0; i < 5; i++) {
-            l = txt(scr, k[i], &ui_pl_disp_11, C_FAINT, 24, y0 + i * rh + 4, 0, LV_TEXT_ALIGN_LEFT);
+            l = txt(scr, k[i], &ui_pl_disp_12, C_FAINT, 24, y0 + i * rh + 4, 0, LV_TEXT_ALIGN_LEFT);
             set_ls(l, 1);
-            l = txt(scr, v[i], &ui_pl_mono_12, C_DD, 104, y0 + i * rh + 4, 100, LV_TEXT_ALIGN_RIGHT);
+            l = txt(scr, v[i], &ui_pl_mono_13, C_DD, 100, y0 + i * rh + 4, 104, LV_TEXT_ALIGN_RIGHT);
             set_ls(l, 0);
             if (i == 1) s_rate_dd = l;
             else if (i == 2) s_depth_dd = l;
@@ -849,24 +854,24 @@ static void build_screen(lv_obj_t *scr)
         }
     }
 
-    /* SIGNAL 区（y460） */
-    l = txt(scr, "SIGNAL", &ui_pl_disp_11, C_MUTED, 24, 460, 0, LV_TEXT_ALIGN_LEFT);
+    /* SIGNAL 区：整块上移给 64px 高的小频谱腾位（原 y460） */
+    l = txt(scr, "SIGNAL", &ui_pl_disp_12, C_MUTED, 24, 442, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
     {
         /* SPECTRUM ↗ 入口按钮（视觉 + 可点） */
-        lv_obj_t *btn = mk_obj(scr, 117, 457, 94, 20);
+        lv_obj_t *btn = mk_obj(scr, 104, 439, 100, 20);
         lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(btn, cb_spec, LV_EVENT_CLICKED, NULL);
         lv_obj_set_style_radius(btn, 6, 0);
-        lv_obj_t *bt = txt(btn, "SPECTRUM", &ui_pl_disp_11, C_MUTED, 6, 4, 0, LV_TEXT_ALIGN_LEFT);
+        lv_obj_t *bt = txt(btn, "SPECTRUM", &ui_pl_disp_12, C_MUTED, 5, 3, 0, LV_TEXT_ALIGN_LEFT);
         set_ls(bt, 1);
-        lv_obj_t *bi = txt(btn, "↗", &ui_pl_cn_13, C_MUTED, 78, 1, 0, LV_TEXT_ALIGN_LEFT);
+        lv_obj_t *bi = txt(btn, "↗", &ui_pl_cn_13, C_MUTED, 83, 1, 0, LV_TEXT_ALIGN_LEFT);
         (void)bi;
     }
 
     /* 24 柱小频谱：单张 canvas（网格/基线/柱/峰值帽一次画完） */
     {
-        lv_obj_t *meter = mk_obj(scr, 24, 481, SIG_W, SIG_H);
+        lv_obj_t *meter = mk_obj(scr, 24, 465, SIG_W, SIG_H);
         lv_obj_add_flag(meter, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(meter, cb_spec, LV_EVENT_CLICKED, NULL);
         for (int i = 0; i < MN; i++) {
@@ -893,9 +898,9 @@ static void build_screen(lv_obj_t *scr)
         lv_obj_add_flag(s_sig_cv, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(s_sig_cv, cb_spec, LV_EVENT_CLICKED, NULL);
         sig_canvas_draw();                   /* 首帧：背景 + 网格 + 基线 */
-        l = txt(scr, "50 Hz", &ui_pl_mono_9, C_FAINT, 24, 535, 0, LV_TEXT_ALIGN_LEFT);
+        l = txt(scr, "50 Hz", &ui_pl_mono_11, C_FAINT, 24, 534, 0, LV_TEXT_ALIGN_LEFT);
         set_ls(l, 0);
-        l = txt(scr, "8 kHz", &ui_pl_mono_9, C_FAINT, 144, 535, 60, LV_TEXT_ALIGN_RIGHT);
+        l = txt(scr, "8 kHz", &ui_pl_mono_11, C_FAINT, 144, 534, 60, LV_TEXT_ALIGN_RIGHT);
         set_ls(l, 0);
     }
 
@@ -920,13 +925,13 @@ static void build_screen(lv_obj_t *scr)
         lv_obj_set_style_border_opa(o2, 128, 0);
         lv_obj_t *tick = box(cov, 76, 56, 2, 3, 1, C_FAINT, 128);
         (void)tick;
-        l = txt(cov, "NO ARTWORK", &ui_pl_mono_9, C_FAINT, 0, 94, 154, LV_TEXT_ALIGN_CENTER);
+        l = txt(cov, "NO ARTWORK", &ui_pl_mono_11, C_FAINT, 0, 93, 154, LV_TEXT_ALIGN_CENTER);
         set_ls(l, 1);
     }
 
     /* meta */
     box(scr, 431, 76, 6, 6, LV_RADIUS_CIRCLE, C_ACCENT, 255);
-    l = txt(scr, "NOW PLAYING", &ui_pl_disp_11, C_MUTED, 446, 72, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "NOW PLAYING", &ui_pl_disp_12, C_MUTED, 446, 72, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
 
     s_title = txt(scr, "Two Different Worlds", &ui_pl_disp_28, C_TEXT, 431, 97, 291, LV_TEXT_ALIGN_LEFT);
@@ -938,14 +943,14 @@ static void build_screen(lv_obj_t *scr)
     lv_label_set_long_mode(s_artist, LV_LABEL_LONG_DOT);
 
     s_src = txt(scr, "/sdcard/music/KoruSe、mzmff - Two Different Worlds.wav",
-                &ui_pl_cn_11, C_FAINT, 431, 165, 291, LV_TEXT_ALIGN_LEFT);
-    lv_obj_set_height(s_src, 14);
+                &ui_pl_cn_13, C_FAINT, 431, 164, 291, LV_TEXT_ALIGN_LEFT);
+    lv_obj_set_height(s_src, 16);
     lv_label_set_long_mode(s_src, LV_LABEL_LONG_DOT);
 
     /* 进度区 */
-    s_time_cur = txt(scr, "1:37", &ui_pl_mono_12, C_DD, 253, 430, 0, LV_TEXT_ALIGN_LEFT);
+    s_time_cur = txt(scr, "1:37", &ui_pl_mono_13, C_DD, 253, 429, 0, LV_TEXT_ALIGN_LEFT);
     (void)s_time_cur;
-    s_time_tot = txt(scr, "4:22", &ui_pl_mono_12, C_FAINT, 622, 430, 100, LV_TEXT_ALIGN_RIGHT);
+    s_time_tot = txt(scr, "4:22", &ui_pl_mono_13, C_FAINT, 622, 429, 100, LV_TEXT_ALIGN_RIGHT);
     box(scr, 253, 464, 469, 2, 1, 0xffffff, 33);            /* rail */
     s_fill = box(scr, 253, 464, 174, 2, 1, C_ACCENT, 255);
     s_knob = box(scr, 422, 460, 10, 10, LV_RADIUS_CIRCLE, C_TEXT, 255);
@@ -998,29 +1003,33 @@ static void build_screen(lv_obj_t *scr)
     }
 
     /* ---------------- 右栏 754..1024 ---------------- */
-    l = txt(scr, "UP NEXT", &ui_pl_disp_11, C_MUTED, 779, 72, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "UP NEXT", &ui_pl_disp_12, C_MUTED, 779, 72, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
-    s_qhead_cnt = txt(scr, "0 TRACKS", &ui_pl_disp_11, C_FAINT, 879, 72, 121, LV_TEXT_ALIGN_RIGHT);
+    s_qhead_cnt = txt(scr, "0 TRACKS", &ui_pl_disp_12, C_FAINT, 879, 72, 121, LV_TEXT_ALIGN_RIGHT);
     set_ls(l, 2);
 
     s_qlist = mk_obj(scr, 767, 93, 245, 467);
+    /* 歌单可纵向滑动：12~24 首超过 467 高时用手势滚；不要滑条（拖到哪都不显示） */
+    lv_obj_add_flag(s_qlist, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(s_qlist, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_qlist, LV_SCROLLBAR_MODE_OFF);
 
     /* ---------------- 底栏 560..600 ---------------- */
     hline(scr, 0, 560, W, OPA_LINE);
-    l = txt(scr, "LOCAL LIBRARY · SD CARD", &ui_pl_disp_10, C_FAINT, 24, 575, 0, LV_TEXT_ALIGN_LEFT);
+    l = txt(scr, "LOCAL LIBRARY · SD CARD", &ui_pl_disp_12, C_FAINT, 24, 574, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
 
     /* 底部按键提示：kbd 小框 + 文字（从 x=391 起排） */
     {
         int x = 391;
-        const int ky = 573, kh = 15;
+        const int ky = 572, kh = 17;
         struct { const char *k; const lv_font_t *kf; const char *t; } parts[] = {
-            { "SPACE", &ui_pl_mono_10, "播放 / 暂停" },
+            { "SPACE", &ui_pl_mono_11, "播放 / 暂停" },
             { NULL, NULL, NULL },
-            { "←", &ui_pl_cn_11, NULL },
-            { "→", &ui_pl_cn_11, "切歌" },
+            { "←", &ui_pl_cn_13, NULL },
+            { "→", &ui_pl_cn_13, "切歌" },
             { NULL, NULL, NULL },
-            { "M", &ui_pl_mono_10, "静音" },
+            { "M", &ui_pl_mono_11, "静音" },
         };
         for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
             if (parts[i].k == NULL && parts[i].t == NULL) {
@@ -1039,14 +1048,14 @@ static void build_screen(lv_obj_t *scr)
                 x += kw + 6;
             }
             if (parts[i].t != NULL) {
-                lv_obj_t *tl = txt(scr, parts[i].t, &ui_pl_cn_11, C_FAINT, x, 574, 0, LV_TEXT_ALIGN_LEFT);
-                x += text_w(&ui_pl_cn_11, parts[i].t, 0) + 6;
+                lv_obj_t *tl = txt(scr, parts[i].t, &ui_pl_cn_13, C_FAINT, x, 572, 0, LV_TEXT_ALIGN_LEFT);
+                x += text_w(&ui_pl_cn_13, parts[i].t, 0) + 6;
                 (void)tl;
             }
         }
     }
-    l = txt(scr, "ESP32-P4 · 1024 × 600", &ui_pl_disp_10, C_FAINT, 840, 575, 160, LV_TEXT_ALIGN_RIGHT);
-    set_ls(l, 2);
+    l = txt(scr, "ESP32-P4 · 1024 × 600", &ui_pl_disp_12, C_FAINT, 810, 574, 190, LV_TEXT_ALIGN_RIGHT);
+    set_ls(l, 1);
 
     /* 初始状态统一走 setter */
     ui_player_bind_set_playing(false);

@@ -10,6 +10,7 @@ idf_component_register(
          "fonts/ui_player_song_28.c"
          "fonts/web/ui_pl_disp_10.c"
          "fonts/web/ui_pl_disp_11.c"
+         "fonts/web/ui_pl_disp_12.c"
          "fonts/web/ui_pl_disp_15.c"
          "fonts/web/ui_pl_disp_21.c"
          "fonts/web/ui_pl_disp_28.c"

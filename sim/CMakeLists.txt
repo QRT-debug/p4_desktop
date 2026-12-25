@@ -225,6 +225,7 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/ui_player_song_28.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_10.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_11.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_12.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_15.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_21.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_28.c"
