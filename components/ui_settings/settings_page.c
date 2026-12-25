@@ -1233,18 +1233,17 @@ void sim_open_pw(int idx)
     /* 卡片 */
     lv_obj_t *card = lv_obj_create(m);
     lv_obj_remove_style_all(card);
-    /* ★ 2026-12-12 21:5x：照微雪放大键盘。原来 700×450 + 键盘250，
-     *   按键挤、点不准；微雪键盘是 960×420（占满整页，隐藏列表）。
-     *   这里放到 860×560 + 键盘380，接近微雪观感且改动最小。 */
-    lv_obj_set_size(card, 960, 560);
+    /* ★ 2026-12-26：收回臃肿尺寸（960×560 + 键盘 380 时按键 ~85×86 的方块，几乎全屏）。
+     *   卡片 820 宽、高度随内容；键盘 262 高 ⇒ 按键约 72×60，仍是 4 行 10 列的标准键盘。 */
+    lv_obj_set_size(card, 820, LV_SIZE_CONTENT);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, C_CARD, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(card, 1, 0);
     lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_radius(card, 16, 0);
-    lv_obj_set_style_pad_all(card, 18, 0);
-    lv_obj_set_style_pad_row(card, 10, 0);
+    lv_obj_set_style_radius(card, 14, 0);
+    lv_obj_set_style_pad_all(card, 14, 0);
+    lv_obj_set_style_pad_row(card, 8, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -1258,7 +1257,7 @@ void sim_open_pw(int idx)
 
     /* 密码框（星号显示，暗色） */
     lv_obj_t *ta = lv_textarea_create(card);
-    lv_obj_set_size(ta, LV_PCT(100), 46);
+    lv_obj_set_size(ta, LV_PCT(100), 42);
     (void)ta;
     lv_obj_t *hint = lv_label_create(card);      /* 错误提示（空密码等） */
     s_pw_hint = hint;
@@ -1281,15 +1280,15 @@ void sim_open_pw(int idx)
     /* LVGL 自带键盘（用户定：直接用自带，不再自绘） */
     lv_obj_t *kb = lv_keyboard_create(card);
     s_pw_kb = kb;
-    lv_obj_set_size(kb, LV_PCT(100), 380);
-    /* 照微雪：加大键盘内边距，按键之间不挤 */
-    lv_obj_set_style_pad_all(kb, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_row(kb, 6, LV_PART_MAIN);
+    lv_obj_set_size(kb, LV_PCT(100), 262);
+    /* 按键间距略收紧；键 ~72×60（原 ~85×86） */
+    lv_obj_set_style_pad_all(kb, 6, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(kb, 4, LV_PART_MAIN);
     lv_obj_set_style_pad_column(kb, 6, LV_PART_MAIN);
-    /* ★ 按键字体用内置 montserrat_18（微雪同款）：默认14在放大后的大按键里显得很小很空 = "别扭" */
-    lv_obj_set_style_text_font(kb, &lv_font_montserrat_18, LV_PART_ITEMS);
-    lv_obj_set_style_radius(kb, 6, LV_PART_ITEMS);
-    lv_obj_set_style_pad_all(kb, 6, LV_PART_ITEMS);
+    /* 按键字体：16px（原 18px 配大键显得空） */
+    lv_obj_set_style_text_font(kb, &lv_font_montserrat_16, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, 5, LV_PART_ITEMS);
+    lv_obj_set_style_pad_all(kb, 3, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_keyboard_set_textarea(kb, ta);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY, NULL);
