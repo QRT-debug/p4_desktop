@@ -52,6 +52,10 @@
 
 static const char *TAG = "app";
 
+/* 播放页 root / 是否在前台（手势与导航都要用，提前声明） */
+static lv_obj_t *s_player;
+static volatile bool s_player_visible = false;
+
 /* 播放页底部上划返回：频谱页开着先关频谱，否则回首页（手势回调已持锁，直接 load） */
 static void gesture_player_back(void)
 {
@@ -59,7 +63,8 @@ static void gesture_player_back(void)
         spectrum_page_show(false);
         return;
     }
-    if (aidogui_ui.screen1.root != NULL && lv_screen_active() == aidogui_ui.player.root) {
+    if (aidogui_ui.screen1.root != NULL && s_player != NULL && lv_screen_active() == s_player) {
+        s_player_visible = false;
         lv_screen_load(aidogui_ui.screen1.root);
     }
 }
@@ -125,7 +130,6 @@ static const char *reset_reason_str(esp_reset_reason_t r)
  *                                        └→ board_audio_set_tap() → spectrum_gen_push()
  *        30fps LVGL 定时器：spectrum_gen_step_bands4() → player_page_set_bands4()
  * ⇒ 音频线程只做 memcpy，FFT 在 UI 定时器里做（不阻塞放音）。 */
-static lv_obj_t *s_player;
 static bool s_player_ready;
 
 static void on_pcm_tap(const int16_t *pcm, int frames)
@@ -148,6 +152,13 @@ static void on_player_ctrl(int action)
 static void aido_ctrl_prev(void) { board_diag_player_prev();   }
 static void aido_ctrl_play(void) { board_diag_player_toggle(); }
 static void aido_ctrl_next(void) { board_diag_player_next();   }
+
+/* 点歌单某一行 → 点播第 idx 首（新版播放页用） */
+static void on_track_pick(int idx)
+{
+    ESP_LOGI(TAG, "queue tap -> play %d", idx + 1);
+    board_diag_player_play(idx);
+}
 
 /* ---------------- 音量：UI 拖动 → codec，并记住上次的值 ----------------
  * 参考微雪 7B 仓库 phone 例程（11_esp_brookesia_phone）的做法：音量值存 NVS，
@@ -213,7 +224,8 @@ static void audio_fft_task(void *arg)
         /* ★ 2026-12-09 省电：只有"有人看"的时候才算 FFT。
          *   新 UI 没有频谱环，b48 只在全屏频谱页可见时才有接收方；
          *   没人看就降到 10Hz，省掉 80% 的 2048 点 FFT（也少发热）。 */
-        const bool need = spectrum_page_visible();
+        /* 2026-12-26：新版播放页左下角 24 柱小频谱也要 FFT（播放页在前台且在播时） */
+        const bool need = spectrum_page_visible() || (s_player_visible && board_diag_player_is_playing());
         uint8_t b4[4] = {0};
         uint8_t b48[48] = {0};
         if (need) {
@@ -251,6 +263,10 @@ static void player_spec_tick(lv_timer_t *t)
         spectrum_page_set_bins(bins48);
         spectrum_page_step();
     }
+    /* 新版播放页的小窗口 24 柱：每 20ms 喂一次 48 bins（全屏页盖着时不用刷） */
+    if (!spectrum_page_visible() && s_player != NULL && lv_screen_active() == s_player) {
+        ui_player_bind_set_bins(bins48);
+    }
 #if !UI_USE_AIDO_PLAYER
     else {
         player_page_set_bands4(s_player, bands);   /* 只有旧的手写界面才有环 */
@@ -286,6 +302,24 @@ static void player_spec_tick(lv_timer_t *t)
                 int ti = -1, tn = 0;
                 if (board_diag_player_current_track(nm, sizeof(nm), &ti, &tn)) {
                     ui_player_bind_set_song(nm, ti, tn);
+                    /* 当前曲目 WAV 元信息（SPECS 真值：采样率/位深/声道/文件大小） */
+                    board_track_meta_t cm;
+                    if (board_diag_player_track_meta(ti, &cm)) {
+                        ui_player_bind_set_track_meta(cm.dur_ms, cm.size_kb,
+                                                      (int)cm.rate, (int)cm.bits, (int)cm.ch);
+                    }
+                    /* 歌单：曲目数变化时整表填一次（名字 + 时长，全来自已扫描内存表） */
+                    static int q_total_last = -1;
+                    if (tn != q_total_last && tn > 0) {
+                        q_total_last = tn;
+                        for (int qi = 0; qi < tn && qi < 24; qi++) {
+                            char qn[80];
+                            if (!board_diag_player_track_name(qi, qn, sizeof(qn))) continue;
+                            board_track_meta_t qm;
+                            const uint32_t qd = board_diag_player_track_meta(qi, &qm) ? qm.dur_ms : 0u;
+                            ui_player_bind_queue_set_row(qi, qn, qd);
+                        }
+                    }
                 } else {
                     ui_player_bind_set_song(NULL, -1, 0);
                 }
@@ -418,10 +452,11 @@ static void on_open_spectrum(void)
 static void nav_to_player(lv_event_t *e)
 {
     (void)e;
-    if (aidogui_ui.player.root == NULL) {
+    if (s_player == NULL) {
         return;
     }
-    lv_screen_load(aidogui_ui.player.root);
+    s_player_visible = true;
+    lv_screen_load(s_player);
 }
 
 static void nav_to_home(lv_event_t *e)
@@ -430,6 +465,7 @@ static void nav_to_home(lv_event_t *e)
     if (aidogui_ui.screen1.root == NULL) {
         return;
     }
+    s_player_visible = false;
     lv_screen_load(aidogui_ui.screen1.root);
 }
 
@@ -572,6 +608,7 @@ static void clock_task(void *arg)
                 if (aidogui_ui.screen1.lblTime) {
                     lv_label_set_text(aidogui_ui.screen1.lblTime, buf);
                 }
+                ui_player_bind_set_clock(buf);   /* 新版播放页右上角时钟 */
                 ui_unlock();
             }
             ESP_LOGI(TAG, "clock: %s", buf);
@@ -694,14 +731,14 @@ void app_main(void)
          *   旧的手写界面 components/player/player_page.c **保留不删**，需要时把下面
          *   两段对调即可切回（宏 UI_USE_AIDO_PLAYER 控制）。 */
 #if UI_USE_AIDO_PLAYER
-        ui_player_bind_init();                         /* 界面已由 aidogui_init 建好 */
+        /* ★ 2026-12-26：播放页换成新版式（复刻 design/web_player.html，整页在 ui_player 组件里自建，
+         *   不再用 AiDoGUI 导出的 Player 屏）。开机仍停在主界面，点「音乐」才进播放页。 */
+        ui_player_bind_init();
         s_player = ui_player_bind_root();
         if (s_player != NULL) {
-            /* ★ 2026-12-09：**开机停在主界面**（Screen1 是 aidogui_init 的默认屏）。
-             *   以前的 lv_scr_load(s_player) 会让开机直接进播放页 —— 用户反馈
-             *   "主界面还是播放器的界面"。现在改成：点主界面的音乐图标才进播放页。 */
             /* 三个控制键 + SPECTRUM 入口，回调走板级播放控制 */
             ui_player_bind_ctrl(aido_ctrl_prev, aido_ctrl_play, aido_ctrl_next, on_open_spectrum);
+            ui_player_bind_set_track_handler(on_track_pick);
             /* 音量：拖条 → codec + NVS；开机把上次的值恢复到界面和 codec */
             ui_player_bind_set_volume_handler(on_volume);
             int vol = vol_load();
@@ -741,17 +778,10 @@ void app_main(void)
                 lv_obj_add_event_cb(aidogui_ui.screen1.blkAI, ai_open_cb,
                                     LV_EVENT_CLICKED, NULL);
             }
-            /* ★ 底部上划返回（播放页）：播放页 root 是常驻屏，手势层常驻；
-             *   首页上滑会被 gesture_player_back 的屏幕判断挡掉，只有播放页才生效。 */
-            if (aidogui_ui.player.root != NULL) {
-                ui_back_gesture_attach(aidogui_ui.player.root, gesture_player_back);
-            }
-            /* 播放页左上角「< Back」→ 回主界面 */
-            if (aidogui_ui.player.back != NULL) {
-                ui_player_bind_add_press_feedback(aidogui_ui.player.back);
-                lv_obj_add_event_cb(aidogui_ui.player.back, nav_to_home,
-                                    LV_EVENT_CLICKED, NULL);
-            }
+            /* ★ 底部上划返回（播放页）：新版播放页 root 是常驻屏，手势层常驻；
+             *   首页上滑会被 gesture_player_back 的屏幕判断挡掉，只有播放页才生效。
+             *   （新版式没有左上角返回键，返回统一走上滑手势。） */
+            ui_back_gesture_attach(s_player, gesture_player_back);
         }
 #else
         s_player = player_page_create(NULL);

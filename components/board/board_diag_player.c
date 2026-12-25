@@ -36,6 +36,12 @@ static const char *TAG = "wavui";
 typedef struct {
     char path[160];
     char name[48];
+    /* 2026-12-26 新增：扫描时顺手从 WAV 头解析（给新播放页的 SPECS / 歌单时长用） */
+    uint32_t dur_ms;
+    uint32_t size_kb;
+    uint16_t rate;
+    uint8_t  bits;
+    uint8_t  ch;
 } track_t;
 
 /* ★ 2026-12-10 03:1x：不再写死 3 首。改成**扫描 /sdcard/music 下所有 .wav**，
@@ -101,7 +107,10 @@ static void scan_tracks(void)
         {
             struct stat st;
             const char *full = s_tracks[s_track_n].path;
+            track_t *tr = &s_tracks[s_track_n];
+            tr->dur_ms = 0; tr->size_kb = 0; tr->rate = 0; tr->bits = 0; tr->ch = 0;
             if (stat(full, &st) == 0) {
+                tr->size_kb = (uint32_t)((st.st_size + 1023) / 1024);
                 /* ★ 再试一次**真正打开 + 读 12 字节头**：stat 能过不代表 fopen 能过
                  *   （中文/日文名在 FAT32 上会退化成 8.3 短名 + GBK 字节）。 */
                 FILE *tf = fopen(full, "rb");
@@ -109,6 +118,20 @@ static void scan_tracks(void)
                 const bool open_ok = (tf != NULL);
                 const bool head_ok = open_ok && fread(hdr, 1, 12, tf) == 12 &&
                                      memcmp(hdr, "RIFF", 4) == 0 && memcmp(hdr + 8, "WAVE", 4) == 0;
+                /* 解析 fmt/data 拿真实采样率/位深/声道/时长（失败保持 0，不影响列表） */
+                if (head_ok) {
+                    fseek(tf, 0, SEEK_SET);
+                    board_wav_info_t wi = {0};
+                    if (board_wav_read_info(tf, &wi) && wi.rate > 0 && wi.ch > 0 && wi.bits > 0) {
+                        tr->rate = (uint16_t)(wi.rate > 65535u ? 65535u : wi.rate);
+                        tr->bits = (uint8_t)(wi.bits > 255u ? 255u : wi.bits);
+                        tr->ch   = (uint8_t)(wi.ch > 255u ? 255u : wi.ch);
+                        const uint32_t bps = wi.rate * (uint32_t)wi.ch * ((uint32_t)wi.bits / 8u);
+                        if (bps > 0) {
+                            tr->dur_ms = (uint32_t)((uint64_t)wi.data_len * 1000u / bps);
+                        }
+                    }
+                }
                 if (tf) { fclose(tf); }
                 ESP_LOGI(TAG, "track %2d: %7ld KB  open=%s head=%s  %s",
                          s_track_n, (long)(st.st_size / 1024),
@@ -495,6 +518,19 @@ bool board_diag_player_track_name(int idx, char *out, size_t cap)
     return true;
 }
 
+/* ★ 2026-12-26：新播放页的 SPECS / 歌单时长用 —— 只读内存表，不碰 SD */
+bool board_diag_player_track_meta(int idx, board_track_meta_t *out)
+{
+    if (out == NULL) return false;
+    if (!s_scanned || idx < 0 || idx >= s_track_n) return false;
+    out->dur_ms  = s_tracks[idx].dur_ms;
+    out->size_kb = s_tracks[idx].size_kb;
+    out->rate    = s_tracks[idx].rate;
+    out->bits    = s_tracks[idx].bits;
+    out->ch      = s_tracks[idx].ch;
+    return true;
+}
+
 /* ★ 2026-12-26：给播放页显示"当前歌名"用。只读 s_scanned/s_cur/s_track_n/s_tracks，
  *   不触发 scan（不像 track_name 那样懒扫；LVGL 定时器里不能做 SD 扫描）。 */
 bool board_diag_player_current_track(char *name, size_t name_cap, int *idx, int *total)
@@ -532,6 +568,7 @@ void board_diag_player_prev(void) {}
 esp_err_t board_diag_player_start_audio(int idx) { (void)idx; return ESP_OK; }
 int board_diag_player_track_count(void) { return 0; }
 bool board_diag_player_track_name(int idx, char *out, size_t cap) { (void)idx; (void)out; (void)cap; return false; }
+bool board_diag_player_track_meta(int idx, board_track_meta_t *out) { (void)idx; (void)out; return false; }
 bool board_diag_player_current_track(char *name, size_t name_cap, int *idx, int *total)
 {
     (void)name; (void)name_cap; (void)idx; (void)total;

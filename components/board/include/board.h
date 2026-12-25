@@ -273,6 +273,21 @@ int board_diag_player_track_count(void);
  */
 bool board_diag_player_track_name(int idx, char *out, size_t cap);
 
+/** 曲目附加信息（扫描时从 WAV 头解析 + 文件大小；rate/bits/ch/dur_ms 解析失败为 0） */
+typedef struct {
+    uint32_t dur_ms;
+    uint32_t size_kb;
+    uint16_t rate;
+    uint8_t  bits;
+    uint8_t  ch;
+} board_track_meta_t;
+
+/**
+ * @brief 取第 idx 首曲目的 WAV 元信息（只读已扫描好的内存表，不碰 SD，可在 LVGL 定时器里调）
+ * @return false = 还没扫描 / 越界
+ */
+bool board_diag_player_track_meta(int idx, board_track_meta_t *out);
+
 /**
  * @brief 取"当前曲目"信息（给播放页显示歌名：点播 / 上一首 / 下一首 都跟着变）
  * @param name      [out] 歌名（不含 .wav 扩展名，UTF-8），可为 NULL

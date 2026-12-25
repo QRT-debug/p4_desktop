@@ -223,6 +223,20 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
         main_uiplayer.c
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/ui_player_bind.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/ui_player_song_28.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_10.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_11.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_15.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_21.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_28.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_disp_84.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_mono_9.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_mono_10.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_mono_11.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_mono_12.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_mono_13.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_cn_11.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_cn_13.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/web/ui_pl_cn_15.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
@@ -357,4 +371,67 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
                 "$<TARGET_FILE_DIR:p4_sim_ai>")
+endif()
+
+# ---------------------------------------------------------------- 播放页新版式设计稿（真 LVGL 截图）
+add_executable(p4_sim_player_mock
+    main_player_mock.c
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/ui_player_song_28.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
+)
+target_include_directories(p4_sim_player_mock PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
+)
+target_compile_definitions(p4_sim_player_mock PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_player_mock PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_player_mock POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_player_mock>")
+endif()
+
+# ---------------------------------------------------------------- Web 播放器复刻（design/web_player.html @1024x600）
+add_executable(p4_sim_webplayer
+    main_webplayer.c
+    ../components/ui_player/fonts/web/ui_pl_disp_10.c
+    ../components/ui_player/fonts/web/ui_pl_disp_11.c
+    ../components/ui_player/fonts/web/ui_pl_disp_15.c
+    ../components/ui_player/fonts/web/ui_pl_disp_21.c
+    ../components/ui_player/fonts/web/ui_pl_disp_28.c
+    ../components/ui_player/fonts/web/ui_pl_disp_84.c
+    ../components/ui_player/fonts/web/ui_pl_mono_9.c
+    ../components/ui_player/fonts/web/ui_pl_mono_10.c
+    ../components/ui_player/fonts/web/ui_pl_mono_11.c
+    ../components/ui_player/fonts/web/ui_pl_mono_12.c
+    ../components/ui_player/fonts/web/ui_pl_mono_13.c
+    ../components/ui_player/fonts/web/ui_pl_cn_11.c
+    ../components/ui_player/fonts/web/ui_pl_cn_13.c
+    ../components/ui_player/fonts/web/ui_pl_cn_15.c
+    "${CMAKE_CURRENT_LIST_DIR}/../components/spectrum/spectrum_gen.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/ui_player_song_28.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
+)
+target_include_directories(p4_sim_webplayer PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/shim"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player"
+    "${CMAKE_CURRENT_LIST_DIR}/../components/spectrum/include"
+)
+target_compile_definitions(p4_sim_webplayer PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_webplayer PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_webplayer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_webplayer>")
 endif()

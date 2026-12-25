@@ -68,3 +68,16 @@
   修法：`ui_player_bind.c` 里自己存 `static char s_song_title[96]` 记录上次设过的**完整**歌名，只和它比；不再读回 label 文本比较。
   （`artist`/`album` 两行不超宽不被改，仍按原方式比较；进度条标签同理不受影响。）
   提交 `c46a0c9`，已烧板。
+
+## 2026-12-26：播放页改版式（复刻 design/web_player.html @1024x600）已上板
+
+- 界面：`components/ui_player/ui_player_bind.c` 整页自建 LVGL（不再用 generated/ui_p4 的 Player 屏）；顶栏 56 / 左 220 / 中 534 / 右 270 / 底栏 40；封面占位 `NO ARTWORK`；左栏 TRACK 序号 + SPECS + SIGNAL 24 柱；右栏 UP NEXT 歌单。
+- 真数据来源：
+  - 歌名/艺术家/路径/序号：main 250ms 轮询 `board_diag_player_current_track` → `ui_player_bind_set_song`（标题含非 ASCII 用 `ui_player_song_28`，否则 `ui_pl_disp_28`）。
+  - SPECS / 歌单时长 / 文件大小：`board_diag_player.c` 扫描时用 `board_wav_read_info` 解析 rate/bits/ch/data_len 算出时长、`stat` 取文件大小；新增 `board_track_meta_t` + `board_diag_player_track_meta()`（只读内存表，不碰 SD）。main 每 250ms 调 `ui_player_bind_set_track_meta`；曲目数变化时整表填 `ui_player_bind_queue_set_row`。
+  - 小窗口频谱：`player_spec_tick`（20ms）把 48 bins 喂 `ui_player_bind_set_bins`；FFT 任务的 need 条件加 `s_player_visible && board_diag_player_is_playing()`；界面内部 48→24 插值 + 逐帧平滑 + 峰值保持（20ms timer）。
+  - 音量拖动沿用 `on_volume`（50ms 节流，松手写 NVS）；进度条只显示（板端无 seek API）。
+  - SPECTRUM / 小窗口点击 → `on_open_spectrum`（复用板端 spectrum_page）；返回统一走底部上划手势（新页面没有左上角返回键）；首页「音乐」→ `nav_to_player` 加载 `s_player`。
+- 字体：新增 `components/ui_player/fonts/web/`（模拟器与板子共用）：Bahnschrift 10/11/15/21/28/84、Consolas 9/10/11/12/13、ARIALUNI 11/13/15 子集（缺字 fallback `ui_font_cn18`）。旧 generated Player 屏不再被引用而被链接器裁掉：固件 5,790,784 B（92.04%，余 488KB），比旧版小 3KB。
+- 上板验证：构建+烧录成功；启动日志 `ui_player: web player built` / `player page up, spectrum tap armed` / `volume restored: 30%` / got ip 5.5s，无 panic；自动点播时歌单 13 行/时长、SPECS、进度、小频谱、高亮均正确（日志 + 帧缓冲抓图确认；三缓冲部分刷新下 fb0/1/2 内容会落后半拍，截图需认当前活动缓冲）。
+- 未接/已知：shuffle/repeat/mute 只有 UI 切换（板端播放器无对应后端）；进度不可拖；封面图未做（用户暂无封面）；歌单/艺术家小字库只含当前卡内曲目字形，缺字回退 18px `ui_font_cn18`；曲目名仍受 `track_t.name[48]` 截断（既有上限）。
