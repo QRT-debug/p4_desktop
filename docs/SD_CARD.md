@@ -313,3 +313,29 @@ sdmmc_init_ocr: send_op_cond (1) returned 0x107              ← 卡再也握不
 ```
 
 **代价**：总挂载时刻 7.2 s → 8.6 s（+1.4 s），换来的是确定性（不再靠第 3 次重试）。
+
+
+---
+
+## 4. 同控制器 SDIO/TF 冲突：上游官方状态（2026-12-26 核对 GitHub 现场）
+
+**结论：控制器被中止传输"卡死"的路径官方已复现并修复（合入 release/v6.1、release/v6.0、master），
+但截至今天没有任何已发布 tag 包含该修复；UHS-I SDR50 下还有一个未解决的子情形。**
+
+- 来源：espressif/esp-idf issue **#19553（IDFGH-18852）**、commit **891e5b4**（sdmmc: recover the
+  controller after a failed or aborted data transfer）+ 前置 **e00861c**（cache sync 不再掩盖失败）。
+- 官方在 **与我们完全同构的台架** 上验证：ESP32-P4 + slot0 SD 4-bit 40MHz + stereo slot1
+  ESP32-C6 / ESP-Hosted **3.1.0** SDIO 4-bit 40MHz；slot0 连续 5 轮 CMD18/CMD25 1ms 中止 + 响应超时，
+  共 20 个错误用例全部恢复，C6 SDIO 全程可用（33 次 Wi-Fi 扫描零失败），**无需重新初始化 ESP-Hosted**。
+  （`sd_host_slot_reset_after_error()` 会重置整个共享控制器，但保留两个 slot 的 pending SDIO 中断状态。）
+- 分支/标签实际包含情况（curl `raw.githubusercontent.com/.../components/esp_driver_sdmmc/src/sd_host_sdmmc.c`
+  查 `sd_host_slot_reset_after_error`）：
+  - ✅ `release/v6.1`（version.cmake 仍显示 6.1.1，分支头已含；backport 提交 b7a7acb）、`release/v6.0`、`master`（6.3.0-dev）
+  - ❌ 标签 `v6.1`、`v6.1.1`、`v6.0.3`、`v6.2-beta1` 均不含；而且今天 `ls-remote --tags` 没有 v6.1.2 / v6.0.4（下一个 6.1.x/6.0.x patch 才会带）
+  - 我们本机 IDF 是 **v6.1 tag（fff9895c，2026-08-25）** ⇒ **不含**（本地 `sd_host_sdmmc.c` grep=0）
+- 官方给的临时方案（停在旧 tag 时）：按序 cherry-pick `e00861c` → `891e5b4`（6.0 分支对应 `cdc2029` / `a1d6372`）；
+  另推荐带 `02f0498` / `44262ac` / `a2b2b36`（同为错误处理路径）。
+- 仍然存在的边界：UHS-I SDR50 下 aborted CMD25 后卡可能拉住 DAT0，控制器不接 clock update（需卡断电再 CMD0）；
+  官方建议保持 40MHz high speed（我们当前就是 40MHz ⇒ 官方测得该速率 10/10 恢复）。
+- 另：slot 分配不是自动的 —— `SDMMC_HOST_DEFAULT()` 默认仍是 slot1（esp_hosted 占 slot1），TF 必须继续显式
+  `host.slot = SDMMC_HOST_SLOT_0`（§3.4）。
