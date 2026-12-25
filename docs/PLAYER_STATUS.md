@@ -109,3 +109,10 @@
 - 网页稿 `design/web_player.html` 已同步：`--faint` → `#8a8883`；cap/标题/数值/歌单/底栏/键帽/刻度字号与板端一致（12/13/15/11）；`@media (max-height:630px)` 小频谱 48 → 64px（`maxH=H-10` 自动成 54）；`.qlist` 隐藏滚动条（scrollbar-width:none + webkit width 0）。无头 Edge 1024×600 截图 `design/web_player_1024_new.png`，无溢出。
 - 板子：`build_flash.ps1 -Flash -Port COM7` 构建 53.9s + 烧录 45.9s 成功；固件 **5,774,544 B（91.78%，余 504KB）**——比上一版小 17KB（未引用的旧字号字体被链接器裁掉）。复位日志：`ui_player: web player built`、`player page up, spectrum tap armed`、`volume restored: 30%`、`got ip 192.168.1.15`，无 panic。
 - 模拟器共用 `ui_player_bind.c`，已验证 64px 小频谱与歌单拖动无滑条（`design/sim_uiplayer_drag_crop.png`）。
+
+## 2026-12-26：底栏删掉网页键盘提示（板子无键盘），只保留英文两端
+
+- 用户指出板子底栏 `SPACE 播放/暂停 · ←→ 切歌 · M 静音` 意义不明；此前先换成中文触控提示又犯了两个错：整体界面是英文标签、突然混中文突兀；且 `ui_pl_cn_13` 子集缺“底部上滑返回点击”，回退 `ui_font_cn18` 变成 18px 不齐、`text_w()` 按 13px 估宽导致居中不准。
+- 最终方案：底栏**中间整块不加任何提示**，只留 `LOCAL LIBRARY · SD CARD`（左）与 `ESP32-P4 · 1024 × 600`（右）；`components/ui_player/ui_player_bind.c` 删除键帽组、中文提示块和不再使用的 `text_w()`；`ui_pl_cn_11/13/15.c` 还原到原提交（曾临时补 8 个汉字，已回退）。网页稿保留键盘提示（网页里 Space/←→/M 是真快捷键）。
+- 新增可复现工具 `tools/gen_player_fonts.py`（lv_font_conv 生成 `components/ui_player/fonts/web/ui_pl_*.c`，子集 = 曲目字 + `本地文件播放暂停切歌静音封面、`）。
+- 上一次烧录在 37.1% 被中断；这次完整重烧：构建 15.6s + 烧录 50.4s（Hash verified）。固件 **5,773,920 B（91.77%，余 505KB）**，启动日志 `web player built` / `player page up, spectrum tap armed` / `volume restored: 30%`，无 panic。模拟器截图 `design/sim_uiplayer_footer.png`。

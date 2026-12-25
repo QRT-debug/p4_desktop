@@ -165,13 +165,6 @@ static void set_ls(lv_obj_t *l, int px)
     lv_obj_set_style_text_letter_space(l, px, 0);
 }
 
-static int text_w(const lv_font_t *font, const char *s, int ls)
-{
-    lv_point_t sz;
-    lv_txt_get_size(&sz, s, font, (int32_t)ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return (int)sz.x;
-}
-
 static uint32_t mixc(uint32_t a, uint32_t b, float t)
 {
     const int ar = (a >> 16) & 0xff, ag = (a >> 8) & 0xff, ab = a & 0xff;
@@ -1019,41 +1012,6 @@ static void build_screen(lv_obj_t *scr)
     l = txt(scr, "LOCAL LIBRARY · SD CARD", &ui_pl_disp_12, C_FAINT, 24, 574, 0, LV_TEXT_ALIGN_LEFT);
     set_ls(l, 2);
 
-    /* 底部按键提示：kbd 小框 + 文字（从 x=391 起排） */
-    {
-        int x = 391;
-        const int ky = 572, kh = 17;
-        struct { const char *k; const lv_font_t *kf; const char *t; } parts[] = {
-            { "SPACE", &ui_pl_mono_11, "播放 / 暂停" },
-            { NULL, NULL, NULL },
-            { "←", &ui_pl_cn_13, NULL },
-            { "→", &ui_pl_cn_13, "切歌" },
-            { NULL, NULL, NULL },
-            { "M", &ui_pl_mono_11, "静音" },
-        };
-        for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
-            if (parts[i].k == NULL && parts[i].t == NULL) {
-                vline(scr, x + 6, 576, 10, OPA_LINE);
-                x += 13;
-                continue;
-            }
-            if (parts[i].k != NULL) {
-                const int kw = text_w(parts[i].kf, parts[i].k, 0) + 10;
-                lv_obj_t *kb = box(scr, x, ky, kw, kh, 3, 0xffffff, 5);
-                lv_obj_set_style_border_width(kb, 1, 0);
-                lv_obj_set_style_border_color(kb, lv_color_hex(0xffffff), 0);
-                lv_obj_set_style_border_opa(kb, OPA_STRONG, 0);
-                lv_obj_t *kl = txt(kb, parts[i].k, parts[i].kf, C_MUTED, 0, 0, 0, LV_TEXT_ALIGN_CENTER);
-                lv_obj_center(kl);
-                x += kw + 6;
-            }
-            if (parts[i].t != NULL) {
-                lv_obj_t *tl = txt(scr, parts[i].t, &ui_pl_cn_13, C_FAINT, x, 572, 0, LV_TEXT_ALIGN_LEFT);
-                x += text_w(&ui_pl_cn_13, parts[i].t, 0) + 6;
-                (void)tl;
-            }
-        }
-    }
     l = txt(scr, "ESP32-P4 · 1024 × 600", &ui_pl_disp_12, C_FAINT, 810, 574, 190, LV_TEXT_ALIGN_RIGHT);
     set_ls(l, 1);
 
