@@ -41,6 +41,12 @@ static lv_obj_t *s_prog_t2;     /* 总时长 */
 LV_FONT_DECLARE(ui_player_song_28);   /* 28px 全量字库：ASCII+假名+简体一级+繁体补集+二级字 */
 
 static bool s_song_font_ready;
+/* ★ 2026-12-26：上次设过的**完整**歌名（不能拿 lv_label_get_text(song) 来比！
+ *   LV_LABEL_LONG_DOT 下 lv_label_set_dots() 会把 label->text 原地改成 "Wo...\0"
+ *   （lv_label.c），与完整歌名永远不相等 ⇒ 250ms 轮询每次都重设文字 → 截断尾部闪一下）。
+ *   曲目名上限 48 字节（board_diag_player.c name[48]），留余量取 96。 */
+static char s_song_title[96];
+static bool s_song_title_valid;
 static void on_prev(lv_event_t *e) { (void)e; if (s_prev) s_prev(); }
 static void on_play(lv_event_t *e)
 {
@@ -437,7 +443,9 @@ void ui_player_bind_set_song(const char *name, int idx, int total)
     song_prepare();
 
     const char *title = (name != NULL && name[0] != '\0') ? name : "NO TRACK";
-    if (lv_strcmp(lv_label_get_text(song), title) != 0) {
+    if (!s_song_title_valid || strcmp(s_song_title, title) != 0) {
+        snprintf(s_song_title, sizeof(s_song_title), "%s", title);
+        s_song_title_valid = true;
         lv_label_set_text(song, title);
     }
 
