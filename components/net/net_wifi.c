@@ -569,6 +569,20 @@ static esp_err_t net_wifi_start_internal(const char *ssid, const char *pass, boo
 
         (void)esp_wifi_scan_stop();                 /* ① 取消进行中的扫描 */
 
+        /* ★ 2026-12-26：UI 不再"点一下就先断开旧连接" ⇒ 用户确认新网络时旧网络可能：
+         *   已连接（connected=true）→ 走下面 ②③ 的断开流程；
+         *   还在连（CONNECTING、未连上）→ esp_wifi_set_config 在 "still connecting" 时
+         *   返回 ESP_ERR_WIFI_STATE（esp_wifi.h 注释）⇒ 先停掉旧尝试再写新配置。
+         *   停旧时置 manual_off，避免事件回调把这次"主动停"当掉线立刻自动重试。 */
+        const net_wifi_state_t st0 = (net_wifi_state_t)atomic_load(&s_state);
+        if (!connected && st0 == NET_WIFI_CONNECTING) {
+            ESP_LOGI(TAG, "connect: stop old attempt (was CONNECTING) before set_config");
+            atomic_store(&s_manual_off, true);
+            (void)esp_wifi_disconnect();
+            vTaskDelay(pdMS_TO_TICKS(150));
+            atomic_store(&s_manual_off, false);
+        }
+
         wifi_config_t cfg = { 0 };
         memcpy(cfg.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(cfg.sta.ssid)));
         memcpy(cfg.sta.password, s_pass, strnlen(s_pass, sizeof(cfg.sta.password)));

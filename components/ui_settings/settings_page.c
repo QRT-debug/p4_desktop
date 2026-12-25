@@ -1184,15 +1184,12 @@ void sim_open_pw(int idx)
     /* ★ 2026-12-12 21:5x：**删掉"CONNECTING 时忽略点击"**——
      *   连接态可能持续很久，点任何网络都被吞掉 ⇒ 用户"点半天唤不出来键盘"。
      *   打开键盘本身不发起连接（真正连接是在键盘 READY 里），无需拦截。 */
-    /* 如果：当前已连着别的网络 —— 先断开，再连新的（切网） */
-    {
-        net_wifi_info_t cur;
-        if (net_wifi_state() == NET_WIFI_CONNECTED && net_wifi_get_info(&cur) &&
-            strcmp(cur.ssid, s_aps[idx].ssid) != 0) {
-            ESP_LOGI(TAG, "switching %s -> %s", cur.ssid, s_aps[idx].ssid);
-            net_wifi_disconnect();
-        }
-    }
+    /* ★ 2026-12-26：**点另一个网络只弹密码层，不先断开当前连接**（照手机/电脑）：
+     *   原来在这里就 net_wifi_disconnect()，用户还没输密码（甚至点取消）旧 WiFi 已经断了。
+     *   现在旧连接一直保持到真正发起新连接那一刻：键盘 READY（密码≥8位）→ net_wifi_start()
+     *   / 开放网络 → net_wifi_connect_open()，由 net_wifi_start_internal 里的
+     *   "先停旧（已连接则 disconnect）→ set_config → connect" 完成切换。
+     *   取消或密码太短 ⇒ 旧连接不动。 */
     s_target_idx = idx;
 
     /* ★ 开放网络（无密码）直接连，不弹键盘 */

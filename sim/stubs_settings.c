@@ -1,6 +1,7 @@
 /* 设置页模拟器的桩实现（只在 PC 上编，不进固件） */
 #include "sim_board_stub.h"
 #include "net_wifi.h"
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -22,12 +23,20 @@ int64_t  sim_esp_timer_get_time(void) { return (int64_t)clock() * 1000000LL / CL
 uint32_t sim_esp_get_free_heap_size(void) { return 27u * 1024u * 1024u; }
 
 static net_wifi_state_t s_st = NET_WIFI_CONNECTED;
+static char s_cur_ssid[33] = "CU_zruk";
+/* ---- 2026-12-26 切网流程测试用可观测计数（只看；--pw-flow 断言） ---- */
+int  sim_wifi_disconnect_calls = 0;
+int  sim_wifi_start_calls = 0;
+int  sim_wifi_open_calls = 0;
+char sim_wifi_last_ssid[33];
+char sim_wifi_last_open_ssid[33];
+
 net_wifi_state_t net_wifi_state(void) { return s_st; }
 bool net_wifi_get_info(net_wifi_info_t *out)
 {
     if (s_st != NET_WIFI_CONNECTED) { return false; }
     strcpy(out->ip, "192.168.1.16");
-    strcpy(out->ssid, "CU_zruk");
+    strcpy(out->ssid, s_cur_ssid);
     out->rssi = -45;
     return true;
 }
@@ -69,14 +78,49 @@ int net_wifi_scan_get(net_wifi_ap_t *out, int max)
     return n;
 }
 
-esp_err_t_sim2 net_wifi_start(const char *ssid, const char *pass) { (void)ssid; (void)pass; return 0; }
+esp_err_t_sim2 net_wifi_start(const char *ssid, const char *pass)
+{
+    sim_wifi_start_calls++;
+    snprintf(sim_wifi_last_ssid, sizeof(sim_wifi_last_ssid), "%s", ssid ? ssid : "");
+    printf("[stub] net_wifi_start(ssid=%s, pass_len=%u) state=%d cur=%s\n",
+           ssid ? ssid : "", (unsigned)(pass ? strlen(pass) : 0), (int)s_st, s_cur_ssid);
+    /* 模拟 net_wifi_start_internal：真正发起新连接时才会断开旧连接（切网） */
+    /* 对应 net_wifi_start_internal：已连接→disconnect 旧；还在连旧→先停旧尝试（2026-12-26 新增保护） */
+    if ((s_st == NET_WIFI_CONNECTED || s_st == NET_WIFI_CONNECTING) &&
+        ssid != NULL && strcmp(ssid, s_cur_ssid) != 0) {
+        sim_wifi_disconnect_calls++;
+        printf("[stub]   switch at connect time: old '%s' stopped/disconnected\n", s_cur_ssid);
+    }
+    s_st = NET_WIFI_CONNECTING;
+    snprintf(s_cur_ssid, sizeof(s_cur_ssid), "%s", ssid ? ssid : "");
+    return 0;
+}
 
-esp_err_t_sim2 net_wifi_disconnect(void) { s_st = NET_WIFI_FAILED; return 0; }
+esp_err_t_sim2 net_wifi_disconnect(void)
+{
+    sim_wifi_disconnect_calls++;
+    printf("[stub] net_wifi_disconnect() called (state was %d)\n", (int)s_st);
+    s_st = NET_WIFI_FAILED;
+    return 0;
+}
 esp_err_t_sim2 net_wifi_reconnect(void) { s_st = NET_WIFI_CONNECTED; return 0; }
 
 bool net_wifi_scan_done_take(void) { static bool once = false; bool v = !once; once = true; return v; }
 
 bool net_wifi_scan_is_deferred(void) { return false; }
-esp_err_t_sim2 net_wifi_connect_open(const char *ssid) { (void)ssid; s_st = NET_WIFI_CONNECTED; return 0; }
+esp_err_t_sim2 net_wifi_connect_open(const char *ssid)
+{
+    sim_wifi_open_calls++;
+    snprintf(sim_wifi_last_open_ssid, sizeof(sim_wifi_last_open_ssid), "%s", ssid ? ssid : "");
+    printf("[stub] net_wifi_connect_open(ssid=%s) state=%d cur=%s\n",
+           ssid ? ssid : "", (int)s_st, s_cur_ssid);
+    if ((s_st == NET_WIFI_CONNECTED || s_st == NET_WIFI_CONNECTING) &&
+        ssid != NULL && strcmp(ssid, s_cur_ssid) != 0) {
+        sim_wifi_disconnect_calls++;
+    }
+    s_st = NET_WIFI_CONNECTED;
+    snprintf(s_cur_ssid, sizeof(s_cur_ssid), "%s", ssid ? ssid : "");
+    return 0;
+}
 
 bool net_wifi_ready(void) { return true; }
