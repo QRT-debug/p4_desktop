@@ -67,4 +67,4 @@
   ⇒ 原来用 `lv_label_get_text(song)` 和完整歌名比较永远不等 → 每次轮询都 `lv_label_set_text` 重排 → 截断尾部（如 `KoruSe、mzmff - Two Different Worlds` 的 `Wo...`）闪一下。
   修法：`ui_player_bind.c` 里自己存 `static char s_song_title[96]` 记录上次设过的**完整**歌名，只和它比；不再读回 label 文本比较。
   （`artist`/`album` 两行不超宽不被改，仍按原方式比较；进度条标签同理不受影响。）
-  提交 `45c16cd`，已烧板。
+  提交 `c46a0c9`，已烧板。
