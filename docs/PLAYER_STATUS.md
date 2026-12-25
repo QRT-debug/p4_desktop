@@ -102,3 +102,10 @@
 - 歌单：`s_qlist` 加 `LV_OBJ_FLAG_SCROLLABLE`、`LV_DIR_VER`、`LV_SCROLLBAR_MODE_OFF`（无滑条）；`ui_player_bind_set_song` 曲目变时 `lv_obj_scroll_to_view(row, LV_ANIM_ON)` 自动把当前行滚入视野（不打断手势）。12 行内容高 588 > 视口 467。
 - 模拟器 `sim/main_uiplayer.c`：demo 12 首 + 元信息/播放态/进度/48 bins 动态包络；`--shot <bmp>` 1.6s 截图退出、`--track <0..11>` 指定当前曲目（测自动滚动）、`--song` 仍可。已实测拖动：上滑列表滚出后续曲目，无滑条，行点击区分滚动/点击；截图 `design/sim_uiplayer_after.png`、`sim_uiplayer_scroll.png`、`sim_uiplayer_drag_crop.png`。
 - 未做/待办：板子未构建未烧录；`design/web_player.html` 与 `p4_sim_webplayer` 仍是旧字号/48px 版。
+
+
+## 2026-12-26：小字/64px 频谱/歌单滑动 已对齐网页稿并烧板
+
+- 网页稿 `design/web_player.html` 已同步：`--faint` → `#8a8883`；cap/标题/数值/歌单/底栏/键帽/刻度字号与板端一致（12/13/15/11）；`@media (max-height:630px)` 小频谱 48 → 64px（`maxH=H-10` 自动成 54）；`.qlist` 隐藏滚动条（scrollbar-width:none + webkit width 0）。无头 Edge 1024×600 截图 `design/web_player_1024_new.png`，无溢出。
+- 板子：`build_flash.ps1 -Flash -Port COM7` 构建 53.9s + 烧录 45.9s 成功；固件 **5,774,544 B（91.78%，余 504KB）**——比上一版小 17KB（未引用的旧字号字体被链接器裁掉）。复位日志：`ui_player: web player built`、`player page up, spectrum tap armed`、`volume restored: 30%`、`got ip 192.168.1.15`，无 panic。
+- 模拟器共用 `ui_player_bind.c`，已验证 64px 小频谱与歌单拖动无滑条（`design/sim_uiplayer_drag_crop.png`）。
