@@ -229,7 +229,9 @@ static void audio_fft_task(void *arg)
         uint8_t b4[4] = {0};
         uint8_t b48[48] = {0};
         if (need) {
-            spectrum_gen_step_bands4(b4);      /* 旧 UI 的环要用；新 UI 下没人读也无害 */
+#if !UI_USE_AIDO_PLAYER
+            spectrum_gen_step_bands4(b4);      /* 旧 UI 的环要用；新 UI 没环，省掉这组 sqrt/log */
+#endif
             spectrum_gen_step(b48);
         }
         for (int i = 0; i < 4; i++) {

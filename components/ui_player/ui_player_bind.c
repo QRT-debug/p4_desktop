@@ -13,6 +13,12 @@
 #include "ui_player_bind.h"
 #include "esp_log.h"
 #include "lvgl.h"
+#ifndef P4_SIM
+#include "esp_attr.h"
+#define SIG_BSS EXT_RAM_BSS_ATTR      /* 17KB 画布缓冲放 PSRAM，不动内部 RAM/DMA 堆 */
+#else
+#define SIG_BSS
+#endif
 
 #include <math.h>
 #include <stdbool.h>
@@ -57,6 +63,8 @@ LV_FONT_DECLARE(ui_pl_cn_15);
 
 #define BAR_H_MAX 38
 #define BAR_BASE_Y 46
+#define SIG_W     180
+#define SIG_H     48
 
 static const char *TAG = "ui_player";
 static lv_obj_t *s_root;
@@ -67,9 +75,12 @@ static void (*s_spec)(void);
 static void (*s_vol_cb)(int pct, bool final);
 static void (*s_track_cb)(int idx);
 
-static lv_obj_t *s_bar[MN], *s_cap[MN];
+static lv_obj_t *s_sig_cv;            /* 小频谱：单张 180x48 RGB565 画布（一次失效一个矩形） */
+static SIG_BSS uint16_t s_sig_buf[SIG_W * SIG_H];
+static int s_bar_x[MN], s_bar_w[MN];
+static int s_bar_h[MN], s_cap_y[MN], s_cap_on[MN], s_cap_acc[MN];
+static int s_last_h[MN], s_last_cy[MN], s_last_capvis[MN], s_last_acc[MN];
 static float s_raw[MN], s_val[MN], s_disp[MN], s_pk[MN];
-static int s_frame = 0;
 static int s_playing = 0;
 static lv_obj_t *s_play_icon, *s_title, *s_artist, *s_src;
 static lv_obj_t *s_idx_big, *s_idx_of, *s_rate_dd, *s_depth_dd, *s_chan_dd, *s_file_dd;
@@ -207,14 +218,27 @@ static float alpha_at(float t)
     return 0.68f + (0.92f - 0.68f) * ((t - 0.55f) / 0.45f);
 }
 
+static inline uint16_t rgb565_of(uint32_t hex)
+{
+    const uint32_t r = (hex >> 19) & 0x1fu;
+    const uint32_t g = (hex >> 10) & 0x3fu;
+    const uint32_t b = (hex >> 3) & 0x1fu;
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static inline uint32_t rgb_from565(uint16_t p)
+{
+    const uint32_t r = (p >> 11) & 0x1fu;
+    const uint32_t g = (p >> 5) & 0x3fu;
+    const uint32_t b = p & 0x1fu;
+    return (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | ((b << 3) | (b >> 2));
+}
+
 static uint8_t s_ext_bins[BINS48];
 static int s_ext_valid = 0;
 
 void ui_player_bind_set_bins(const uint8_t *bins48)
 {
-    if (bins48 == NULL || s_ext_valid == 0) {
-        /* 第一次调用时也清一次曲线，避免从随机 demo 切过去有残留 */
-    }
     if (bins48 == NULL) return;
     memcpy(s_ext_bins, bins48, BINS48);
     s_ext_valid = 1;
@@ -223,6 +247,14 @@ void ui_player_bind_set_bins(const uint8_t *bins48)
 static void bars_step_targets(void)
 {
     if (s_ext_valid) {
+        if (!s_playing) {
+            /* 暂停/停播：FFT 任务停了，不能继续拿最后一帧旧 bins，目标归零让柱子落回基线 */
+            for (int i = 0; i < MN; i++) {
+                s_raw[i] = 0.0f;
+                s_val[i] = 0.0f;
+            }
+            return;
+        }
         /* 外部数据（板端同款 48 bins，0..255）→ 24 柱线性插值（i*47/23） */
         for (int i = 0; i < MN; i++) {
             const float f = (float)i * (float)(BINS48 - 1) / (float)(MN - 1);
@@ -255,11 +287,73 @@ static void bars_step_targets(void)
     }
 }
 
+/* 整张 180x48 频谱直接画进 RGB565 缓冲：
+ * 以前 24 柱 + 24 峰值帽 = 48 个 LVGL 对象，每 20ms 改 y/height/bg_color 会产生
+ * 200+ 个小失效区，DSI 三缓冲逐个局部刷 → 实测单帧渲染 ~31ms、卡在 30fps。
+ * 改成一张画布后每帧只失效 1 个 180x48 矩形，像素填充在 CPU 上 ~0.2ms。 */
+static void sig_canvas_draw(void)
+{
+    const uint16_t bg = rgb565_of(C_BG);
+    for (int i = 0; i < SIG_W * SIG_H; i++) {
+        s_sig_buf[i] = bg;
+    }
+
+    /* 25/50/75% 网格线（与原先 hline opa 13 一致） */
+    static const int gy[3] = { 18, 28, 37 };
+    const uint16_t grid = rgb565_of(mixc(C_BG, 0xffffff, 13.0f / 255.0f));
+    for (int k = 0; k < 3; k++) {
+        uint16_t *row = s_sig_buf + gy[k] * SIG_W;
+        for (int x = 0; x < SIG_W; x++) row[x] = grid;
+    }
+    /* 基线 y=46（原 opa 31） */
+    const uint16_t bline = rgb565_of(mixc(C_BG, 0xffffff, 31.0f / 255.0f));
+    {
+        uint16_t *row = s_sig_buf + BAR_BASE_Y * SIG_W;
+        for (int x = 0; x < SIG_W; x++) row[x] = bline;
+    }
+
+    /* 柱子：自下而上垂直渐变，顶部颜色随高度取 alpha_at(v)，底部固定 0.26 */
+    const uint32_t bot_hex = mixc(C_BG, C_TEXT, 0.26f);
+    for (int i = 0; i < MN; i++) {
+        const int h = s_bar_h[i];
+        if (h <= 0) continue;
+        const int x = s_bar_x[i];
+        const int w = s_bar_w[i];
+        const int y0 = BAR_BASE_Y - h;
+        const uint32_t top_hex = mixc(C_BG, C_TEXT, alpha_at(s_disp[i]));
+        for (int y = y0; y < BAR_BASE_Y; y++) {
+            const float t = (h > 1) ? (float)(y - y0) / (float)(h - 1) : 0.0f;
+            const uint16_t px = rgb565_of(mixc(top_hex, bot_hex, t));
+            uint16_t *row = s_sig_buf + y * SIG_W;
+            for (int k = 0; k < w; k++) row[x + k] = px;
+        }
+    }
+
+    /* 峰值保持帽：2px 高，普通灰 opa 150 / 最高频段 accent opa 235，叠在柱子上方/顶上 */
+    for (int i = 0; i < MN; i++) {
+        if (!s_cap_on[i]) continue;
+        const int x = s_bar_x[i];
+        const int w = s_bar_w[i];
+        const uint32_t cap_hex = s_cap_acc[i] ? C_ACCENT : C_TEXT;
+        const float cap_a = (s_cap_acc[i] ? 235.0f : 150.0f) / 255.0f;
+        for (int y = s_cap_y[i]; y < s_cap_y[i] + 2; y++) {
+            if (y < 0 || y >= SIG_H) continue;
+            uint16_t *row = s_sig_buf + y * SIG_W;
+            for (int k = 0; k < w; k++) {
+                const uint32_t under = rgb_from565(row[x + k]);
+                row[x + k] = rgb565_of(mixc(under, cap_hex, cap_a));
+            }
+        }
+    }
+}
+
 static void bars_tick(lv_timer_t *t)
 {
     (void)t;
-    if ((s_frame % 8) == 0) bars_step_targets();
-    s_frame++;
+    if (s_sig_cv == NULL) return;
+    if (lv_screen_active() != s_root) return;      /* 后台页不算、不画，省 CPU */
+
+    bars_step_targets();
 
     int max_i = 0;
     float max_v = -1.0f;
@@ -273,39 +367,37 @@ static void bars_tick(lv_timer_t *t)
         }
     }
 
+    bool changed = false;
     for (int i = 0; i < MN; i++) {
         const float v = s_disp[i];
         int h = (v > 0.001f) ? (int)lroundf(v * BAR_H_MAX) : 0;
         if (h > 0 && h < 2) h = 2;
         if (h > BAR_H_MAX) h = BAR_H_MAX;
-        if (h > 0) {
-            lv_obj_clear_flag(s_bar[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_y(s_bar[i], BAR_BASE_Y - h);
-            lv_obj_set_height(s_bar[i], h);
-            /* 共用一条自下而上的垂直渐变：顶部颜色随高度取全局渐变的 alpha */
-            const uint32_t top = mixc(C_BG, C_TEXT, alpha_at(v));
-            lv_obj_set_style_bg_color(s_bar[i], lv_color_hex(top), 0);
-        } else {
-            lv_obj_add_flag(s_bar[i], LV_OBJ_FLAG_HIDDEN);
-        }
+        const int capvis = (s_pk[i] > 0.05f);
+        int cy = (int)lroundf(43.0f - s_pk[i] * BAR_H_MAX);
+        if (cy < 0) cy = 0;
+        const int acc = (s_playing && i == max_i);
 
-        const float p = s_pk[i];
-        if (p > 0.05f) {
-            lv_obj_clear_flag(s_cap[i], LV_OBJ_FLAG_HIDDEN);
-            int cy = (int)lroundf(43.0f - p * BAR_H_MAX);
-            if (cy < 0) cy = 0;
-            lv_obj_set_y(s_cap[i], cy);
-            const bool accent = (s_playing && i == max_i);
-            lv_obj_set_style_bg_color(s_cap[i], lv_color_hex(accent ? C_ACCENT : C_TEXT), 0);
-            lv_obj_set_style_bg_opa(s_cap[i], accent ? 235 : 150, 0);
-        } else {
-            lv_obj_add_flag(s_cap[i], LV_OBJ_FLAG_HIDDEN);
+        s_bar_h[i] = h;
+        s_cap_on[i] = capvis;
+        s_cap_y[i] = cy;
+        s_cap_acc[i] = acc;
+
+        if (h != s_last_h[i] || capvis != s_last_capvis[i] ||
+            (capvis && (cy != s_last_cy[i] || acc != s_last_acc[i]))) {
+            changed = true;
         }
+        s_last_h[i] = h;
+        s_last_cy[i] = capvis ? cy : -1;
+        s_last_capvis[i] = capvis;
+        s_last_acc[i] = acc;
+    }
+
+    if (changed) {
+        sig_canvas_draw();
+        lv_obj_invalidate(s_sig_cv);
     }
 }
-
-
-
 
 /* ============================ 歌单（行按需创建，最多 QMAX=24 行） ============================ */
 
@@ -772,28 +864,35 @@ static void build_screen(lv_obj_t *scr)
         (void)bi;
     }
 
-    /* 24 柱小频谱 */
+    /* 24 柱小频谱：单张 canvas（网格/基线/柱/峰值帽一次画完） */
     {
-        lv_obj_t *meter = mk_obj(scr, 24, 481, 180, 48);
+        lv_obj_t *meter = mk_obj(scr, 24, 481, SIG_W, SIG_H);
         lv_obj_add_flag(meter, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(meter, cb_spec, LV_EVENT_CLICKED, NULL);
-        /* 25/50/75% 网格 */
-        static const int gy[3] = { 37, 28, 18 };
-        for (int k = 0; k < 3; k++) {
-            hline(meter, 0, gy[k], 180, 13);
-        }
         for (int i = 0; i < MN; i++) {
-            const float slot = 180.0f / MN;
+            const float slot = (float)SIG_W / MN;
             const float gap = slot * 0.3f > 2.0f ? slot * 0.3f : 2.0f;
             const int bw = (int)lroundf(slot - gap);
-            const int x = (int)lroundf(i * slot + (slot - bw) * 0.5f);
-            s_bar[i] = box(meter, x, BAR_BASE_Y - 2, bw, 2, 1, C_TEXT, 255);
-            lv_obj_set_style_bg_grad_dir(s_bar[i], LV_GRAD_DIR_VER, 0);
-            lv_obj_set_style_bg_grad_color(s_bar[i], lv_color_hex(mixc(C_BG, C_TEXT, 0.26f)), 0);
-            s_cap[i] = box(meter, x, BAR_BASE_Y - 6, bw, 2, 1, C_TEXT, 150);
+            s_bar_w[i] = bw;
+            s_bar_x[i] = (int)lroundf(i * slot + (slot - bw) * 0.5f);
+            s_bar_h[i] = 0;
+            s_cap_on[i] = 0;
+            s_cap_y[i] = 0;
+            s_cap_acc[i] = 0;
+            s_last_h[i] = 0;
+            s_last_cy[i] = -1;
+            s_last_capvis[i] = 0;
+            s_last_acc[i] = 0;
             s_raw[i] = s_val[i] = s_disp[i] = s_pk[i] = 0.0f;
         }
-        hline(meter, 0, 46, 180, 31);       /* 基线 rgba(.12) */
+        s_sig_cv = lv_canvas_create(meter);
+        lv_obj_remove_style_all(s_sig_cv);
+        lv_obj_set_pos(s_sig_cv, 0, 0);
+        lv_canvas_set_buffer(s_sig_cv, s_sig_buf, SIG_W, SIG_H, LV_COLOR_FORMAT_RGB565);
+        lv_obj_set_size(s_sig_cv, SIG_W, SIG_H);
+        lv_obj_add_flag(s_sig_cv, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(s_sig_cv, cb_spec, LV_EVENT_CLICKED, NULL);
+        sig_canvas_draw();                   /* 首帧：背景 + 网格 + 基线 */
         l = txt(scr, "50 Hz", &ui_pl_mono_9, C_FAINT, 24, 535, 0, LV_TEXT_ALIGN_LEFT);
         set_ls(l, 0);
         l = txt(scr, "8 kHz", &ui_pl_mono_9, C_FAINT, 144, 535, 60, LV_TEXT_ALIGN_RIGHT);

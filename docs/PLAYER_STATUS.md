@@ -81,3 +81,16 @@
 - 字体：新增 `components/ui_player/fonts/web/`（模拟器与板子共用）：Bahnschrift 10/11/15/21/28/84、Consolas 9/10/11/12/13、ARIALUNI 11/13/15 子集（缺字 fallback `ui_font_cn18`）。旧 generated Player 屏不再被引用而被链接器裁掉：固件 5,790,784 B（92.04%，余 488KB），比旧版小 3KB。
 - 上板验证：构建+烧录成功；启动日志 `ui_player: web player built` / `player page up, spectrum tap armed` / `volume restored: 30%` / got ip 5.5s，无 panic；自动点播时歌单 13 行/时长、SPECS、进度、小频谱、高亮均正确（日志 + 帧缓冲抓图确认；三缓冲部分刷新下 fb0/1/2 内容会落后半拍，截图需认当前活动缓冲）。
 - 未接/已知：shuffle/repeat/mute 只有 UI 切换（板端播放器无对应后端）；进度不可拖；封面图未做（用户暂无封面）；歌单/艺术家小字库只含当前卡内曲目字形，缺字回退 18px `ui_font_cn18`；曲目名仍受 `track_t.name[48]` 截断（既有上限）。
+
+## 2026-12-26：小窗口频谱卡顿修复（48 对象 → 单张 canvas）
+
+- 现象：新版播放页小窗口 24 柱频谱明显卡，约 30fps 且一卡一卡。
+- 实测基线（真机 diag 日志）：`render: avg 31 ms / 50 fps` 实际仅 30fps，avg gap 34ms、worst 27-45fps；FFT 任务每帧 avg 3.3~5.6ms（60Hz 循环）；`LV_EVENT_INVALIDATE_AREA` 统计 **~6,900 次/s、单帧 200+ 个小失效区**（avg 61px）。
+- 根因：24 柱 + 24 峰值帽 = 48 个独立对象，20ms 定时器每帧对每个对象写 `set_y/set_height/set_style_bg_color`，且 `clear_flag(HIDDEN)` 每帧重复调用；48 个互不相邻的 5px 柱产生大量小失效区，DSI 三缓冲逐个部分刷 → 渲染 31ms。
+- 修复（`components/ui_player/ui_player_bind.c`）：
+  - 小频谱改为**单张 180×48 RGB565 canvas**（`s_sig_buf` 17,280B 放 PSRAM BSS `EXT_RAM_BSS_ATTR`，不动内部 RAM/DMA 堆），背景/3 条网格/基线/24 柱渐变/峰值帽在 `sig_canvas_draw()` 里一次写像素，每帧只 `lv_obj_invalidate(canvas)` 一个矩形。
+  - 状态量化 + 变化检测：只在该柱整数高度/峰值帽位置/最高柱 accent 变化时才重画+失效；暂停落回基线后不再失效。
+  - 定时器改为每 20ms 取新 bins（原 `s_frame % 8` → 160ms 才更新目标，呈阶梯跳）；暂停时外部 bins 目标归零（修掉板端暂停后仍拿旧 bins 柱子不掉的问题）。
+  - 非活动屏直接 return（首页时不再后台空算）；`audio_fft_task` 在 `UI_USE_AIDO_PLAYER=1` 下跳过无人使用的 `spectrum_gen_step_bands4`。
+- 修复后实测：`render: avg 0.55~0.60 ms / max 1.3~2.2 ms / 50 fps`，`fps: 102-103 frames/2s | instant=52 fps | avg gap 19 ms | max gap 22-23 ms | worst 43-45 fps`（50Hz 定时器上限）。画面经真机 framebuffer 截图确认 24 柱渐变、网格、峰值帽、橙 accent 帽均正常。
+- 固件 5,791,424 B（6MB 的 92.05%，余 488 KB）。启动日志正常（web player built / player page up / volume restored 30%，无 panic）。
