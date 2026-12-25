@@ -13,7 +13,9 @@
 
 #include "ui_player_bind.h"
 #include "esp_log.h"
-#include "aidogui_ui.h"           /* 单一导出：Screen1 + Player（generated/ui_p4） */
+#include "aidogui_ui.h"
+#include <stdio.h>
+#include <string.h>           /* 单一导出：Screen1 + Player（generated/ui_p4） */
 
 static void (*s_prev)(void);
 static void (*s_play)(void);
@@ -36,6 +38,9 @@ static lv_obj_t *s_prog_knob;   /* 进度圆点 */
 static lv_obj_t *s_prog_t1;     /* 当前时间 */
 static lv_obj_t *s_prog_t2;     /* 总时长 */
 
+LV_FONT_DECLARE(ui_player_song_28);   /* 28px 全量字库：ASCII+假名+简体一级+繁体补集+二级字 */
+
+static bool s_song_font_ready;
 static void on_prev(lv_event_t *e) { (void)e; if (s_prev) s_prev(); }
 static void on_play(lv_event_t *e)
 {
@@ -396,6 +401,60 @@ void ui_player_bind_ctrl(void (*prev_fn)(void), void (*play_fn)(void),
     }
     if (acts[2] != NULL) {
         lv_obj_add_event_cb(acts[2], on_spec, LV_EVENT_CLICKED, NULL);
+    }
+
+    /* 画布上的 "Inferno / SawanoHiroyuki[nZk] / 2nd Album" 都是假数据 ⇒ 初始先显示未播放，
+     * 真正曲目由 main 的 250ms 轮询（board_diag_player_current_track）写进来 */
+    ui_player_bind_set_song(NULL, -1, 0);
+}
+
+/* 首次调用：把歌名/副行/专辑行从画布字面子集换成能写任意文字的内置字体 */
+static void song_prepare(void)
+{
+    if (s_song_font_ready) { return; }
+    s_song_font_ready = true;
+
+    lv_obj_t *song = aidogui_ui.player.song;
+    if (song != NULL) {
+        lv_obj_set_style_text_font(song, &ui_player_song_28, LV_PART_MAIN);
+        lv_label_set_long_mode(song, LV_LABEL_LONG_DOT);   /* 一行放不下：末尾省略号 */
+        lv_obj_set_y(song, 155);   /* 28px 行高 31，在 y150..194 的 44 高框里视觉居中 */
+    }
+    lv_obj_t *artist = aidogui_ui.player.artist;
+    if (artist != NULL) {
+        lv_obj_set_style_text_font(artist, &lv_font_montserrat_20, LV_PART_MAIN);
+    }
+    lv_obj_t *album = aidogui_ui.player.album;
+    if (album != NULL) {
+        lv_obj_set_style_text_font(album, &lv_font_montserrat_16, LV_PART_MAIN);
+    }
+}
+
+void ui_player_bind_set_song(const char *name, int idx, int total)
+{
+    lv_obj_t *song = aidogui_ui.player.song;
+    if (song == NULL) { return; }
+    song_prepare();
+
+    const char *title = (name != NULL && name[0] != '\0') ? name : "NO TRACK";
+    if (lv_strcmp(lv_label_get_text(song), title) != 0) {
+        lv_label_set_text(song, title);
+    }
+
+    char sub[64];
+    if (idx >= 0 && total > 0) {
+        snprintf(sub, sizeof(sub), "LOCAL WAV  -  %02d / %02d", idx + 1, total);
+    } else {
+        snprintf(sub, sizeof(sub), "LOCAL WAV");
+    }
+    lv_obj_t *artist = aidogui_ui.player.artist;
+    if (artist != NULL && lv_strcmp(lv_label_get_text(artist), sub) != 0) {
+        lv_label_set_text(artist, sub);
+    }
+
+    lv_obj_t *album = aidogui_ui.player.album;
+    if (album != NULL && lv_strcmp(lv_label_get_text(album), "SD CARD  -  MUSIC") != 0) {
+        lv_label_set_text(album, "SD CARD  -  MUSIC");
     }
 }
 

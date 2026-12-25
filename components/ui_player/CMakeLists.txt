@@ -7,7 +7,9 @@
 #
 # ★ 重新导出后若新增/删除 .c ⇒ idf.py reconfigure（ui_gen 用 GLOB，不会自动重扫）
 idf_component_register(
+    # fonts/ui_player_song_28.c：28px 全量歌名字体（约 1.7MB flash；画布自带字体只含 Inferno 6 个字母）
     SRCS "ui_player_bind.c"
+         "fonts/ui_player_song_28.c"
     INCLUDE_DIRS "."
-    REQUIRES lvgl ui_gen
+    REQUIRES lvgl ui_gen ui_fonts
 )

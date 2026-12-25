@@ -273,6 +273,17 @@ int board_diag_player_track_count(void);
  */
 bool board_diag_player_track_name(int idx, char *out, size_t cap);
 
+/**
+ * @brief 取"当前曲目"信息（给播放页显示歌名：点播 / 上一首 / 下一首 都跟着变）
+ * @param name      [out] 歌名（不含 .wav 扩展名，UTF-8），可为 NULL
+ * @param name_cap  缓冲大小
+ * @param idx       [out] 当前曲目号（0 起），可为 NULL
+ * @param total     [out] 曲目总数，可为 NULL
+ * @return false = 曲目表还没扫好（还没播放过 / 没插卡 / 没歌）
+ * @note  只读内存快照，不触发扫描；可在 LVGL 定时器里轮询调用。
+ */
+bool board_diag_player_current_track(char *name, size_t name_cap, int *idx, int *total);
+
 #ifdef __cplusplus
 }
 #endif

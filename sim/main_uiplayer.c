@@ -80,6 +80,11 @@ int main(int argc, char **argv)
     bool show_home = (argc > 1 && strcmp(argv[1], "home") == 0);
     /* argv[1] = wifi1/wifi2/wifi3/wifioff/wifidim：直接预览 WiFi 各种状态（不用烧板子） */
     const char *wmode = (argc > 1) ? argv[1] : "";
+    /* 2026-12-26 新增：--song <名字> 让播放页标题显示任意歌名（验证全量字体/截断） */
+    const char *song_arg = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--song") == 0 && i + 1 < argc) { song_arg = argv[++i]; }
+    }
     if (strncmp(wmode, "wifi", 4) == 0) {
         show_home = true;
     }
@@ -98,6 +103,9 @@ int main(int argc, char **argv)
         /* 和板子一样绑回调（模拟器里回调是空的） */
         ui_player_bind_ctrl(dummy, dummy, dummy, dummy);
         ui_player_bind_set_progress(s_demo_ms, 275000u);   /* 画布原来写死 1:24 / 4:35 */
+        if (song_arg != NULL) {
+            ui_player_bind_set_song(song_arg, 2, 13);
+        }
         lv_timer_create(demo_progress, 250, NULL);
         printf("[sim] loaded player screen with bind layer\n");
     } else if (!show_home) {

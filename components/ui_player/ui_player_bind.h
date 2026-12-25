@@ -31,6 +31,18 @@ void ui_player_bind_set_volume(int pct);
 void ui_player_bind_set_volume_handler(void (*fn)(int pct, bool final));
 
 /**
+ * @brief 设置当前曲目（播放页大标题 + 副标题），播放/切歌时由 main 的定时器轮询调用
+ * @param name   歌名（UTF-8，不含扩展名）；NULL/空串 → 显示 NO TRACK
+ * @param idx    当前曲目号（0 起），<0 或 total<=0 → 不显示序号
+ * @param total  曲目总数
+ * @note  ★ 画布导出的 song 字体只有 "Inferno" 6 个字母、不能写任意歌名 ⇒ 首次调用时
+ *           把标题换成本组件自带的 28px 全量字体 ui_player_song_28（见 fonts/）。
+ *           副行 artist/album 也换成内置 Montserrat（画布字体是字面子集，同样缺字）。
+ *           文字没变不重设（避免 250ms 一次无谓重排/重绘）。
+ */
+void ui_player_bind_set_song(const char *name, int idx, int total);
+
+/**
  * @brief 设置播放进度（毫秒）：改填充条宽度、圆点位置、左右两个时间标签
  * @note  total_ms 传 0 表示"还不知道总长" ⇒ 右边显示 `--:--`、进度归零
  */

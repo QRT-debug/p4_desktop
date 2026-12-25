@@ -222,6 +222,12 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
     add_executable(p4_sim_uiplayer
         main_uiplayer.c
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/ui_player_bind.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player/fonts/ui_player_song_28.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18b.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18c.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn18d.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/src/ui_font_cn_punct.c"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_icons/ui_icons.c"
         ${UIP_SRCS}
     )
@@ -235,6 +241,7 @@ if(EXISTS "${UIP_DIR}/screens/ui_player.c")
         "${UIP_DIR}/components"
         "${UIP_DIR}/custom"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_player"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/ui_fonts/include"
         "${CMAKE_CURRENT_LIST_DIR}/../components/ui_icons"
     )
     target_compile_definitions(p4_sim_uiplayer PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)

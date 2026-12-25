@@ -280,6 +280,16 @@ static void player_spec_tick(lv_timer_t *t)
             if (board_diag_player_progress(&cur, &tot)) {
                 ui_player_bind_set_progress(cur, tot);
             }
+            /* 当前曲目名（点播 / 上一首 / 下一首 都跟着变；只读内存快照，不触发扫卡） */
+            {
+                char nm[80];
+                int ti = -1, tn = 0;
+                if (board_diag_player_current_track(nm, sizeof(nm), &ti, &tn)) {
+                    ui_player_bind_set_song(nm, ti, tn);
+                } else {
+                    ui_player_bind_set_song(NULL, -1, 0);
+                }
+            }
         }
     }
 #else

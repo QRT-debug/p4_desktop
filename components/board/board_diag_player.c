@@ -495,6 +495,25 @@ bool board_diag_player_track_name(int idx, char *out, size_t cap)
     return true;
 }
 
+/* ★ 2026-12-26：给播放页显示"当前歌名"用。只读 s_scanned/s_cur/s_track_n/s_tracks，
+ *   不触发 scan（不像 track_name 那样懒扫；LVGL 定时器里不能做 SD 扫描）。 */
+bool board_diag_player_current_track(char *name, size_t name_cap, int *idx, int *total)
+{
+    if (!s_scanned || s_track_n <= 0) {
+        return false;
+    }
+    const int i = s_cur;
+    if (i < 0 || i >= s_track_n) {
+        return false;
+    }
+    if (name != NULL && name_cap > 0) {
+        snprintf(name, name_cap, "%s", s_tracks[i].name);
+    }
+    if (idx != NULL)   { *idx = i; }
+    if (total != NULL) { *total = s_track_n; }
+    return true;
+}
+
 #else  /* 未启用：空实现，调用方不用 #ifdef */
 
 esp_err_t board_diag_player_init(void) { return ESP_OK; }
@@ -513,5 +532,10 @@ void board_diag_player_prev(void) {}
 esp_err_t board_diag_player_start_audio(int idx) { (void)idx; return ESP_OK; }
 int board_diag_player_track_count(void) { return 0; }
 bool board_diag_player_track_name(int idx, char *out, size_t cap) { (void)idx; (void)out; (void)cap; return false; }
+bool board_diag_player_current_track(char *name, size_t name_cap, int *idx, int *total)
+{
+    (void)name; (void)name_cap; (void)idx; (void)total;
+    return false;
+}
 
 #endif
