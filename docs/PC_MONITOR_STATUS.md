@@ -63,3 +63,10 @@
 1. PC 端：决定是否安装 PawnIO 驱动（<https://pawnio.eu>）以启用真实 CPU 温度；防火墙放行 8765 端口（`netsh advfirewall firewall add rule ...`）。
 2. 板上落地：新页面 + 首页方块入口 + 手势返回 + 文字/图形字库与 flash 预算（固件余 ~505KB，需评估）；板端 HTTP 拉 `/metrics`（WiFi）并映射到卡片/离线变暗。
 3. Web 稿 `pc_monitor_v3.html` 大数字 52→48 同步。
+
+## 板端实现落地（2026-12-28 06:20）
+- 首页画布：6 块重排（音乐92/开源榜236/AI榜380/热搜524/**PC监控668**/设置812，y=326，120×120 gap24）；`blkPC`(#22c8d8)+`symPC`("PC" 60px)+`lblPC`("监控" 16px)；`glyphPool16` 追加监控；导出 rev3 已由用户接受 → 同步 `generated/ui_p4`（`ui.h`→`aidogui_ui.h` + include sed）；字体 16px otf 15,767→17,599B、60px ttf 22,438→32,836B。
+- 新组件 `net_pcmon`（`pcmon_net.c`，Kconfig：PCMON_HOST=192.168.1.2 / PORT=8765 / POLL_MS=1000 / OFFLINE_MS=3000）：纯 HTTP GET /metrics，页面可见才轮询（`pcmon_net_set_active`），轻量 range JSON 解析，互斥快照 + seq + age_ms；`main.c` 绑 `blkPC`→`pcmon_open_cb`→`ui_pc_show_from_cb()`，`ai_rank_start()` 后 `pcmon_net_start()`。
+- 新组件 `ui_pc`（`ui_pc_page.c` 由 `sim/main_pcmon.c` 经 `tools/build_ui_pc_page.py` 移植；11 个 Silkscreen/Jersey 字库；`sprites.bin` 330,915B = idle 7 + busy 8 帧 LZ4 block，`pcmon_sprites.c` 自带解压，110ms/帧；心形/火焰/背景 canvas 放 PSRAM `EXT_RAM_BSS_ATTR`，小人帧缓冲 PSRAM 80KB）。离线：遮罩 alpha150 + LINK OFFLINE + OFFLINE//HOLD + LAST PKT OFFLINE，保留最后数值；首次无数据 `--` 灰态；`temp_c=null` → `TEMP N/A`；CPU 温度≥80/磁盘≥90 琥珀。
+- 固件：`p4_desktop.bin` = **0x5e2ff0 = 6,176,752 B**，分区 6,291,456 → **余 0x1d010 = 118,800 B（1.8%）**（方案 A 双态全动画刚好塞进）；已烧 COM7（写 6,172,672B，Hash verified）；启动日志 PASS：显示/触摸/ES8311/WiFi/SNTP(2026-12-28 06:19)/bili OK。
+- 待验：真机点首页 PC 方块 → `ui_pc: pc page built` / `net_pcmon: online: ...` 日志 + 画面核对（离线/恢复/小人动图/心形三态）。

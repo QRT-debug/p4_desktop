@@ -46,6 +46,9 @@ typedef struct {
     lv_obj_t * blkAI;
     lv_obj_t * lblAI;
     lv_obj_t * symAI;
+    lv_obj_t * blkPC;
+    lv_obj_t * symPC;
+    lv_obj_t * lblPC;
 } aidogui_screen1_objects_t;
 /* 屏幕对象：通过 aidogui_ui.player 访问，root 是屏幕根对象。 */
 typedef struct {

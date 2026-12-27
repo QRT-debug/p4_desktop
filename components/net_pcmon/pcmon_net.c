@@ -1,0 +1,377 @@
+/*
+ * pcmon_net.c — PC VITALS 遥测拉取（GET http://<PC>:8765/metrics，1Hz，纯 HTTP）
+ *
+ * - 只在 ui_pc 页面可见时轮询（pcmon_net_set_active），退页即停
+ * - 不引 cJSON：JSON 由本项目 PC 脚本生成，字段固定，用轻量 range 取值
+ * - 失败/超时（> CONFIG_PCMON_OFFLINE_MS）不改快照 ⇒ UI 保留最后数值并变暗
+ */
+#include "pcmon_net.h"
+#include "sdkconfig.h"
+
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "net_wifi.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *TAG = "net_pcmon";
+
+#define PCMON_RX_MAX 4096
+#define PCMON_TIMEOUT_MS 700
+
+static SemaphoreHandle_t s_lock;
+static pcmon_snapshot_t  s_snap;
+static volatile bool     s_task_started;
+static volatile bool     s_active;
+static volatile bool     s_has_ok;
+static int64_t           s_last_ok_us;   /* esp_timer 微秒 */
+static char              s_rx[PCMON_RX_MAX];
+static int               s_rx_len;
+static char              s_url[96];
+
+/* ---------------------------------------------------------------- 轻量 JSON */
+
+static const char *find_key(const char *s, const char *end, const char *key)
+{
+    char pat[40];
+    const int n = snprintf(pat, sizeof(pat), "\"%s\":", key);
+    if (n <= 0 || n >= (int)sizeof(pat)) {
+        return NULL;
+    }
+    for (const char *p = s; p + n <= end; p++) {
+        if (memcmp(p, pat, (size_t)n) == 0) {
+            return p + n;
+        }
+    }
+    return NULL;
+}
+
+/* s 指向 '{' 或 '['，返回配对括号之后的位置；跳过字符串里的括号 */
+static const char *skip_span(const char *s, const char *end)
+{
+    if (s >= end || (*s != '{' && *s != '[')) {
+        return NULL;
+    }
+    const char open = *s, close = (open == '{') ? '}' : ']';
+    int depth = 0;
+    for (const char *p = s; p < end; p++) {
+        if (*p == '"') {
+            p++;
+            while (p < end && *p != '"') {
+                if (*p == '\\' && p + 1 < end) p++;
+                p++;
+            }
+            if (p >= end) return NULL;
+        } else if (*p == open) {
+            depth++;
+        } else if (*p == close) {
+            depth--;
+            if (depth == 0) return p + 1;
+        }
+    }
+    return NULL;
+}
+
+/* 取出 "key":{...} 的内部区间（不含大括号）；找不到返回 false */
+static bool get_obj(const char *body, const char *end, const char *key,
+                    const char **os, const char **oe)
+{
+    const char *q = find_key(body, end, key);
+    if (q == NULL || q >= end || *q != '{') return false;
+    const char *e = skip_span(q, end);
+    if (e == NULL) return false;
+    *os = q + 1;
+    *oe = e - 1;
+    return true;
+}
+
+static bool get_num(const char *s, const char *end, const char *key, double *out)
+{
+    const char *q = find_key(s, end, key);
+    if (q == NULL || q >= end) return false;
+    while (q < end && (*q == ' ' || *q == '\t')) q++;
+    if (q >= end || (*q != '-' && !isdigit((unsigned char)*q))) return false;
+    char *ep = NULL;
+    const double v = strtod(q, &ep);
+    if (ep == q) return false;
+    *out = v;
+    return true;
+}
+
+static int get_int(const char *s, const char *end, const char *key, int def)
+{
+    double v;
+    if (!get_num(s, end, key, &v)) return def;
+    return (int)(v >= 0 ? v + 0.5 : v - 0.5);
+}
+
+static float get_flt(const char *s, const char *end, const char *key, float def)
+{
+    double v;
+    if (!get_num(s, end, key, &v)) return def;
+    return (float)v;
+}
+
+/* 数字字段，null → *ok=false */
+static bool get_num_or_null(const char *s, const char *end, const char *key, int *out)
+{
+    const char *q = find_key(s, end, key);
+    if (q == NULL || q >= end) return false;
+    while (q < end && (*q == ' ' || *q == '\t')) q++;
+    if (q + 4 <= end && memcmp(q, "null", 4) == 0) return false;
+    char *ep = NULL;
+    const double v = strtod(q, &ep);
+    if (ep == q) return false;
+    *out = (int)(v >= 0 ? v + 0.5 : v - 0.5);
+    return true;
+}
+
+static void get_str(const char *s, const char *end, const char *key, char *dst, size_t sz)
+{
+    if (sz == 0) return;
+    dst[0] = 0;
+    const char *q = find_key(s, end, key);
+    if (q == NULL || q >= end || *q != '"') return;
+    q++;
+    size_t n = 0;
+    while (q < end && *q != '"' && n + 1 < sz) {
+        char c = *q++;
+        if (c == '\\' && q < end) {
+            c = *q++;
+            if (c == 'n') c = '\n';
+            else if (c == 't') c = '\t';
+        }
+        dst[n++] = c;
+    }
+    dst[n] = 0;
+}
+
+static void parse_body(const char *b, pcmon_snapshot_t *o)
+{
+    const char *end = b + strlen(b);
+    memset(o, 0, sizeof(*o));
+    o->cpu_temp_ok = false;
+    o->gpu_temp_ok = false;
+
+    {
+        double v;
+        if (get_num(b, end, "ts", &v)) o->ts_host = (uint32_t)v;
+    }
+    get_str(b, end, "host", o->host, sizeof(o->host));
+    get_str(b, end, "os", o->os, sizeof(o->os));
+    o->uptime_s = (uint32_t)get_int(b, end, "uptime_s", 0);
+
+    const char *cs, *ce;
+    if (get_obj(b, end, "cpu", &cs, &ce)) {
+        o->cpu_pct = get_int(cs, ce, "pct", 0);
+        o->cpu_temp_ok = get_num_or_null(cs, ce, "temp_c", &o->cpu_temp_c);
+        get_str(cs, ce, "name", o->cpu_name, sizeof(o->cpu_name));
+        o->threads = get_int(cs, ce, "threads", 0);
+        o->cores = get_int(cs, ce, "cores", 0);
+        o->p_cores = get_int(cs, ce, "p_cores", 0);
+        o->e_cores = get_int(cs, ce, "e_cores", 0);
+    }
+    const char *gs, *ge;
+    if (get_obj(b, end, "gpu", &gs, &ge)) {
+        get_str(gs, ge, "name", o->gpu_name, sizeof(o->gpu_name));
+        o->gpu_pct = get_int(gs, ge, "pct", 0);
+        o->gpu_temp_ok = get_num_or_null(gs, ge, "temp_c", &o->gpu_temp_c);
+        o->vram_used_gb = get_flt(gs, ge, "vram_used_gb", 0.0f);
+        o->vram_total_gb = get_flt(gs, ge, "vram_total_gb", 0.0f);
+    }
+    const char *ms, *me;
+    if (get_obj(b, end, "mem", &ms, &me)) {
+        o->mem_pct = get_int(ms, me, "pct", 0);
+        o->mem_used_gb = get_flt(ms, me, "used_gb", 0.0f);
+        o->mem_free_gb = get_flt(ms, me, "free_gb", 0.0f);
+        o->mem_total_gb = get_flt(ms, me, "total_gb", 0.0f);
+    }
+    /* disks: 数组里每个 { ... } 一个卷 */
+    const char *q = find_key(b, end, "disks");
+    if (q != NULL && q < end && *q == '[') {
+        const char *ae = skip_span(q, end);
+        if (ae != NULL) {
+            const char *p = q + 1;
+            while (p < ae && o->disk_count < PCMON_MAX_DISKS) {
+                const char *bs = memchr(p, '{', (size_t)(ae - p));
+                if (bs == NULL) break;
+                const char *be = skip_span(bs, ae);
+                if (be == NULL) break;
+                pcmon_disk_t *d = &o->disks[o->disk_count];
+                get_str(bs, be, "letter", d->letter, sizeof(d->letter));
+                get_str(bs, be, "label", d->label, sizeof(d->label));
+                get_str(bs, be, "fs", d->fs, sizeof(d->fs));
+                d->pct = get_int(bs, be, "pct", 0);
+                d->used_gb = get_flt(bs, be, "used_gb", 0.0f);
+                d->free_gb = get_flt(bs, be, "free_gb", 0.0f);
+                d->total_gb = get_flt(bs, be, "total_gb", 0.0f);
+                d->ok = d->letter[0] != 0;
+                if (d->ok) o->disk_count++;
+                p = be;
+            }
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- HTTP */
+
+static esp_err_t on_http(esp_http_client_event_t *e)
+{
+    if (e->event_id == HTTP_EVENT_ON_DATA && e->data != NULL && e->data_len > 0) {
+        int room = PCMON_RX_MAX - 1 - s_rx_len;
+        int n = (e->data_len < room) ? e->data_len : room;
+        if (n > 0) {
+            memcpy(s_rx + s_rx_len, e->data, (size_t)n);
+            s_rx_len += n;
+            s_rx[s_rx_len] = 0;
+        }
+    }
+    return ESP_OK;
+}
+
+static bool fetch_once(pcmon_snapshot_t *out)
+{
+    if (net_wifi_state() != NET_WIFI_CONNECTED) {
+        return false;
+    }
+    s_rx_len = 0;
+    s_rx[0] = 0;
+
+    esp_http_client_config_t cfg = {
+        .url               = s_url,
+        .event_handler     = on_http,
+        .timeout_ms        = PCMON_TIMEOUT_MS,
+        .buffer_size       = 512,
+        .buffer_size_tx    = 512,
+        .keep_alive_enable = false,
+        .disable_auto_redirect = true,
+    };
+    esp_http_client_handle_t cli = esp_http_client_init(&cfg);
+    if (cli == NULL) {
+        return false;
+    }
+    const esp_err_t err = esp_http_client_perform(cli);
+    const int code = esp_http_client_get_status_code(cli);
+    esp_http_client_cleanup(cli);
+
+    if (err != ESP_OK || code != 200 || s_rx_len < 40 || s_rx[0] != '{') {
+        ESP_LOGD(TAG, "fetch fail: %s code=%d rx=%d", esp_err_to_name(err), code, s_rx_len);
+        return false;
+    }
+    parse_body(s_rx, out);
+    if (out->host[0] == 0 && out->cpu_pct == 0 && out->mem_total_gb == 0.0f) {
+        ESP_LOGW(TAG, "parse gave empty snapshot (len %d)", s_rx_len);
+        return false;
+    }
+    return true;
+}
+
+/* ---------------------------------------------------------------- task */
+
+static void pcmon_task(void *arg)
+{
+    (void)arg;
+    static pcmon_snapshot_t tmp;   /* 单任务用；放 BSS（约 400B） */
+
+    while (net_wifi_state() != NET_WIFI_CONNECTED) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+
+    bool last_online = false;
+    while (1) {
+        if (!s_active) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (fetch_once(&tmp)) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            const uint32_t seq = s_snap.seq + 1;
+            tmp.seq = seq;
+            s_snap = tmp;
+            s_last_ok_us = esp_timer_get_time();
+            s_has_ok = true;
+            xSemaphoreGive(s_lock);
+            if (!last_online) {
+                ESP_LOGI(TAG, "online: host=%s cpu=%d%%/%dC gpu=%d%%/%dC mem=%d%% disks=%d",
+                         tmp.host, tmp.cpu_pct, tmp.cpu_temp_ok ? tmp.cpu_temp_c : -1,
+                         tmp.gpu_pct, tmp.gpu_temp_ok ? tmp.gpu_temp_c : -1,
+                         tmp.mem_pct, tmp.disk_count);
+            }
+            last_online = true;
+#if CONFIG_PCMON_DEBUG_LOG
+            ESP_LOGI(TAG, "cpu %d%% %dC | gpu %d%% %dC vram %.1f/%.1f | mem %d%% | disk %d",
+                     tmp.cpu_pct, tmp.cpu_temp_c, tmp.gpu_pct, tmp.gpu_temp_c,
+                     tmp.vram_used_gb, tmp.vram_total_gb, tmp.mem_pct, tmp.disk_count);
+#endif
+        } else if (last_online) {
+            const int64_t age_ms = s_has_ok ? (esp_timer_get_time() - s_last_ok_us) / 1000 : 999999;
+            if (age_ms > CONFIG_PCMON_OFFLINE_MS) {
+                ESP_LOGW(TAG, "offline (age %lld ms)", (long long)age_ms);
+                last_online = false;
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(CONFIG_PCMON_POLL_MS));
+    }
+}
+
+/* ---------------------------------------------------------------- API */
+
+void pcmon_net_start(void)
+{
+    if (s_task_started) {
+        return;
+    }
+    if (s_lock == NULL) {
+        s_lock = xSemaphoreCreateMutex();
+        configASSERT(s_lock != NULL);
+    }
+    snprintf(s_url, sizeof(s_url), "http://%s:%d/metrics", CONFIG_PCMON_HOST, CONFIG_PCMON_PORT);
+    memset(&s_snap, 0, sizeof(s_snap));
+    if (xTaskCreate(pcmon_task, "pcmon_net", 5120, NULL, 3, NULL) == pdPASS) {
+        s_task_started = true;
+        ESP_LOGI(TAG, "task started -> %s (poll %d ms, offline %d ms)",
+                 s_url, CONFIG_PCMON_POLL_MS, CONFIG_PCMON_OFFLINE_MS);
+    } else {
+        ESP_LOGE(TAG, "task create failed");
+    }
+}
+
+void pcmon_net_set_active(bool active)
+{
+    s_active = active;
+}
+
+bool pcmon_net_get(pcmon_snapshot_t *out, uint32_t *age_ms)
+{
+    if (s_lock == NULL) {
+        if (out) memset(out, 0, sizeof(*out));
+        if (age_ms) *age_ms = 0xFFFFFFFFu;
+        return false;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (out) *out = s_snap;
+    const bool has = s_has_ok;
+    const int64_t last = s_last_ok_us;
+    xSemaphoreGive(s_lock);
+    if (age_ms) {
+        if (has) {
+            int64_t age = (esp_timer_get_time() - last) / 1000;
+            *age_ms = (age < 0) ? 0 : (age > 0xFFFFFFF0LL ? 0xFFFFFFF0u : (uint32_t)age);
+        } else {
+            *age_ms = 0xFFFFFFFFu;
+        }
+    }
+    return has;
+}
+
+bool pcmon_net_online(uint32_t age_ms)
+{
+    return age_ms <= (uint32_t)CONFIG_PCMON_OFFLINE_MS;
+}

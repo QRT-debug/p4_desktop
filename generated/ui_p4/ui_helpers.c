@@ -31,6 +31,8 @@ typedef struct ui_chart_context {
     ui_chart_axis_t axis[3];
     int zoom_x, zoom_y;
     int32_t ranges[3][2];
+    int32_t pending[4][2];
+    unsigned received[4];
     int base_padding[4], applied_padding[4];
     char ** labels[3];
     bool updating, root_deleting, forwarding;
@@ -266,6 +268,29 @@ void _ui_chart_axis_font(lv_obj_t * chart, int axis, const lv_font_t * font) {
     /* 语言切换仅刷新刻度字体，不重建序列或改变缩放、滚动状态。 */
     c->axis[axis].font = font;
     _ui_chart_sync(chart);
+}
+void _ui_binding_chart_view(lv_obj_t * chart,unsigned axis,unsigned side,int32_t value,int32_t low,int32_t high,unsigned mask) {
+    ui_chart_context_t *c=chart_context(chart);
+    if(!c||axis>4||side>1)return;
+    if(axis==4){
+        if(side)c->zoom_y=value;else c->zoom_x=value;
+    }else{
+        /* 等待两个已绑定端点均到达，区间错误时保留当前图表及采样历史。 */
+        if(!c->received[axis]){c->pending[axis][0]=low;c->pending[axis][1]=high;}
+        c->pending[axis][side]=value;
+        c->received[axis]|=1u<<side;
+        if((c->received[axis]&mask)!=mask)return;
+        low=c->pending[axis][0];high=c->pending[axis][1];
+        if(axis==3)lv_chart_set_div_line_count(chart,low,high);
+        else{
+            if(low>=high||(int64_t)high-low>INT32_MAX){LV_LOG_WARN("Invalid chart range");return;}
+            const lv_chart_axis_t ids[]={LV_CHART_AXIS_PRIMARY_X,LV_CHART_AXIS_PRIMARY_Y,LV_CHART_AXIS_SECONDARY_Y};
+            lv_chart_set_axis_range(chart,ids[axis],low,high);
+            c->ranges[axis][0]=low;c->ranges[axis][1]=high;
+        }
+    }
+    _ui_chart_sync(chart);
+    lv_chart_refresh(chart);
 }
 void _ui_chart_view(lv_obj_t * chart, int zoom_x, int zoom_y, int32_t x_min, int32_t x_max, int32_t y_min, int32_t y_max, int32_t secondary_min, int32_t secondary_max) {
     ui_chart_context_t * c = chart_context(chart);

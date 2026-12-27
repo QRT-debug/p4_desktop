@@ -12,7 +12,7 @@
 * Developed by: AiDoGUI Designer Team
 *****************************************************************************************************************************************************************************************************************************************************************************************************************************/
 #include "ui_screen1.h"
-#include "../aidogui_ui.h"
+#include "aidogui_ui.h"
 
 /* AIDOGUI_DESIGNER_CUSTOM_CODE_BEGIN includes */
 /* AIDOGUI_DESIGNER_CUSTOM_CODE_END includes */
@@ -108,7 +108,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.blkMusic, 120);
     lv_obj_set_height(aidogui_ui.screen1.blkMusic, 120);
     lv_obj_set_align(aidogui_ui.screen1.blkMusic, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.blkMusic, 164);
+    lv_obj_set_x(aidogui_ui.screen1.blkMusic, 92);
     lv_obj_set_y(aidogui_ui.screen1.blkMusic, 326);
     lv_obj_set_clickable(aidogui_ui.screen1.blkMusic, false);
     lv_obj_set_scrollable(aidogui_ui.screen1.blkMusic, false);
@@ -126,7 +126,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.blkSet, 120);
     lv_obj_set_height(aidogui_ui.screen1.blkSet, 120);
     lv_obj_set_align(aidogui_ui.screen1.blkSet, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.blkSet, 740);
+    lv_obj_set_x(aidogui_ui.screen1.blkSet, 812);
     lv_obj_set_y(aidogui_ui.screen1.blkSet, 326);
     lv_obj_set_clickable(aidogui_ui.screen1.blkSet, false);
     lv_obj_set_scrollable(aidogui_ui.screen1.blkSet, false);
@@ -144,7 +144,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.lblMusic, 120);
     lv_obj_set_height(aidogui_ui.screen1.lblMusic, 28);
     lv_obj_set_align(aidogui_ui.screen1.lblMusic, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.lblMusic, 164);
+    lv_obj_set_x(aidogui_ui.screen1.lblMusic, 92);
     lv_obj_set_y(aidogui_ui.screen1.lblMusic, 460);
     lv_label_set_text(aidogui_ui.screen1.lblMusic, "音乐");
     lv_obj_set_style_text_font(aidogui_ui.screen1.lblMusic, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -157,7 +157,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.lblSet, 120);
     lv_obj_set_height(aidogui_ui.screen1.lblSet, 28);
     lv_obj_set_align(aidogui_ui.screen1.lblSet, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.lblSet, 740);
+    lv_obj_set_x(aidogui_ui.screen1.lblSet, 812);
     lv_obj_set_y(aidogui_ui.screen1.lblSet, 460);
     lv_label_set_text(aidogui_ui.screen1.lblSet, "设置");
     lv_obj_set_style_text_font(aidogui_ui.screen1.lblSet, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -206,7 +206,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.symMusic, 120);
     lv_obj_set_height(aidogui_ui.screen1.symMusic, 120);
     lv_obj_set_align(aidogui_ui.screen1.symMusic, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.symMusic, 164);
+    lv_obj_set_x(aidogui_ui.screen1.symMusic, 92);
     lv_obj_set_y(aidogui_ui.screen1.symMusic, 348);
     lv_label_set_text(aidogui_ui.screen1.symMusic, "");
     lv_obj_set_style_text_font(aidogui_ui.screen1.symMusic, &ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -219,7 +219,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.symSet, 120);
     lv_obj_set_height(aidogui_ui.screen1.symSet, 120);
     lv_obj_set_align(aidogui_ui.screen1.symSet, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.symSet, 740);
+    lv_obj_set_x(aidogui_ui.screen1.symSet, 812);
     lv_obj_set_y(aidogui_ui.screen1.symSet, 348);
     lv_label_set_text(aidogui_ui.screen1.symSet, "");
     lv_obj_set_style_text_font(aidogui_ui.screen1.symSet, &ui_font_ai_ai_font_daa92774861a14e9ccbccc5e_otf_60, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -283,7 +283,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.blkBili, 120);
     lv_obj_set_height(aidogui_ui.screen1.blkBili, 120);
     lv_obj_set_align(aidogui_ui.screen1.blkBili, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.blkBili, 596);
+    lv_obj_set_x(aidogui_ui.screen1.blkBili, 524);
     lv_obj_set_y(aidogui_ui.screen1.blkBili, 326);
     lv_obj_set_clickable(aidogui_ui.screen1.blkBili, false);
     lv_obj_set_scrollable(aidogui_ui.screen1.blkBili, false);
@@ -301,7 +301,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.imgBili, 96);
     lv_obj_set_height(aidogui_ui.screen1.imgBili, 96);
     lv_obj_set_align(aidogui_ui.screen1.imgBili, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.imgBili, 605);
+    lv_obj_set_x(aidogui_ui.screen1.imgBili, 533);
     lv_obj_set_y(aidogui_ui.screen1.imgBili, 338);
     lv_image_set_src(aidogui_ui.screen1.imgBili, &ui_img_bili_tv_s31c_png);
     lv_obj_set_style_bg_opa(aidogui_ui.screen1.imgBili, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -309,7 +309,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.lblBili, 120);
     lv_obj_set_height(aidogui_ui.screen1.lblBili, 28);
     lv_obj_set_align(aidogui_ui.screen1.lblBili, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.lblBili, 596);
+    lv_obj_set_x(aidogui_ui.screen1.lblBili, 524);
     lv_obj_set_y(aidogui_ui.screen1.lblBili, 460);
     lv_label_set_text(aidogui_ui.screen1.lblBili, "热搜");
     lv_obj_set_style_text_font(aidogui_ui.screen1.lblBili, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -323,7 +323,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_align(aidogui_ui.screen1.glyphPool16, LV_ALIGN_TOP_LEFT);
     lv_obj_set_x(aidogui_ui.screen1.glyphPool16, -2000);
     lv_obj_set_y(aidogui_ui.screen1.glyphPool16, 800);
-    lv_label_set_text(aidogui_ui.screen1.glyphPool16, "音乐设置热搜开源榜AI");
+    lv_label_set_text(aidogui_ui.screen1.glyphPool16, "音乐设置热搜开源榜AI监控");
     lv_obj_set_style_text_font(aidogui_ui.screen1.glyphPool16, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(aidogui_ui.screen1.glyphPool16, lv_color_hex(0x0B0B10), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(aidogui_ui.screen1.glyphPool16, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -332,7 +332,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.blkHF, 120);
     lv_obj_set_height(aidogui_ui.screen1.blkHF, 120);
     lv_obj_set_align(aidogui_ui.screen1.blkHF, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.blkHF, 308);
+    lv_obj_set_x(aidogui_ui.screen1.blkHF, 236);
     lv_obj_set_y(aidogui_ui.screen1.blkHF, 326);
     lv_obj_set_clickable(aidogui_ui.screen1.blkHF, false);
     lv_obj_set_scrollable(aidogui_ui.screen1.blkHF, false);
@@ -350,7 +350,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.lblHF, 120);
     lv_obj_set_height(aidogui_ui.screen1.lblHF, 28);
     lv_obj_set_align(aidogui_ui.screen1.lblHF, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.lblHF, 308);
+    lv_obj_set_x(aidogui_ui.screen1.lblHF, 236);
     lv_obj_set_y(aidogui_ui.screen1.lblHF, 460);
     lv_label_set_text(aidogui_ui.screen1.lblHF, "开源榜");
     lv_obj_set_style_text_font(aidogui_ui.screen1.lblHF, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -362,7 +362,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.symHF, 120);
     lv_obj_set_height(aidogui_ui.screen1.symHF, 120);
     lv_obj_set_align(aidogui_ui.screen1.symHF, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.symHF, 308);
+    lv_obj_set_x(aidogui_ui.screen1.symHF, 236);
     lv_obj_set_y(aidogui_ui.screen1.symHF, 348);
     lv_label_set_text(aidogui_ui.screen1.symHF, "HF");
     lv_obj_set_style_text_font(aidogui_ui.screen1.symHF, &ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_60, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -374,7 +374,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.blkAI, 120);
     lv_obj_set_height(aidogui_ui.screen1.blkAI, 120);
     lv_obj_set_align(aidogui_ui.screen1.blkAI, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.blkAI, 452);
+    lv_obj_set_x(aidogui_ui.screen1.blkAI, 380);
     lv_obj_set_y(aidogui_ui.screen1.blkAI, 326);
     lv_obj_set_clickable(aidogui_ui.screen1.blkAI, false);
     lv_obj_set_scrollable(aidogui_ui.screen1.blkAI, false);
@@ -392,7 +392,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.lblAI, 120);
     lv_obj_set_height(aidogui_ui.screen1.lblAI, 28);
     lv_obj_set_align(aidogui_ui.screen1.lblAI, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.lblAI, 452);
+    lv_obj_set_x(aidogui_ui.screen1.lblAI, 380);
     lv_obj_set_y(aidogui_ui.screen1.lblAI, 460);
     lv_label_set_text(aidogui_ui.screen1.lblAI, "AI榜");
     lv_obj_set_style_text_font(aidogui_ui.screen1.lblAI, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -404,7 +404,7 @@ void ui_screen1_screen_init(void)
     lv_obj_set_width(aidogui_ui.screen1.symAI, 120);
     lv_obj_set_height(aidogui_ui.screen1.symAI, 120);
     lv_obj_set_align(aidogui_ui.screen1.symAI, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_x(aidogui_ui.screen1.symAI, 452);
+    lv_obj_set_x(aidogui_ui.screen1.symAI, 380);
     lv_obj_set_y(aidogui_ui.screen1.symAI, 348);
     lv_label_set_text(aidogui_ui.screen1.symAI, "AI");
     lv_obj_set_style_text_font(aidogui_ui.screen1.symAI, &ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_60, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -412,6 +412,48 @@ void ui_screen1_screen_init(void)
     lv_obj_set_style_text_opa(aidogui_ui.screen1.symAI, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(aidogui_ui.screen1.symAI, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(aidogui_ui.screen1.symAI, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    aidogui_ui.screen1.blkPC = lv_obj_create(aidogui_ui.screen1.root);
+    lv_obj_set_width(aidogui_ui.screen1.blkPC, 120);
+    lv_obj_set_height(aidogui_ui.screen1.blkPC, 120);
+    lv_obj_set_align(aidogui_ui.screen1.blkPC, LV_ALIGN_TOP_LEFT);
+    lv_obj_set_x(aidogui_ui.screen1.blkPC, 668);
+    lv_obj_set_y(aidogui_ui.screen1.blkPC, 326);
+    lv_obj_set_clickable(aidogui_ui.screen1.blkPC, false);
+    lv_obj_set_scrollable(aidogui_ui.screen1.blkPC, false);
+    lv_obj_set_style_bg_color(aidogui_ui.screen1.blkPC, lv_color_hex(0x22C8D8), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(aidogui_ui.screen1.blkPC, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_left(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_right(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_top(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_bottom(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_row(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_column(aidogui_ui.screen1.blkPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(aidogui_ui.screen1.blkPC, 36, LV_PART_MAIN | LV_STATE_DEFAULT);
+    aidogui_ui.screen1.symPC = lv_label_create(aidogui_ui.screen1.root);
+    lv_obj_set_width(aidogui_ui.screen1.symPC, 120);
+    lv_obj_set_height(aidogui_ui.screen1.symPC, 120);
+    lv_obj_set_align(aidogui_ui.screen1.symPC, LV_ALIGN_TOP_LEFT);
+    lv_obj_set_x(aidogui_ui.screen1.symPC, 668);
+    lv_obj_set_y(aidogui_ui.screen1.symPC, 348);
+    lv_label_set_text(aidogui_ui.screen1.symPC, "PC");
+    lv_obj_set_style_text_font(aidogui_ui.screen1.symPC, &ui_font_ai_ai_font_9e77165c7bfb4a5436f1ab68_ttf_60, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(aidogui_ui.screen1.symPC, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_opa(aidogui_ui.screen1.symPC, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_align(aidogui_ui.screen1.symPC, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(aidogui_ui.screen1.symPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    aidogui_ui.screen1.lblPC = lv_label_create(aidogui_ui.screen1.root);
+    lv_obj_set_width(aidogui_ui.screen1.lblPC, 120);
+    lv_obj_set_height(aidogui_ui.screen1.lblPC, 28);
+    lv_obj_set_align(aidogui_ui.screen1.lblPC, LV_ALIGN_TOP_LEFT);
+    lv_obj_set_x(aidogui_ui.screen1.lblPC, 668);
+    lv_obj_set_y(aidogui_ui.screen1.lblPC, 460);
+    lv_label_set_text(aidogui_ui.screen1.lblPC, "监控");
+    lv_obj_set_style_text_font(aidogui_ui.screen1.lblPC, &ui_font_ai_ai_font_1df61d31687d04fd2f928a3b_otf_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(aidogui_ui.screen1.lblPC, lv_color_hex(0x9AA3B0), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_opa(aidogui_ui.screen1.lblPC, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_align(aidogui_ui.screen1.lblPC, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(aidogui_ui.screen1.lblPC, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     aido_event_init_screen1(&aidogui_ui);
     lv_obj_add_event_cb(aidogui_ui.screen1.bg, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.bg);
     lv_obj_add_event_cb(aidogui_ui.screen1.lblTime, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblTime);
@@ -438,6 +480,9 @@ void ui_screen1_screen_init(void)
     lv_obj_add_event_cb(aidogui_ui.screen1.blkAI, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.blkAI);
     lv_obj_add_event_cb(aidogui_ui.screen1.lblAI, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblAI);
     lv_obj_add_event_cb(aidogui_ui.screen1.symAI, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.symAI);
+    lv_obj_add_event_cb(aidogui_ui.screen1.blkPC, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.blkPC);
+    lv_obj_add_event_cb(aidogui_ui.screen1.symPC, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.symPC);
+    lv_obj_add_event_cb(aidogui_ui.screen1.lblPC, _ui_object_deleted, LV_EVENT_DELETE, &aidogui_ui.screen1.lblPC);
     /* 更新布局，让创建钩子读取到最终控件位置和尺寸。 */
 
     lv_obj_update_layout(aidogui_ui.screen1.root);

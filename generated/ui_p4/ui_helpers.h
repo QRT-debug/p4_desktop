@@ -28,6 +28,7 @@ lv_obj_t * _ui_chart_create(lv_obj_t * parent);
 void _ui_chart_axis(lv_obj_t * chart, int axis, bool enabled, int major_length, int major_count, int minor_length, int minor_count, bool labels, const lv_font_t * font);
 void _ui_chart_axis_font(lv_obj_t * chart, int axis, const lv_font_t * font);
 void _ui_chart_view(lv_obj_t * chart, int zoom_x, int zoom_y, int32_t x_min, int32_t x_max, int32_t y_min, int32_t y_max, int32_t secondary_min, int32_t secondary_max);
+void _ui_binding_chart_view(lv_obj_t * chart,unsigned axis,unsigned side,int32_t value,int32_t low,int32_t high,unsigned mask);
 void _ui_chart_sync(lv_obj_t * chart);
 #endif
 

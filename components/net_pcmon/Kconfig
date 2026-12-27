@@ -1,0 +1,24 @@
+config PCMON_HOST
+    string "PC monitor host (IP)"
+    default "192.168.1.2"
+    help
+        LAN IP of the PC running tools/pcmon/pc_monitor.py
+
+config PCMON_PORT
+    int "PC monitor HTTP port"
+    default 8765
+    range 1 65535
+
+config PCMON_POLL_MS
+    int "poll interval (ms)"
+    default 1000
+    range 200 10000
+
+config PCMON_OFFLINE_MS
+    int "offline threshold (ms)"
+    default 3000
+    range 1000 60000
+
+config PCMON_DEBUG_LOG
+    bool "log every fetched sample"
+    default n
