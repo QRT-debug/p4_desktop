@@ -762,12 +762,15 @@ static void build_ui(void)
         for (int i = 0; i < 4; i++) {
             const int sx = x0 + 10 + i * 82;
             s_dimmBox[i] = framebox(s_scr, sx, dy, 70, 68, mixc(C_PANEL, C_LAV, 0.06f), mixc(C_PANEL, C_LAV, 0.30f), 2);
+            /* ★ 子对象坐标相对父的 content 区（border 2 之后）⇒ 居中要减 2：
+             *   内容区 66 宽，横条 54 → x=(66-54)/2=6；金手指 58 → x=(66-58)/2=4；
+             *   y 同理：金手指设计 y=60..63(外框) → 子坐标 58。 */
             for (int k = 0; k < 8; k++) {
                 const int cyy = 68 - 2 - 9 - (k + 1) * 5 - k * 1; /* 自下而上 */
-                s_dimmCell[i][k] = box(s_dimmBox[i], 8, cyy, 54, 5, mixc(C_PANEL, C_LAV, 0.13f), 255);
+                s_dimmCell[i][k] = box(s_dimmBox[i], 6, cyy, 54, 5, mixc(C_PANEL, C_LAV, 0.13f), 255);
             }
-            /* gold pins：按网页稿 .dimm::after 的画法（x 6..64 铺满，3px 金 + 2px 缝周期 5px，y=60..63） */
-            for (int k = 0; k < 12; k++) box(s_dimmBox[i], 6 + k * 5, 60, 3, 4, 0xc9a85c, 217);
+            /* gold pins：按网页稿 .dimm::after 的画法（外框 x 6..64 铺满，3px 金 + 2px 缝周期 5px） */
+            for (int k = 0; k < 12; k++) box(s_dimmBox[i], 4 + k * 5, 58, 3, 4, 0xc9a85c, 217);
         }
         txt(s_scr, "4 DIMM · 32 CELLS", &pcmon_r_13, C_FAINT, x0, cy + 199, 0, LV_TEXT_ALIGN_LEFT, 1);
         s_lbl_memActive = txt(s_scr, "15 / 32 ACTIVE", &pcmon_r_13, C_FAINT, x0, cy + 199, 336, LV_TEXT_ALIGN_RIGHT, 1);
