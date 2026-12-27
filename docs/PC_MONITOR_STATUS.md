@@ -44,7 +44,7 @@
 | 字段 | 来源（本机实测） |
 |---|---|
 | `cpu.pct` | `psutil.cpu_percent`（窗口=采样间隔） |
-| `cpu.temp_c` | LibreHardwareMonitorLib（pythonnet，`lhm/` 本地解压 v0.9.6）：`CPU Package` → `Core Max` → `Core Average`。**需管理员 + PawnIO 驱动**；本机未装 PawnIO ⇒ 输出 `null`、`sources.cpu_temp="none"`（ACPI TZ00 实测恒 27.9℃ 随负载不变，弃用） |
+| `cpu.temp_c` | LibreHardwareMonitorLib（pythonnet，`lhm/` 本地解压 v0.9.6）：`CPU Package` → `Core Max` → `Core Average`。**需管理员 + PawnIO 驱动**；本机未装 PawnIO ⇒ 输出 `null`、`sources.cpu_temp="none"`（ACPI TZ00 实测恒 27.9℃ 随负载不变，弃用）。★ NVIDIA App 浮窗能看 CPU 温度是因为它自带了 `FrameViewKMD.sys` 内核驱动 + `FvSvc` 服务（FrameView SDK `eCPUPkgTemp`），但 DLL 只导出 `fv_QueryInterface`、无 Python/CLI 入口，脚本用不上 |
 | `gpu.*` | NVML `nvml.dll`（`nvmlInit_v2` / `GetUtilizationRates` / `GetMemoryInfo` / `GetTemperature`），退路 `nvidia-smi`；本机走 nvml。实测 used 2.1 GB、total 16311 MiB=15.9 GiB、temp 38℃ |
 | `mem.*` | `psutil.virtual_memory`，used=total−available（同任务管理器）；实测 31.7 GB / 15.0 used |
 | `disks[]` | `psutil.disk_partitions(all=False)` 仅 `fixed` 卷 + `disk_usage` + `GetVolumeInformationW` 卷标；实测 C 200.1 GB 93% / D 731.1 GB 41% |

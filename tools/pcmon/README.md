@@ -38,13 +38,17 @@ cd C:\Users\Admin\Desktop\p4_desktop\tools\pcmon
 
 ## CPU 温度：为什么是 null，怎么补
 
-Windows 没有免驱动的 CPU 温度接口。LHM 0.9.6 只用 **PawnIO** 内核驱动（旧 WinRing0 已被 Win11 拦）。
-本机 `PawnIO.IsInstalled = False` ⇒ CPU 所有 Temperature 传感器都是 `None`（GPU 温度走 NVAPI 不受影响）。
+Windows **没有免驱动的用户态 CPU 温度接口**；读 Intel DTS/MSR、RAPL 都必须过内核驱动。本机现状（2026-12-28 实查）：
 
-启用步骤：
-1. 从官方站点 <https://pawnio.eu> 安装 PawnIO 驱动（LHM README 指定；WinForms 版菜单里也带安装器）；
+- **NVIDIA App「统计数据浮窗」（Alt+Shift+R）能看到 CPU 温度/功耗** —— 那是 NVIDIA 自己装好的通道：
+  `C://Program Files\NVIDIA Corporation\FrameViewSDK\bin\FrameViewKMD.sys`（NVIDIA 签名的内核驱动）+ 服务 `FvSvc`（`nvfvsdksvc_x64.exe`），对应 FrameView SDK 指标 `eCPUPkgTemp` / `eCPUPwr`（CSV 列 `CPU Package Temp(C)` / `CPU Package Power(W)`）。对我们的脚本不可直接调用：`FvSDK_x64.dll` 只导出 COM 风格入口 `fv_QueryInterface`，`FvSDK_*` 函数封装在 MSVC 静态库 `FvSDK_x64.lib` 里，没有 Python/CLI 入口。
+- **LibreHardwareMonitor 0.9.6** 只用 **PawnIO** 内核驱动（旧 WinRing0 已被 Win11 拦）。本机 `PawnIo.IsInstalled = False` ⇒ CPU 温度传感器全 `None`（GPU 温度走 NVAPI 不受影响）。
+- ACPI `MSAcpi_ThermalZoneTemperature` 实测恒 27.9℃ 不随负载变，弃用。
+
+启用步骤（推荐，最省事）：
+1. 从官方站点 <https://pawnio.eu> 安装 PawnIO 驱动（LHM README 指定）；
 2. 以管理员重新运行 `pc_monitor.py`；
-3. `cpu.temp_c` 出数，`sources.cpu_temp` 变为 `"lhm"`。
+3. `cpu.temp_c` 出数，`sources.cpu_temp` 变为 `"lhm"`（预期与 NVIDIA 浮窗的 CPU 温度同一量级）。
 
 ## 文件
 
