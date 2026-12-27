@@ -742,8 +742,8 @@ static void build_ui(void)
                 const int cyy = 68 - 2 - 9 - (k + 1) * 5 - k * 1; /* 自下而上 */
                 s_dimmCell[i][k] = box(s_dimmBox[i], 8, cyy, 54, 5, mixc(C_PANEL, C_LAV, 0.13f), 255);
             }
-            /* gold pins */
-            for (int k = 0; k < 8; k++) box(s_dimmBox[i], 6 + k * 7, 56, 4, 4, 0xc9a85c, 220);
+            /* gold pins：按网页稿 .dimm::after 的画法（x 6..64 铺满，3px 金 + 2px 缝周期 5px，y=60..63） */
+            for (int k = 0; k < 12; k++) box(s_dimmBox[i], 6 + k * 5, 60, 3, 4, 0xc9a85c, 217);
         }
         txt(s_scr, "4 DIMM · 32 CELLS", &pcmon_r_13, C_FAINT, x0, cy + 199, 0, LV_TEXT_ALIGN_LEFT, 1);
         s_lbl_memActive = txt(s_scr, "15 / 32 ACTIVE", &pcmon_r_13, C_FAINT, x0, cy + 199, 336, LV_TEXT_ALIGN_RIGHT, 1);

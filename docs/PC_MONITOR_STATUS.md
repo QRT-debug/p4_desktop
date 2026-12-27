@@ -97,3 +97,8 @@
 - 实现（`sim/main_pcmon.c` 的 `bay_cut_paint/bay_cut_create`，并经 `tools/build_ui_pc_page.py` 同步到板端）：每个 bay 叠 2 个 8×8 canvas（TL/BR，`s_baycut_buf[2][2][64]`，板端放 PSRAM BSS）；TL 切掉 `px+py+1<7` 的三角、其余按 x<4→dc 条 / y<2→上边框 / 填充色；BR 切掉 `15-rx-sy<7`、其余 x/y≥6→边框。`bay_cut_paint` 带颜色 memo，仅在 warn/色变时重画。
 - 第一版曾用「4 单位宽 dc 斜带」画斜边，视觉上像把角封成实心三角（用户："你怎么封口了呢"）→ 改成只做三角剪裁、让 4px 条与边框沿斜边自然收口，细斜边与网页稿一致。
 - 验证：模拟器截图 `design/sim_pcmon_baycut2.bmp` + 放大 `cmp_sim2_bayC_left/right.png` 对照网页稿 `cmp_web_bayC_left/right.png`；板端重新生成 `ui_pc_page.c`、编译 0x5e4200（余 114,176B）、已烧 COM7 并 boot_log PASS（SD 13 首）。
+
+## 内存 DIMM 金手指对齐（2026-12-28 07:14）
+- 用户反馈「紫色横条和底下黄点没对齐」：模拟器原来金手指是 8 个 `w=4, step=7` 从 x=6 起 → 只铺到 x=58，比紫色条（x=8..61，宽 54）右端差 3px、左右不对称。
+- 按网页稿 `.dimm::after`（padding box left/right 4 → x=6..64；bottom 2、h=4 → y=60..63；`repeating-linear-gradient(3px 金 + 2px 缝)`）改为 **12 个 w=3 step=5 从 x=6 起、y=60 高 4**、ea `0xc9a85c` opa 217 ≈ .85。金手指比紫条左右各宽 2px（与网页稿一致、左右对称）。
+- 同步生成脚本 → 板端重新生成、编译 0x5e4200（余 114,176B）、烧 COM7，启动日志 PASS。截图 `design/cmp_sim_mem2.png` 对照 `design/cmp_web_mem.png`。
