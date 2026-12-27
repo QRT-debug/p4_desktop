@@ -91,3 +91,9 @@
 - **正常运行（每秒数据更新）**：sprite-render avg 4.0–4.7 ms（与数据帧合并时 max 13.3）；`other` 周期 avg 14–20 ms / **max 56–79 ms**，4–6.6 次/秒 —— 其中每秒 1 次 ≈56ms 是整页数据刷新帧（多 label + heart/flame canvas），其余是 `LAST PKT x.xs AGO` 文本每 250ms 更新导致的 4 次/秒小刷新。
 - 进页瞬态：首帧 decode max 30 ms、render max 128–198 ms（首建页+首次数据）。
 - 结论：**小人刷新不是瓶颈（5.3ms/110ms），无需为此开 PPA 或做脏矩形优化**；若以后要省，优先处理每秒 56ms 的数据刷新帧（如 LAST PKT 文案降到 1Hz 更新）。
+
+## 硬盘位槽切角对齐网页稿（2026-12-28 07:10）
+- 现象：网页稿 `.bay` 有 `clip-path: polygon(7px 0, 100% 0, 100% calc(100%-7px), calc(100%-7px) 100%, 0 100%, 0 7px)` —— **左上 + 右下各 7px 斜切**，左侧还有 4px 盘位色粗条；模拟器/板端原来只是直边矩形，没切角 → 与设计不一致。
+- 实现（`sim/main_pcmon.c` 的 `bay_cut_paint/bay_cut_create`，并经 `tools/build_ui_pc_page.py` 同步到板端）：每个 bay 叠 2 个 8×8 canvas（TL/BR，`s_baycut_buf[2][2][64]`，板端放 PSRAM BSS）；TL 切掉 `px+py+1<7` 的三角、其余按 x<4→dc 条 / y<2→上边框 / 填充色；BR 切掉 `15-rx-sy<7`、其余 x/y≥6→边框。`bay_cut_paint` 带颜色 memo，仅在 warn/色变时重画。
+- 第一版曾用「4 单位宽 dc 斜带」画斜边，视觉上像把角封成实心三角（用户："你怎么封口了呢"）→ 改成只做三角剪裁、让 4px 条与边框沿斜边自然收口，细斜边与网页稿一致。
+- 验证：模拟器截图 `design/sim_pcmon_baycut2.bmp` + 放大 `cmp_sim2_bayC_left/right.png` 对照网页稿 `cmp_web_bayC_left/right.png`；板端重新生成 `ui_pc_page.c`、编译 0x5e4200（余 114,176B）、已烧 COM7 并 boot_log PASS（SD 13 首）。

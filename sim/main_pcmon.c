@@ -118,6 +118,60 @@ static lv_obj_t *framebox(lv_obj_t *par, int x, int y, int w, int h, uint32_t fi
     return o;
 }
 
+/* ---- 硬盘位槽切角：对齐网页稿 .bay 的 clip-path（左上 / 右下斜切 7px） ---- */
+#define BAY_CUT 8
+static lv_obj_t *s_baycut_tl[2], *s_baycut_br[2];
+static uint16_t s_baycut_buf[2][2][BAY_CUT * BAY_CUT];
+static uint32_t s_baycut_memo[2][5];   /* [0]=已画标记；1..4 = card_bg/fill/border/dc */
+
+static void bay_cut_paint(int b, uint32_t card_bg, uint32_t fill, uint32_t border, uint32_t dc)
+{
+    if (s_baycut_tl[b] == NULL) return;
+    if (s_baycut_memo[b][0] == 1 && s_baycut_memo[b][1] == card_bg && s_baycut_memo[b][2] == fill
+        && s_baycut_memo[b][3] == border && s_baycut_memo[b][4] == dc) {
+        return;
+    }
+    s_baycut_memo[b][0] = 1; s_baycut_memo[b][1] = card_bg; s_baycut_memo[b][2] = fill;
+    s_baycut_memo[b][3] = border; s_baycut_memo[b][4] = dc;
+    const uint16_t c_bg = to565(card_bg), c_f = to565(fill), c_bd = to565(border), c_dc = to565(dc);
+
+    uint16_t *tl = s_baycut_buf[b][0];
+    for (int py = 0; py < BAY_CUT; py++) {
+        for (int px = 0; px < BAY_CUT; px++) {
+            const int sg = px + py + 1;
+            uint16_t v;
+            if (sg < 7) v = c_bg;                 /* 切掉的左上三角（不做厚斜带，保持网页稿的细斜边） */
+            else if (px < 4) v = c_dc;            /* 左侧 4px 彩条（沿斜切边自然收口） */
+            else if (py < 2) v = c_bd;            /* 上边框 2px */
+            else v = c_f;
+            tl[py * BAY_CUT + px] = v;
+        }
+    }
+    uint16_t *br = s_baycut_buf[b][1];
+    for (int sy = 0; sy < BAY_CUT; sy++) {
+        for (int rx = 0; rx < BAY_CUT; rx++) {
+            const int dg = 15 - rx - sy;
+            uint16_t v;
+            if (dg < 7) v = c_bg;                 /* 切掉的右下三角 */
+            else if (rx >= 6 || sy >= 6) v = c_bd; /* 右边框 / 下边框 2px（沿斜切边自然收口） */
+            else v = c_f;
+            br[sy * BAY_CUT + rx] = v;
+        }
+    }
+    lv_obj_invalidate(s_baycut_tl[b]);
+    lv_obj_invalidate(s_baycut_br[b]);
+}
+
+static lv_obj_t *bay_cut_create(lv_obj_t *par, int x, int y, int b, int which)
+{
+    lv_obj_t *cv = lv_canvas_create(par);
+    lv_obj_remove_style_all(cv);
+    lv_obj_clear_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(cv, x, y);
+    lv_canvas_set_buffer(cv, s_baycut_buf[b][which], BAY_CUT, BAY_CUT, LV_COLOR_FORMAT_RGB565);
+    return cv;
+}
+
 static lv_obj_t *txt(lv_obj_t *par, const char *s, const lv_font_t *font, uint32_t color,
                      int x, int y, int w, lv_text_align_t align, int ls)
 {
@@ -731,6 +785,12 @@ static void build_ui(void)
             lv_obj_t *fr = txt(s_scr, (b == 0) ? "12.3 GB FREE" : "431.6 GB FREE", &pcmon_r_13, C_FAINT, x0 + 16, by + 50, 0, LV_TEXT_ALIGN_LEFT, 1);
             if (b == 0) s_lbl_dC_free = fr; else s_lbl_dD_free = fr;
             txt(s_scr, (b == 0) ? "BAY 0" : "BAY 1", &pcmon_r_13, C_FAINT, x0 + 324 - 100, by + 50, 100, LV_TEXT_ALIGN_RIGHT, 1);
+            /* 切角（左上 + 右下）：对齐网页稿 .bay 的 clip-path；画在 stripe/border 之上 */
+            lv_obj_t *cut_tl = bay_cut_create(s_scr, x0, by, b, 0);
+            lv_obj_t *cut_br = bay_cut_create(s_scr, x0 + 336 - BAY_CUT, by + 67 - BAY_CUT, b, 1);
+            if (b == 0) { s_baycut_tl[0] = cut_tl; s_baycut_br[0] = cut_br; }
+            else        { s_baycut_tl[1] = cut_tl; s_baycut_br[1] = cut_br; }
+            bay_cut_paint(b, C_PANEL, mixc(C_PANEL, C_DIM, 0.045f), mixc(C_PANEL, C_DIM, 0.28f), dc);
         }
         txt(s_scr, "2 VOLUMES", &pcmon_r_14, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
         s_lbl_dUsed = txt(s_scr, "487.3 GB USED", &pcmon_r_14, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
@@ -840,6 +900,10 @@ static void apply_all(void)
         for (int k = 0; k < 16; k++) {
             lv_obj_set_style_bg_color(s_chunkD[k], lv_color_hex(k < onD ? C_PINK : mixc(C_PANEL, C_DIM, 0.14f)), 0);
         }
+        /* 切角重画（颜色随 warn 状态变） */
+        bay_cut_paint(0, C_PANEL, cWarn ? mixc(C_PANEL, C_AMBER, 0.05f) : mixc(C_PANEL, C_DIM, 0.045f),
+                      cWarn ? mixc(C_PANEL, C_AMBER, 0.45f) : mixc(C_PANEL, C_DIM, 0.28f), dcC);
+        bay_cut_paint(1, C_PANEL, mixc(C_PANEL, C_DIM, 0.045f), mixc(C_PANEL, C_DIM, 0.28f), C_PINK);
     }
 
     /* busy sprite */

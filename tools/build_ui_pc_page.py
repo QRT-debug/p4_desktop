@@ -30,6 +30,8 @@ rep("static uint16_t s_flame_buf[FLAME_W * FLAME_H];",
     "static EXT_RAM_BSS_ATTR uint16_t s_flame_buf[FLAME_W * FLAME_H];")
 rep("static uint16_t s_bg_buf[W * H];",
     "static EXT_RAM_BSS_ATTR uint16_t s_bg_buf[W * H];")
+rep("static uint16_t s_baycut_buf[2][2][BAY_CUT * BAY_CUT];",
+    "static EXT_RAM_BSS_ATTR uint16_t s_baycut_buf[2][2][BAY_CUT * BAY_CUT];")
 # small static buffers -> PSRAM as well (keep internal DMA RAM free for SD MSC)
 rep("static uint32_t s_outer[13];", "static EXT_RAM_BSS_ATTR uint32_t s_outer[13];")
 rep("static int s_white[13][17];", "static EXT_RAM_BSS_ATTR int s_white[13][17];")
@@ -416,6 +418,8 @@ static void pc_apply_data(const pcmon_snapshot_t *d)
             for (int k = 0; k < 16; k++) {
                 lv_obj_set_style_bg_color(s_chunkC[k], lv_color_hex(k < onC ? dcC : mixc(C_PANEL, C_DIM, 0.14f)), 0);
             }
+            bay_cut_paint(0, C_PANEL, cWarn ? mixc(C_PANEL, C_AMBER, 0.05f) : mixc(C_PANEL, C_DIM, 0.045f),
+                          cWarn ? mixc(C_PANEL, C_AMBER, 0.45f) : mixc(C_PANEL, C_DIM, 0.28f), dcC);
             used_sum += c->used_gb;
         } else {
             lv_label_set_text(s_lbl_dC_pct, "--%");
@@ -432,6 +436,7 @@ static void pc_apply_data(const pcmon_snapshot_t *d)
             lv_obj_set_style_text_color(s_lbl_dD_pct, lv_color_hex(C_PINK), 0);
             lv_obj_set_style_text_color(s_lbl_dD_name, lv_color_hex(C_PINK), 0);
             lv_obj_set_style_bg_color(s_bayD_stripe, lv_color_hex(C_PINK), 0);
+            bay_cut_paint(1, C_PANEL, mixc(C_PANEL, C_DIM, 0.045f), mixc(C_PANEL, C_DIM, 0.28f), C_PINK);
             snprintf(buf, sizeof(buf), "%d%%", e->pct);
             lv_label_set_text(s_lbl_dD_pct, buf);
             snprintf(buf, sizeof(buf), "%.1f / %.1f GB", e->used_gb, e->total_gb);
@@ -557,6 +562,8 @@ static void page_build(void)
     s_lbl_dC_pct = s_lbl_dC_cap = s_lbl_dC_free = NULL;
     s_lbl_dD_pct = s_lbl_dD_cap = s_lbl_dD_free = s_lbl_dUsed = NULL;
     s_bayC_box = s_bayC_stripe = s_bayC_led = s_bayD_stripe = NULL;
+    s_baycut_tl[0] = s_baycut_br[0] = s_baycut_tl[1] = s_baycut_br[1] = NULL;
+    memset(s_baycut_memo, 0, sizeof(s_baycut_memo));
     memset(s_chunkC, 0, sizeof(s_chunkC));
     memset(s_chunkD, 0, sizeof(s_chunkD));
     memset(s_vramCell, 0, sizeof(s_vramCell));
