@@ -219,6 +219,8 @@ class CpuTempSource:
         self.mode = "none"
         self._cpu = None
         self._computer = None
+        self.p_cores = None
+        self.e_cores = None
         if not os.path.exists(LHM_DLL):
             return
         try:
@@ -237,6 +239,10 @@ class CpuTempSource:
                     self._cpu = hw
                     self._computer = c
                     break
+            if self._cpu is not None:
+                names = {str(s.Name) for s in self._cpu.Sensors if str(s.SensorType) == "Temperature"}
+                self.p_cores = sum(1 for n in names if re.match(r"^P-Core #\d+$", n))
+                self.e_cores = sum(1 for n in names if re.match(r"^E-Core #\d+$", n))
         except Exception:
             self._cpu = None
             self._computer = None
@@ -339,6 +345,8 @@ class Collector:
                 "name": self.cpu_name,
                 "threads": self.cpu_logical,
                 "cores": self.cpu_physical,
+                "p_cores": self.cpu_temp.p_cores,
+                "e_cores": self.cpu_temp.e_cores,
             },
             "gpu": ({
                 "name": _short_gpu(self.gpu.name),

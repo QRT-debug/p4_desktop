@@ -9,7 +9,7 @@
 |---|---|---|
 | `cpu.pct` | `psutil.cpu_percent(interval=None)` | 整机平均，窗口 = 采样间隔（1s）。首次调用先 prime 0.15s |
 | `cpu.temp_c` | `LibreHardwareMonitorLib.dll`（pythonnet 加载），读 CPU 传感器 `CPU Package` → `Core Max` → `Core Average` → 平均 | **需要管理员 + PawnIO 驱动**。本机未装 PawnIO 时全为 `None` ⇒ 输出 `null`、`sources.cpu_temp="none"`。ACPI `MSAcpi_ThermalZoneTemperature` 实测恒 27.9℃ 不随负载变，弃用 |
-| `cpu.name/threads/cores` | winreg `ProcessorNameString` 清洗 / `psutil.cpu_count` | i5-14600K，14T（psutil 把 6P+8E 都算 physical，无 P/E 拆分） |
+| `cpu.name/threads/cores/p_cores/e_cores` | winreg `ProcessorNameString` 清洗 / `psutil.cpu_count` / LHM CPU 传感器名 `P-Core #n`、`E-Core #n` 计数 | i5-14600K，14T · 6P+8E（psutil 的 physical 是 14，P/E 拆分取自 LHM 传感器名；无 LHM 时 p/e=null） |
 | `gpu.pct` | NVML `nvml.dll`：`nvmlDeviceGetUtilizationRates().gpu`；失败退 `nvidia-smi` | 本机走 `nvml`（无子进程开销），`sources.gpu="nvml"` |
 | `gpu.vram_used_gb` / `vram_total_gb` | NVML `nvmlDeviceGetMemoryInfo()`（bytes ÷ 2³⁰） | 实测 used 2.1 GB；total 16311 MiB = **15.9 GiB**（驱动可见值，小于标称 16 GB） |
 | `gpu.temp_c` | NVML `nvmlDeviceGetTemperature(..., 0)`；退 `nvidia-smi` | 实测 38 ℃（与 LHM GPU Core 37.6 一致） |
@@ -60,7 +60,7 @@ cd C:\Users\Admin\Desktop\p4_desktop\tools\pcmon
 ```json
 {
   "ts": 1798407309.638, "host": "DESKTOP-TF0CBO0", "os": "Windows 11 Pro", "uptime_s": 65659,
-  "cpu": {"pct": 6, "temp_c": 40, "name": "i5-14600K", "threads": 14, "cores": 14},
+  "cpu": {"pct": 6, "temp_c": 40, "name": "i5-14600K", "threads": 14, "cores": 14, "p_cores": 6, "e_cores": 8},
   "gpu": {"name": "RTX 5060 Ti", "name_full": "NVIDIA GeForce RTX 5060 Ti", "pct": 5, "temp_c": 38,
           "vram_used_gb": 2.1, "vram_total_gb": 15.9},
   "mem": {"pct": 47, "used_gb": 15.0, "free_gb": 16.7, "total_gb": 31.7},

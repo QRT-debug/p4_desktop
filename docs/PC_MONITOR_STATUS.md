@@ -54,6 +54,10 @@
 - GPU 显存总量=15.9 GiB（NVML 驱动可见值），板端若要对齐设计稿「16.0 GB」需取整展示。
 - 本地 `.venv/`（psutil 7.2.2 + pythonnet 3.2.1）与 `lhm/`（LHM 0.9.6 解压）不入 git，`.gitignore` 已屏蔽；换机按 README 重建。
 
+## 板端移植规划
+
+见 `docs/PC_MONITOR_PORT_PLAN.md`（两边数据入口映射表、首页第 6 块、net_pcmon + ui_pc 组件、flash/RAM 预算、实施顺序）。
+
 ## 待做（等用户发话）
 
 1. PC 端：决定是否安装 PawnIO 驱动（<https://pawnio.eu>）以启用真实 CPU 温度；防火墙放行 8765 端口（`netsh advfirewall firewall add rule ...`）。
