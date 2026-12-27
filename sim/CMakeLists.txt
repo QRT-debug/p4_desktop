@@ -449,8 +449,8 @@ add_executable(p4_sim_pcmon
     pcmon_fonts/pcmon_b_14.c
     pcmon_fonts/pcmon_b_15.c
     pcmon_fonts/pcmon_b_16.c
-    pcmon_fonts/pcmon_b_20.c
-    pcmon_fonts/pcmon_b_52.c
+    pcmon_fonts/pcmon_n_75.c
+    pcmon_fonts/pcmon_n_pct.c
 )
 target_include_directories(p4_sim_pcmon PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_definitions(p4_sim_pcmon PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)

@@ -31,8 +31,8 @@ LV_FONT_DECLARE(pcmon_b_13);
 LV_FONT_DECLARE(pcmon_b_14);
 LV_FONT_DECLARE(pcmon_b_15);
 LV_FONT_DECLARE(pcmon_b_16);
-LV_FONT_DECLARE(pcmon_b_20);
-LV_FONT_DECLARE(pcmon_b_52);
+LV_FONT_DECLARE(pcmon_n_75);
+LV_FONT_DECLARE(pcmon_n_pct);
 
 #define W 1024
 #define H 600
@@ -620,9 +620,9 @@ static void build_ui(void)
         s_heart_cv = make_heart_canvas(x0, cy + 50);
         /* side */
         const int sx = x0 + HEART_W + 12;
-        s_lbl_cpuVal = txt(s_scr, "14", &pcmon_b_52, C_MAGENTA, sx, cy + 62, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_cpuVal = txt(s_scr, "14", &pcmon_n_75, C_MAGENTA, sx, cy + 69, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_cpuPctX = sx;
-        s_lbl_cpuPct = txt(s_scr, "%", &pcmon_b_20, C_MAGENTA, sx + 62, cy + 94, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_cpuPct = txt(s_scr, "%", &pcmon_n_pct, C_MAGENTA, sx + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
         txt(s_scr, "i5-14600K", &pcmon_r_10, C_TEXT, sx, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
         txt(s_scr, "14T · 6P+8E", &pcmon_r_10, C_DIM, sx, cy + 140, 0, LV_TEXT_ALIGN_LEFT, 1);
         txt(s_scr, "LOAD · 1s SAMPLE", &pcmon_r_9, C_FAINT, sx, cy + 156, 0, LV_TEXT_ALIGN_LEFT, 1);
@@ -646,9 +646,9 @@ static void build_ui(void)
             s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
         }
         s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62);
-        s_lbl_gpuVal = txt(s_scr, "05", &pcmon_b_52, C_FIRE, x0, cy + 62, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_gpuVal = txt(s_scr, "05", &pcmon_n_75, C_FIRE, x0, cy + 69, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_gpuPctX = x0;
-        s_lbl_gpuPct = txt(s_scr, "%", &pcmon_b_20, C_FIRE, x0 + 62, cy + 94, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_gpuPct = txt(s_scr, "%", &pcmon_n_pct, C_FIRE, x0 + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
         txt(s_scr, "RTX 5060 Ti", &pcmon_r_11, C_TEXT, x0, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
         txt(s_scr, "16 GB VRAM", &pcmon_r_10, C_FAINT, x0, cy + 141, 0, LV_TEXT_ALIGN_LEFT, 1);
         /* foot: VRAM + 12 block meter */
@@ -671,9 +671,9 @@ static void build_ui(void)
         icon_mem(s_scr, x0, cy + 17, C_LAV);
         txt(s_scr, "MEMORY", &pcmon_b_15, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
         txt(s_scr, "DDR5", &pcmon_r_9, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
-        s_lbl_memVal = txt(s_scr, "45", &pcmon_b_52, C_LAV, x0, cy + 54, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_memVal = txt(s_scr, "45", &pcmon_n_75, C_LAV, x0, cy + 61, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_memPctX = x0;
-        s_lbl_memPct = txt(s_scr, "%", &pcmon_b_20, C_LAV, x0 + 62, cy + 86, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_memPct = txt(s_scr, "%", &pcmon_n_pct, C_LAV, x0 + 62, cy + 89, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_lbl_memUsed = txt(s_scr, "USED 14.4 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 62, 136, LV_TEXT_ALIGN_RIGHT, 1);
         s_lbl_memFree = txt(s_scr, "FREE 17.3 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 76, 136, LV_TEXT_ALIGN_RIGHT, 1);
         /* 4 DIMM sticks */
@@ -757,13 +757,13 @@ static void apply_all(void)
 
     snprintf(buf, sizeof(buf), "%02d", s_cpu);
     lv_label_set_text(s_lbl_cpuVal, buf);
-    lv_obj_set_x(s_lbl_cpuPct, s_cpuPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+    lv_obj_set_x(s_lbl_cpuPct, s_cpuPctX + text_w(&pcmon_n_75, buf, 0) + 3);
     snprintf(buf, sizeof(buf), "%02d", s_gpu);
     lv_label_set_text(s_lbl_gpuVal, buf);
-    lv_obj_set_x(s_lbl_gpuPct, s_gpuPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+    lv_obj_set_x(s_lbl_gpuPct, s_gpuPctX + text_w(&pcmon_n_75, buf, 0) + 3);
     snprintf(buf, sizeof(buf), "%d", (int)lroundf(s_mem));
     lv_label_set_text(s_lbl_memVal, buf);
-    lv_obj_set_x(s_lbl_memPct, s_memPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+    lv_obj_set_x(s_lbl_memPct, s_memPctX + text_w(&pcmon_n_75, buf, 0) + 3);
 
     snprintf(buf, sizeof(buf), "TEMP %d°C", s_cpuT);
     set_chip_warn(s_chip_cpuT, s_lbl_cpuT, s_cpuT >= 80, buf);
