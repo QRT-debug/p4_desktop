@@ -81,3 +81,13 @@
 - 根因：① 内部 DMA RAM 太紧（挂载时不足 `heap_caps_aligned_calloc(4, sizeof(msc_storage_obj_t≈2×8KB buf+...), MALLOC_CAP_DMA)`）；② `host.deinit` 是 dummy（esp_hosted 占控制器），slot0 只 add 一次；原代码每次 mount 都再调 `sdmmc_host_init_slot`，首次 MSC 失败后 slot 留在控制器里 ⇒ 重试永远 `slot is not available`（热插拔重挂也会踩）。
 - 修复：`net_pcmon` 任务栈改 `xTaskCreateWithCaps(MALLOC_CAP_SPIRAM)`（省 5KB 内部）、`s_rx[4096]`/`tmp` 移 PSRAM；`ui_pc` 小静态数组（s_hcells/s_white/s_all4/s_outer/s_fl_r,c/star_buf）改 `EXT_RAM_BSS_ATTR`（~4KB）；`board_sd.c` 加 `static bool s_slot_ready`，slot 只 init 一次，后续只 `sdmmc_card_init`+挂载（失败重试/热插拔可恢复）。
 - 验证（06:39 启动日志 `design/boot_fix.txt`）：`SD storage registered to MSC, mounted at /sdcard`、`TinyUSB MSC driver installed`、`board.sd: card inserted -> mounted`、wavui 扫描 13 首 OK。
+
+## 小人动画刷新实测（2026-12-28 06:50，真机 COM7）
+临时测量固件（测完已 revert 并烧回正式版 0x5e3f00）：`ui_pc` 内给 `pcmon_sprites_decode` 计时 + 挂 `LV_EVENT_RENDER_START/READY` 按「本周期是否含 sprite invalidate」分类统计；并设置**数据冻结窗口**（建页后 10–38s 不更新数据）拿干净的纯小人帧。日志 `design/pcmon_prof.txt`（首轮）/ `design/pcmon_prof2.txt`（分类轮）。
+- **纯小人帧（冻结窗口稳态，45 帧/5s = 9.0–9.2 fps，节拍 110ms 无掉帧）**：
+  - `pcmon_sprites_decode`（LZ4 解压 80KB→PSRAM）：**avg 1.95 ms / max 2.13–2.25 ms**
+  - LVGL 渲染+flush 一帧（RENDER_START→READY，200×200 区域、50 行分块 partial）：**avg 3.27–3.41 ms / max 3.59–6.08 ms**
+  - 合计 **≈5.3 ms/帧**，占 110ms 帧周期约 5%；9fps 下每秒 ~48ms。
+- **正常运行（每秒数据更新）**：sprite-render avg 4.0–4.7 ms（与数据帧合并时 max 13.3）；`other` 周期 avg 14–20 ms / **max 56–79 ms**，4–6.6 次/秒 —— 其中每秒 1 次 ≈56ms 是整页数据刷新帧（多 label + heart/flame canvas），其余是 `LAST PKT x.xs AGO` 文本每 250ms 更新导致的 4 次/秒小刷新。
+- 进页瞬态：首帧 decode max 30 ms、render max 128–198 ms（首建页+首次数据）。
+- 结论：**小人刷新不是瓶颈（5.3ms/110ms），无需为此开 PPA 或做脏矩形优化**；若以后要省，优先处理每秒 56ms 的数据刷新帧（如 LAST PKT 文案降到 1Hz 更新）。
