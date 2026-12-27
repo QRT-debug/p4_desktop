@@ -30,6 +30,14 @@ rep("static uint16_t s_flame_buf[FLAME_W * FLAME_H];",
     "static EXT_RAM_BSS_ATTR uint16_t s_flame_buf[FLAME_W * FLAME_H];")
 rep("static uint16_t s_bg_buf[W * H];",
     "static EXT_RAM_BSS_ATTR uint16_t s_bg_buf[W * H];")
+# small static buffers -> PSRAM as well (keep internal DMA RAM free for SD MSC)
+rep("static uint32_t s_outer[13];", "static EXT_RAM_BSS_ATTR uint32_t s_outer[13];")
+rep("static int s_white[13][17];", "static EXT_RAM_BSS_ATTR int s_white[13][17];")
+rep("static int s_isOuter[13][17], s_all4[13][17];", "static EXT_RAM_BSS_ATTR int s_isOuter[13][17], s_all4[13][17];")
+rep("static hcell_t s_hcells[220];", "static EXT_RAM_BSS_ATTR hcell_t s_hcells[220];")
+rep("static uint8_t s_fl_r[90], s_fl_c[90];", "static EXT_RAM_BSS_ATTR uint8_t s_fl_r[90], s_fl_c[90];")
+rep("        static uint16_t star_buf[26 * 26];", "        static EXT_RAM_BSS_ATTR uint16_t star_buf[26 * 26];")
+
 
 # ---- global state additions (after s_lbl_clock)
 rep("static lv_obj_t *s_lbl_clock;",

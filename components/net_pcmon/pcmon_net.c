@@ -9,6 +9,8 @@
 #include "sdkconfig.h"
 
 #include "esp_http_client.h"
+#include "esp_attr.h"
+#include "freertos/idf_additions.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -32,7 +34,7 @@ static volatile bool     s_task_started;
 static volatile bool     s_active;
 static volatile bool     s_has_ok;
 static int64_t           s_last_ok_us;   /* esp_timer 微秒 */
-static char              s_rx[PCMON_RX_MAX];
+static EXT_RAM_BSS_ATTR char s_rx[PCMON_RX_MAX];
 static int               s_rx_len;
 static char              s_url[96];
 
@@ -278,7 +280,7 @@ static bool fetch_once(pcmon_snapshot_t *out)
 static void pcmon_task(void *arg)
 {
     (void)arg;
-    static pcmon_snapshot_t tmp;   /* 单任务用；放 BSS（约 400B） */
+    static EXT_RAM_BSS_ATTR pcmon_snapshot_t tmp;   /* 单任务用；放 PSRAM，省内部 RAM */
 
     while (net_wifi_state() != NET_WIFI_CONNECTED) {
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -334,7 +336,9 @@ void pcmon_net_start(void)
     }
     snprintf(s_url, sizeof(s_url), "http://%s:%d/metrics", CONFIG_PCMON_HOST, CONFIG_PCMON_PORT);
     memset(&s_snap, 0, sizeof(s_snap));
-    if (xTaskCreate(pcmon_task, "pcmon_net", 5120, NULL, 3, NULL) == pdPASS) {
+    /* ★ 栈放 PSRAM：内部 DMA RAM 很紧（TinyUSB MSC 挂 SD 要 ~17KB 连续 DMA 块） */
+    if (xTaskCreateWithCaps(pcmon_task, "pcmon_net", 5120, NULL, 3, NULL,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
         s_task_started = true;
         ESP_LOGI(TAG, "task started -> %s (poll %d ms, offline %d ms)",
                  s_url, CONFIG_PCMON_POLL_MS, CONFIG_PCMON_OFFLINE_MS);

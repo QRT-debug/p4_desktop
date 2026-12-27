@@ -298,15 +298,27 @@ static esp_err_t sd_mount_impl(bool power_cycle)
      *   随后把 card 交给 board_usb_msc_on_card_ready()，由它挂 FATFS 到 /sdcard（MOUNT_APP）。
      *   ★ 冷启动等待 / power cycle / 失败冷却 / 热插拔重握手等实测逻辑全部保留不动。 */
     esp_err_t ret;
+    /* ★ 2026-12-28：host.deinit 是 dummy（esp_hosted 占着控制器），slot0 只要 add 过一次就不能再 add
+     *   （再调 sdmmc_host_init_slot 会报 "slot is not available"）。
+     *   原来第一次挂载若在 board_usb_msc_on_card_ready 失败（比如内部 DMA 临时不够 → ESP_ERR_NO_MEM），
+     *   后续重试就会卡死在 slot is not available；热插拔重挂同理。
+     *   改成 slot 只 init 一次，后续只重新 card_init + 挂载。 */
+    static bool s_slot_ready = false;
     if (s_card == NULL) {
         s_card = (sdmmc_card_t *)malloc(sizeof(sdmmc_card_t));
     }
     if (s_card == NULL) {
         ret = ESP_ERR_NO_MEM;
     } else {
-        ret = (*host.init)();
-        if (ret == ESP_OK) {
-            ret = sdmmc_host_init_slot(host.slot, (const sdmmc_slot_config_t *)&slot);
+        ret = ESP_OK;
+        if (!s_slot_ready) {
+            ret = (*host.init)();
+            if (ret == ESP_OK) {
+                ret = sdmmc_host_init_slot(host.slot, (const sdmmc_slot_config_t *)&slot);
+            }
+            if (ret == ESP_OK) {
+                s_slot_ready = true;
+            }
         }
         if (ret == ESP_OK) {
             ret = sdmmc_card_init(&host, s_card);

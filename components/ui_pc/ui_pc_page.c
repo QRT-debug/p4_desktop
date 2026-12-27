@@ -199,13 +199,13 @@ static void page_destroy(void);
 #define HEART_H 133
 static lv_obj_t *s_heart_cv;
 static EXT_RAM_BSS_ATTR uint16_t s_heart_buf[HEART_W * HEART_H];
-static uint32_t s_outer[13];
-static int s_white[13][17];
-static int s_isOuter[13][17], s_all4[13][17];
+static EXT_RAM_BSS_ATTR uint32_t s_outer[13];
+static EXT_RAM_BSS_ATTR int s_white[13][17];
+static EXT_RAM_BSS_ATTR int s_isOuter[13][17], s_all4[13][17];
 
 enum { P_RIM, P_INNER, P_SPINE, P_STAR, P_STEM, P_CORE };
 typedef struct { uint8_t r, c, part; int16_t coreIdx; } hcell_t;
-static hcell_t s_hcells[220];
+static EXT_RAM_BSS_ATTR hcell_t s_hcells[220];
 static int s_hcell_n, s_core_n;
 
 static int is_star(int r, int c)
@@ -355,7 +355,7 @@ static void paint_heart(void)
 #define FLAME_H 115
 static lv_obj_t *s_flame_cv;
 static EXT_RAM_BSS_ATTR uint16_t s_flame_buf[FLAME_W * FLAME_H];
-static uint8_t s_fl_r[90], s_fl_c[90];
+static EXT_RAM_BSS_ATTR uint8_t s_fl_r[90], s_fl_c[90];
 static int s_fl_n;
 static const uint32_t HEAT_RAMP[8] = {
     0xe0382a, 0xf04a2a, 0xff5c2e, 0xff7a2e, 0xff9a36, 0xffb13c, 0xffd05a, 0xfff0b0
@@ -540,7 +540,7 @@ static void build_ui(void)
     /* ================= HEADER (y 16..60) ================= */
     /* logo mark: 26x26 四角星 */
     {
-        static uint16_t star_buf[26 * 26];
+        static EXT_RAM_BSS_ATTR uint16_t star_buf[26 * 26];
         for (int i = 0; i < 26 * 26; i++) star_buf[i] = to565(C_BG);
         for (int y = 0; y < 26; y++) for (int x = 0; x < 26; x++) {
             const float dx = fabsf((float)x - 12.5f), dy = fabsf((float)y - 12.5f);

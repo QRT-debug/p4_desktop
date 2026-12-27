@@ -75,3 +75,9 @@
 - 用户反馈板端「很多字母偏小」→ 在模拟器先调：Silkscreen 小字整体上调 —— 原 r_8/9/10/11/12 → **r_13/14/15**，b_13/14/15/16 → **b_16/17/18/19**（9 个字体合并成 7 个：r13/r14/r15/b16/b17/b18/b19；大数字 s_48 与 % n_pct 不变；ink 高度从 5~7.6px 提到 8.2~12px）。
 - 配套布局改动（sim/main_pcmon.c 同步到 tools/build_ui_pc_page.py 生成的板端页）：顶栏副行字体 r14、标题分隔线起点 360→436、链接 chip y+5、左栏 UNIT/CH-01 用 r13、状态带在线文案缩成 `ONLINE // 1s`（离线 `OFFLINE // HOLD`）、温度 chip 高 22→24 文字 y+2、VRAM 行字体 r13 值 x0+60/进度条 x0+190、BAY 文案去掉「· SSD」、CPU 卡脚注去掉右侧「1s SAMPLE」（避免与 SOUND MARK 重叠）、页脚右标签宽 240。
 - 模拟器截图：`design/sim_pcmon_bigfont_1024.png`；板端重新生成并烧录：bin `0x5e3f00` = 6,176,512 B，余 **0x1c100 = 114,944 B（1.8%）**。
+
+## SD 挂载回归修复（2026-12-28 06:40）
+- 现象：字体放大版烧板后 `board.sd: 挂载失败 (ESP_ERR_NO_MEM)` → `tinyusb_msc: Failed to allocate memory for MSC storage`；第二次起 `SD_HOST: slot is not available`，SD 图标 `no-card` 不恢复。
+- 根因：① 内部 DMA RAM 太紧（挂载时不足 `heap_caps_aligned_calloc(4, sizeof(msc_storage_obj_t≈2×8KB buf+...), MALLOC_CAP_DMA)`）；② `host.deinit` 是 dummy（esp_hosted 占控制器），slot0 只 add 一次；原代码每次 mount 都再调 `sdmmc_host_init_slot`，首次 MSC 失败后 slot 留在控制器里 ⇒ 重试永远 `slot is not available`（热插拔重挂也会踩）。
+- 修复：`net_pcmon` 任务栈改 `xTaskCreateWithCaps(MALLOC_CAP_SPIRAM)`（省 5KB 内部）、`s_rx[4096]`/`tmp` 移 PSRAM；`ui_pc` 小静态数组（s_hcells/s_white/s_all4/s_outer/s_fl_r,c/star_buf）改 `EXT_RAM_BSS_ATTR`（~4KB）；`board_sd.c` 加 `static bool s_slot_ready`，slot 只 init 一次，后续只 `sdmmc_card_init`+挂载（失败重试/热插拔可恢复）。
+- 验证（06:39 启动日志 `design/boot_fix.txt`）：`SD storage registered to MSC, mounted at /sdcard`、`TinyUSB MSC driver installed`、`board.sd: card inserted -> mounted`、wavui 扫描 13 首 OK。
