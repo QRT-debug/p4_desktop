@@ -107,3 +107,10 @@
 - 用户反馈「方框里的东西偏右」：实测模拟器截图（y=470 像素扫描）dimm1 外框 278..347（内 280..345），紫色条 288..341 → 左距 8 / 右距 4 ⇒ 偏右 2px。
 - 根因：LVGL 子对象坐标相对父 **content 区**（border 2px 之后）。紫条写 x=8（应为 6）、金手指写 x=6 起（应为 4），都会整体 +2。
 - 修正：紫条 x 6（54 宽居中：6+54+6=66）；金手指 x 4 起、12 个 w3 step5（58 宽居中：4+58+4=66）、y 58（外框 60..63，底部距边框 2px）。实测改后：紫条 286..339（左右 6/6）、黄点 284..341（左右 4/4）。同步生成脚本 → 重生成板端 → 编译 0x5e4200（余 114,176B）→ 烧 COM7 → boot PASS。截图 `design/cmp_sim_mem3.png`。
+
+
+## 内存类型动态化（2026-12-28 07:27）
+- 用户指出「我的内存是 DDR4」：原来 MEMORY 卡右上角的 `DDR5` 是写死的 demo 字符串（已确认本机实为 **DDR4 3200 2×16GB / 4 槽**）。
+- 采集：`pc_monitor.py` 新增 `_mem_hw()`（启动时一次 CIM：`Win32_PhysicalMemory.SMBIOSMemoryType`（26=DDR4, 34=DDR5…）+ Capacity/Speed + `Win32_PhysicalMemoryArray.MemoryDevices`），并入 `mem` 对象：`type: "DDR4"`、`speed_mhz: 3200`、`sticks: 2`、`slots: 4`、`stick_gb: 16.0`（已实测 `--once` 输出）。
+- 板端：`pcmon_snapshot_t` 加 `char mem_type[8]`，`pcmon_net.c` 解析 `mem.type`；`ui_pc` 的 `DDR5` 标签改为动态 `s_lbl_memType`（sim 的 demo 字符串改为 "DDR4"，生成脚本同步）；空值时显示 `--`。规格 JSON 见 `tools/pcmon/README.md`。
+- 澄清：CPU/GPU 型号本来就是动态的（`cpu.name` 来自注册表 `ProcessorNameString` 清洗 → i5-14600K；`gpu.name` 来自 NVML → RTX 5060 Ti）；只有 DDR 类型与 4×8 格子数此前是写死的设计常量。

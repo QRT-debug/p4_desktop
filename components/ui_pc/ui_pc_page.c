@@ -226,6 +226,7 @@ static lv_obj_t *s_lbl_host, *s_lbl_uptime, *s_lbl_lastpkt;
 static lv_obj_t *s_lbl_cpuName, *s_lbl_cpuCfg;
 static lv_obj_t *s_lbl_gpuName, *s_lbl_gpuCap;
 static lv_obj_t *s_lbl_memTotal;
+static lv_obj_t *s_lbl_memType;
 static lv_obj_t *s_lbl_diskTop, *s_lbl_volCount;
 static lv_obj_t *s_lbl_dC_name, *s_lbl_dD_name;
 static lv_obj_t *s_lbl_bayC_kind, *s_lbl_bayD_kind;
@@ -751,7 +752,7 @@ static void build_ui(void)
         const int x0 = cx + 20;
         icon_mem(s_scr, x0, cy + 17, C_LAV);
         txt(s_scr, "MEMORY", &pcmon_b_18, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
-        txt(s_scr, "DDR5", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_memType = txt(s_scr, "--", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
         s_lbl_memVal = txt(s_scr, "45", s_num_font, C_LAV, x0, cy + 107 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_memPctX = x0;
         s_lbl_memPct = txt(s_scr, "%", &pcmon_n_pct, C_LAV, x0 + 62, cy + 89, 0, LV_TEXT_ALIGN_LEFT, 0);
@@ -985,6 +986,7 @@ static void pc_apply_data(const pcmon_snapshot_t *d)
         lv_label_set_text(s_lbl_memFree, buf);
         snprintf(buf, sizeof(buf), "%.1f GB TOTAL", d->mem_total_gb);
         if (s_lbl_memTotal) lv_label_set_text(s_lbl_memTotal, buf);
+        if (s_lbl_memType) lv_label_set_text(s_lbl_memType, d->mem_type[0] ? d->mem_type : "--");
         const int on = (int)lroundf((float)d->mem_pct / 100.0f * 32.0f);
         snprintf(buf, sizeof(buf), "%d / 32 ACTIVE", on);
         lv_label_set_text(s_lbl_memActive, buf);
@@ -1192,6 +1194,7 @@ static void page_build(void)
     s_lbl_cpuName = s_lbl_cpuCfg = NULL;
     s_lbl_gpuName = s_lbl_gpuCap = NULL;
     s_lbl_memTotal = NULL;
+    s_lbl_memType = NULL;
     s_lbl_diskTop = s_lbl_volCount = NULL;
     s_lbl_dC_name = s_lbl_dD_name = NULL;
     s_lbl_bayC_kind = s_lbl_bayD_kind = NULL;

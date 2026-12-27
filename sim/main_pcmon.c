@@ -727,7 +727,7 @@ static void build_ui(void)
         const int x0 = cx + 20;
         icon_mem(s_scr, x0, cy + 17, C_LAV);
         txt(s_scr, "MEMORY", &pcmon_b_18, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
-        txt(s_scr, "DDR5", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "DDR4", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
         s_lbl_memVal = txt(s_scr, "45", s_num_font, C_LAV, x0, cy + 107 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_memPctX = x0;
         s_lbl_memPct = txt(s_scr, "%", &pcmon_n_pct, C_LAV, x0 + 62, cy + 89, 0, LV_TEXT_ALIGN_LEFT, 0);

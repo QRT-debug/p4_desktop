@@ -53,6 +53,7 @@ static lv_obj_t *s_lbl_host, *s_lbl_uptime, *s_lbl_lastpkt;
 static lv_obj_t *s_lbl_cpuName, *s_lbl_cpuCfg;
 static lv_obj_t *s_lbl_gpuName, *s_lbl_gpuCap;
 static lv_obj_t *s_lbl_memTotal;
+static lv_obj_t *s_lbl_memType;
 static lv_obj_t *s_lbl_diskTop, *s_lbl_volCount;
 static lv_obj_t *s_lbl_dC_name, *s_lbl_dD_name;
 static lv_obj_t *s_lbl_bayC_kind, *s_lbl_bayD_kind;
@@ -172,6 +173,8 @@ rep('txt(s_scr, "31.7 GB TOTAL", &pcmon_r_14, C_DIM, x0, cy + 209, 336, LV_TEXT_
     's_lbl_memTotal = txt(s_scr, "-- GB TOTAL", &pcmon_r_14, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);')
 
 # ---- DISK dynamic texts
+rep('txt(s_scr, "DDR4", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);',
+    's_lbl_memType = txt(s_scr, "--", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);')
 rep('txt(s_scr, "SSD · 1 TB", &pcmon_r_14, C_FAINT, cx + 304 - 100, cy + 20, 100, LV_TEXT_ALIGN_RIGHT, 1);',
     's_lbl_diskTop = txt(s_scr, "--", &pcmon_r_14, C_FAINT, cx + 304 - 100, cy + 20, 100, LV_TEXT_ALIGN_RIGHT, 1);')
 old_bay = """            const char *nm = (b == 0) ? "C:" : "D:";
@@ -371,6 +374,7 @@ static void pc_apply_data(const pcmon_snapshot_t *d)
         lv_label_set_text(s_lbl_memFree, buf);
         snprintf(buf, sizeof(buf), "%.1f GB TOTAL", d->mem_total_gb);
         if (s_lbl_memTotal) lv_label_set_text(s_lbl_memTotal, buf);
+        if (s_lbl_memType) lv_label_set_text(s_lbl_memType, d->mem_type[0] ? d->mem_type : "--");
         const int on = (int)lroundf((float)d->mem_pct / 100.0f * 32.0f);
         snprintf(buf, sizeof(buf), "%d / 32 ACTIVE", on);
         lv_label_set_text(s_lbl_memActive, buf);
@@ -578,6 +582,7 @@ static void page_build(void)
     s_lbl_cpuName = s_lbl_cpuCfg = NULL;
     s_lbl_gpuName = s_lbl_gpuCap = NULL;
     s_lbl_memTotal = NULL;
+    s_lbl_memType = NULL;
     s_lbl_diskTop = s_lbl_volCount = NULL;
     s_lbl_dC_name = s_lbl_dD_name = NULL;
     s_lbl_bayC_kind = s_lbl_bayD_kind = NULL;

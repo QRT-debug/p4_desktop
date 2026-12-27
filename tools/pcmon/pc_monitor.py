@@ -92,6 +92,45 @@ def _cpu_name() -> str:
         return _short_cpu(platform.processor())
 
 
+_SMBIOS_MEM_TYPE = {
+    20: "DDR", 21: "DDR2", 22: "DDR2", 24: "DDR3", 26: "DDR4", 27: "LPDDR",
+    28: "LPDDR2", 29: "LPDDR3", 30: "LPDDR4", 34: "DDR5", 35: "LPDDR5",
+}
+
+
+def _mem_hw() -> dict:
+    """内存条硬件信息：DDR 代数 / 频率 / 条数 / 插槽数 / 单条容量（Win32_PhysicalMemory，CIM 一次查询）。"""
+    out = {"type": None, "speed_mhz": None, "sticks": None, "slots": None, "stick_gb": None}
+    ps = (
+        "$m = @(Get-CimInstance Win32_PhysicalMemory | Select-Object SMBIOSMemoryType,Capacity,Speed); "
+        "$s = (Get-CimInstance Win32_PhysicalMemoryArray | Select-Object -First 1).MemoryDevices; "
+        "ConvertTo-Json -Compress -InputObject @{dimms=$m; slots=$s}"
+    )
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                           capture_output=True, text=True, timeout=15)
+        d = json.loads(r.stdout or "{}")
+        dimms = d.get("dimms") or []
+        if isinstance(dimms, dict):
+            dimms = [dimms]
+        if dimms:
+            tcs = [int(x.get("SMBIOSMemoryType") or 0) for x in dimms]
+            tcode = max(set(tcs), key=tcs.count)
+            out["type"] = _SMBIOS_MEM_TYPE.get(tcode)
+            speeds = [int(x.get("Speed") or 0) for x in dimms if x.get("Speed")]
+            if speeds:
+                out["speed_mhz"] = max(speeds)
+            caps = [int(x.get("Capacity") or 0) for x in dimms if x.get("Capacity")]
+            out["sticks"] = len(dimms)
+            if caps:
+                out["stick_gb"] = round(max(caps) / GIB, 1)
+        if d.get("slots"):
+            out["slots"] = int(d["slots"])
+    except Exception:
+        pass
+    return out
+
+
 def _volume_label(root: str) -> str:
     try:
         buf = ctypes.create_unicode_buffer(261)
@@ -289,6 +328,7 @@ class Collector:
         self.cpu_name = _cpu_name()
         self.cpu_logical = psutil.cpu_count(logical=True) or 0
         self.cpu_physical = psutil.cpu_count(logical=False) or 0
+        self.mem_hw = _mem_hw()
         self.gpu = GpuSource()
         self.cpu_temp = CpuTempSource()
         self._primed = False
@@ -333,6 +373,11 @@ class Collector:
             "used_gb": round(used / GIB, 1),
             "free_gb": round(vm.available / GIB, 1),
             "total_gb": round(vm.total / GIB, 1),
+            "type": self.mem_hw.get("type"),
+            "speed_mhz": self.mem_hw.get("speed_mhz"),
+            "sticks": self.mem_hw.get("sticks"),
+            "slots": self.mem_hw.get("slots"),
+            "stick_gb": self.mem_hw.get("stick_gb"),
         }
         snap = {
             "ts": round(time.time(), 3),
@@ -455,6 +500,8 @@ def main():
     except Exception:
         is_admin = False
     print(f"[pcmon] cpu={col.cpu_name} {col.cpu_logical}T/{col.cpu_physical}C  gpu={col.gpu.name or '-'} ({col.gpu.mode})  admin={is_admin}")
+    mh = col.mem_hw
+    print(f"[pcmon] mem={mh.get('type') or '?'} {mh.get('speed_mhz') or '?'}MHz  {mh.get('sticks') or '?'} stick(s) x {mh.get('stick_gb') or '?'}GB / {mh.get('slots') or '?'} slots")
     print(f"[pcmon] cpu_temp source: {col.cpu_temp.mode if col.cpu_temp.read() is not None else 'none (need admin + PawnIO driver for LHM)'}")
     if httpd is not None:
         ip = _lan_ip()

@@ -47,6 +47,7 @@ typedef struct {
     float mem_used_gb;
     float mem_free_gb;
     float mem_total_gb;
+    char mem_type[8];      /* "DDR4" / "DDR5" ...（PC 侧 SMBIOSMemoryType；拿不到为空） */
 
     int          disk_count;
     pcmon_disk_t disks[PCMON_MAX_DISKS];

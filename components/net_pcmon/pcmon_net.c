@@ -194,6 +194,7 @@ static void parse_body(const char *b, pcmon_snapshot_t *o)
         o->mem_used_gb = get_flt(ms, me, "used_gb", 0.0f);
         o->mem_free_gb = get_flt(ms, me, "free_gb", 0.0f);
         o->mem_total_gb = get_flt(ms, me, "total_gb", 0.0f);
+        get_str(ms, me, "type", o->mem_type, sizeof(o->mem_type));
     }
     /* disks: 数组里每个 { ... } 一个卷 */
     const char *q = find_key(b, end, "disks");
