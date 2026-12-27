@@ -450,6 +450,7 @@ add_executable(p4_sim_pcmon
     pcmon_fonts/pcmon_b_15.c
     pcmon_fonts/pcmon_b_16.c
     pcmon_fonts/pcmon_n_75.c
+    pcmon_fonts/pcmon_s_48.c
     pcmon_fonts/pcmon_n_pct.c
 )
 target_include_directories(p4_sim_pcmon PRIVATE "${CMAKE_CURRENT_LIST_DIR}")

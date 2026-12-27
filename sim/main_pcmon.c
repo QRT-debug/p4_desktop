@@ -33,6 +33,7 @@ LV_FONT_DECLARE(pcmon_b_15);
 LV_FONT_DECLARE(pcmon_b_16);
 LV_FONT_DECLARE(pcmon_n_75);
 LV_FONT_DECLARE(pcmon_n_pct);
+LV_FONT_DECLARE(pcmon_s_48);
 
 #define W 1024
 #define H 600
@@ -147,6 +148,8 @@ static int s_cpu = 14, s_gpu = 5, s_cpuT = 48, s_gpuT = 36;
 static float s_mem = 45.4f, s_vram = 2.1f, s_diskC = 94.0f, s_diskD = 41.0f;
 static float s_phase = 0.0f;
 static int s_freeze = 0;
+static const lv_font_t *s_num_font = &pcmon_n_75; /* 大数字：Jersey25 75px / --numfont silk 切 Silkscreen 48px */
+static int s_num_h = 46;
 static int s_spriteBusy = 0;
 
 /* labels / widgets to update */
@@ -620,7 +623,7 @@ static void build_ui(void)
         s_heart_cv = make_heart_canvas(x0, cy + 50);
         /* side */
         const int sx = x0 + HEART_W + 12;
-        s_lbl_cpuVal = txt(s_scr, "14", &pcmon_n_75, C_MAGENTA, sx, cy + 69, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_cpuVal = txt(s_scr, "14", s_num_font, C_MAGENTA, sx, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_cpuPctX = sx;
         s_lbl_cpuPct = txt(s_scr, "%", &pcmon_n_pct, C_MAGENTA, sx + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
         txt(s_scr, "i5-14600K", &pcmon_r_10, C_TEXT, sx, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
@@ -646,7 +649,7 @@ static void build_ui(void)
             s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
         }
         s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62);
-        s_lbl_gpuVal = txt(s_scr, "05", &pcmon_n_75, C_FIRE, x0, cy + 69, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_gpuVal = txt(s_scr, "05", s_num_font, C_FIRE, x0, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_gpuPctX = x0;
         s_lbl_gpuPct = txt(s_scr, "%", &pcmon_n_pct, C_FIRE, x0 + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
         txt(s_scr, "RTX 5060 Ti", &pcmon_r_11, C_TEXT, x0, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
@@ -671,7 +674,7 @@ static void build_ui(void)
         icon_mem(s_scr, x0, cy + 17, C_LAV);
         txt(s_scr, "MEMORY", &pcmon_b_15, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
         txt(s_scr, "DDR5", &pcmon_r_9, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
-        s_lbl_memVal = txt(s_scr, "45", &pcmon_n_75, C_LAV, x0, cy + 61, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_memVal = txt(s_scr, "45", s_num_font, C_LAV, x0, cy + 107 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_memPctX = x0;
         s_lbl_memPct = txt(s_scr, "%", &pcmon_n_pct, C_LAV, x0 + 62, cy + 89, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_lbl_memUsed = txt(s_scr, "USED 14.4 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 62, 136, LV_TEXT_ALIGN_RIGHT, 1);
@@ -757,13 +760,13 @@ static void apply_all(void)
 
     snprintf(buf, sizeof(buf), "%02d", s_cpu);
     lv_label_set_text(s_lbl_cpuVal, buf);
-    lv_obj_set_x(s_lbl_cpuPct, s_cpuPctX + text_w(&pcmon_n_75, buf, 0) + 3);
+    lv_obj_set_x(s_lbl_cpuPct, s_cpuPctX + text_w(s_num_font, buf, 0) + 3);
     snprintf(buf, sizeof(buf), "%02d", s_gpu);
     lv_label_set_text(s_lbl_gpuVal, buf);
-    lv_obj_set_x(s_lbl_gpuPct, s_gpuPctX + text_w(&pcmon_n_75, buf, 0) + 3);
+    lv_obj_set_x(s_lbl_gpuPct, s_gpuPctX + text_w(s_num_font, buf, 0) + 3);
     snprintf(buf, sizeof(buf), "%d", (int)lroundf(s_mem));
     lv_label_set_text(s_lbl_memVal, buf);
-    lv_obj_set_x(s_lbl_memPct, s_memPctX + text_w(&pcmon_n_75, buf, 0) + 3);
+    lv_obj_set_x(s_lbl_memPct, s_memPctX + text_w(s_num_font, buf, 0) + 3);
 
     snprintf(buf, sizeof(buf), "TEMP %d°C", s_cpuT);
     set_chip_warn(s_chip_cpuT, s_lbl_cpuT, s_cpuT >= 80, buf);
@@ -941,6 +944,9 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
         else if (strcmp(argv[i], "--delay") == 0 && i + 1 < argc) delay = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--freeze") == 0) s_freeze = 1;
+        else if (strcmp(argv[i], "--numfont") == 0 && i + 1 < argc) {
+            if (strcmp(argv[++i], "silk") == 0) { s_num_font = &pcmon_s_48; s_num_h = 30; }
+        }
     }
 
     lv_init();
