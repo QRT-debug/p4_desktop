@@ -36,19 +36,16 @@ cd C:\Users\Admin\Desktop\p4_desktop\tools\pcmon
   `netsh advfirewall firewall add rule name="pcmon 8765" dir=in action=allow protocol=TCP localport=8765`
 - 局域网地址脚本启动时会打印 `metrics: http://<LAN-IP>:8765/metrics`
 
-## CPU 温度：为什么是 null，怎么补
+## CPU 温度：来源与已装驱动（2026-12-28 更新）
 
-Windows **没有免驱动的用户态 CPU 温度接口**；读 Intel DTS/MSR、RAPL 都必须过内核驱动。本机现状（2026-12-28 实查）：
+**已安装 PawnIO 2.2.0**（官方签名版，`PawnIO_setup.exe -install -silent`，签名 `CN=namazso.eu` 有效，设备 `ROOT\PAWNIO\0000` OK）⇒ LHM 现在能读到 CPU Package 温度：`cpu.temp_c` 出数、`sources.cpu_temp="lhm"`。
 
-- **NVIDIA App「统计数据浮窗」（Alt+Shift+R）能看到 CPU 温度/功耗** —— 那是 NVIDIA 自己装好的通道：
-  `C://Program Files\NVIDIA Corporation\FrameViewSDK\bin\FrameViewKMD.sys`（NVIDIA 签名的内核驱动）+ 服务 `FvSvc`（`nvfvsdksvc_x64.exe`），对应 FrameView SDK 指标 `eCPUPkgTemp` / `eCPUPwr`（CSV 列 `CPU Package Temp(C)` / `CPU Package Power(W)`）。对我们的脚本不可直接调用：`FvSDK_x64.dll` 只导出 COM 风格入口 `fv_QueryInterface`，`FvSDK_*` 函数封装在 MSVC 静态库 `FvSDK_x64.lib` 里，没有 Python/CLI 入口。
-- **LibreHardwareMonitor 0.9.6** 只用 **PawnIO** 内核驱动（旧 WinRing0 已被 Win11 拦）。本机 `PawnIo.IsInstalled = False` ⇒ CPU 温度传感器全 `None`（GPU 温度走 NVAPI 不受影响）。
+- 实测响应（本机）：空闲 36℃；跑 6 进程满载 ~50% CPU 时 76→81℃，降温后 62℃（说明是真传感器，不是假读数）。
+- 原理：Windows 没有免驱动的用户态 CPU 温度接口；读 Intel DTS/MSR、RAPL 必须过内核驱动。LHM 0.9.6 用 **PawnIO**（旧 WinRing0 已被 Win11 拦）。
+- NVIDIA App「统计数据浮窗」（Alt+Shift+R）也能看 CPU 温度/功耗：它自带 `C://Program Files\NVIDIA Corporation\FrameViewSDK\bin\FrameViewKMD.sys` 内核驱动 + `FvSvc` 服务（FrameView SDK 指标 `eCPUPkgTemp`/`eCPUPwr`），但 `FvSDK_x64.dll` 只导出 `fv_QueryInterface`、无 Python 入口，脚本用不上。
 - ACPI `MSAcpi_ThermalZoneTemperature` 实测恒 27.9℃ 不随负载变，弃用。
 
-启用步骤（推荐，最省事）：
-1. 从官方站点 <https://pawnio.eu> 安装 PawnIO 驱动（LHM README 指定）；
-2. 以管理员重新运行 `pc_monitor.py`；
-3. `cpu.temp_c` 出数，`sources.cpu_temp` 变为 `"lhm"`（预期与 NVIDIA 浮窗的 CPU 温度同一量级）。
+换机时（可选，只为 CPU 温度）：从 <https://pawnio.eu> 下载 `PawnIO_setup.exe`（或 `https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe`），管理员运行 `PawnIO_setup.exe -install -silent`；未装时脚本自动降级 `cpu.temp_c=null`。
 
 ## 文件
 
@@ -63,7 +60,7 @@ Windows **没有免驱动的用户态 CPU 温度接口**；读 Intel DTS/MSR、R
 ```json
 {
   "ts": 1798407309.638, "host": "DESKTOP-TF0CBO0", "os": "Windows 11 Pro", "uptime_s": 65659,
-  "cpu": {"pct": 6, "temp_c": null, "name": "i5-14600K", "threads": 14, "cores": 14},
+  "cpu": {"pct": 6, "temp_c": 40, "name": "i5-14600K", "threads": 14, "cores": 14},
   "gpu": {"name": "RTX 5060 Ti", "name_full": "NVIDIA GeForce RTX 5060 Ti", "pct": 5, "temp_c": 38,
           "vram_used_gb": 2.1, "vram_total_gb": 15.9},
   "mem": {"pct": 47, "used_gb": 15.0, "free_gb": 16.7, "total_gb": 31.7},
@@ -71,7 +68,7 @@ Windows **没有免驱动的用户态 CPU 温度接口**；读 Intel DTS/MSR、R
     {"letter": "C", "mount": "C:\\", "label": "Windows", "fs": "NTFS", "pct": 93, "used_gb": 186.6, "free_gb": 13.5, "total_gb": 200.1},
     {"letter": "D", "mount": "D:\\", "label": "", "fs": "NTFS", "pct": 41, "used_gb": 299.5, "free_gb": 431.6, "total_gb": 731.1}
   ],
-  "sources": {"cpu_temp": "none", "gpu": "nvml"},
+  "sources": {"cpu_temp": "lhm", "gpu": "nvml"},
   "sample_ms": 15
 }
 ```
