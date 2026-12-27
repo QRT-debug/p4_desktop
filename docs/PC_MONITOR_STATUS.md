@@ -70,3 +70,8 @@
 - 新组件 `ui_pc`（`ui_pc_page.c` 由 `sim/main_pcmon.c` 经 `tools/build_ui_pc_page.py` 移植；11 个 Silkscreen/Jersey 字库；`sprites.bin` 330,915B = idle 7 + busy 8 帧 LZ4 block，`pcmon_sprites.c` 自带解压，110ms/帧；心形/火焰/背景 canvas 放 PSRAM `EXT_RAM_BSS_ATTR`，小人帧缓冲 PSRAM 80KB）。离线：遮罩 alpha150 + LINK OFFLINE + OFFLINE//HOLD + LAST PKT OFFLINE，保留最后数值；首次无数据 `--` 灰态；`temp_c=null` → `TEMP N/A`；CPU 温度≥80/磁盘≥90 琥珀。
 - 固件：`p4_desktop.bin` = **0x5e2ff0 = 6,176,752 B**，分区 6,291,456 → **余 0x1d010 = 118,800 B（1.8%）**（方案 A 双态全动画刚好塞进）；已烧 COM7（写 6,172,672B，Hash verified）；启动日志 PASS：显示/触摸/ES8311/WiFi/SNTP(2026-12-28 06:19)/bili OK。
 - 待验：真机点首页 PC 方块 → `ui_pc: pc page built` / `net_pcmon: online: ...` 日志 + 画面核对（离线/恢复/小人动图/心形三态）。
+
+## 小字整体放大（2026-12-28 06:30）
+- 用户反馈板端「很多字母偏小」→ 在模拟器先调：Silkscreen 小字整体上调 —— 原 r_8/9/10/11/12 → **r_13/14/15**，b_13/14/15/16 → **b_16/17/18/19**（9 个字体合并成 7 个：r13/r14/r15/b16/b17/b18/b19；大数字 s_48 与 % n_pct 不变；ink 高度从 5~7.6px 提到 8.2~12px）。
+- 配套布局改动（sim/main_pcmon.c 同步到 tools/build_ui_pc_page.py 生成的板端页）：顶栏副行字体 r14、标题分隔线起点 360→436、链接 chip y+5、左栏 UNIT/CH-01 用 r13、状态带在线文案缩成 `ONLINE // 1s`（离线 `OFFLINE // HOLD`）、温度 chip 高 22→24 文字 y+2、VRAM 行字体 r13 值 x0+60/进度条 x0+190、BAY 文案去掉「· SSD」、CPU 卡脚注去掉右侧「1s SAMPLE」（避免与 SOUND MARK 重叠）、页脚右标签宽 240。
+- 模拟器截图：`design/sim_pcmon_bigfont_1024.png`；板端重新生成并烧录：bin `0x5e3f00` = 6,176,512 B，余 **0x1c100 = 114,944 B（1.8%）**。

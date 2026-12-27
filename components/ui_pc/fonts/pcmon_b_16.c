@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 16 px
  * Bpp: 4
- * Opts: --font Silkscreen-Bold.ttf --size 16 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name pcmon_b_16 -o pcmon_b_16.c --symbols  !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×°—
+ * Opts: --font C:/Users/Admin/Desktop/p4_desktop/sim/pcmon_fonts\Silkscreen-Bold.ttf --size 16 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name pcmon_b_16 -o C:/Users/Admin/Desktop/p4_desktop/sim/pcmon_fonts\pcmon_b_16.c --symbols  !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×°—
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

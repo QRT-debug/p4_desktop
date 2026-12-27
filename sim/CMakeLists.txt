@@ -440,15 +440,13 @@ endif()
 # ---------------------------------------------------------------- PC 监控页（design/pc_monitor_v3.html @1024x600）
 add_executable(p4_sim_pcmon
     main_pcmon.c
-    pcmon_fonts/pcmon_r_8.c
-    pcmon_fonts/pcmon_r_9.c
-    pcmon_fonts/pcmon_r_10.c
-    pcmon_fonts/pcmon_r_11.c
-    pcmon_fonts/pcmon_r_12.c
-    pcmon_fonts/pcmon_b_13.c
-    pcmon_fonts/pcmon_b_14.c
-    pcmon_fonts/pcmon_b_15.c
+    pcmon_fonts/pcmon_r_13.c
+    pcmon_fonts/pcmon_r_14.c
+    pcmon_fonts/pcmon_r_15.c
     pcmon_fonts/pcmon_b_16.c
+    pcmon_fonts/pcmon_b_17.c
+    pcmon_fonts/pcmon_b_18.c
+    pcmon_fonts/pcmon_b_19.c
     pcmon_fonts/pcmon_n_75.c
     pcmon_fonts/pcmon_s_48.c
     pcmon_fonts/pcmon_sr_48.c

@@ -22,15 +22,13 @@
 
 static const char *TAG = "ui_pc";
 
-LV_FONT_DECLARE(pcmon_r_8);
-LV_FONT_DECLARE(pcmon_r_9);
-LV_FONT_DECLARE(pcmon_r_10);
-LV_FONT_DECLARE(pcmon_r_11);
-LV_FONT_DECLARE(pcmon_r_12);
-LV_FONT_DECLARE(pcmon_b_13);
-LV_FONT_DECLARE(pcmon_b_14);
-LV_FONT_DECLARE(pcmon_b_15);
+LV_FONT_DECLARE(pcmon_r_13);
+LV_FONT_DECLARE(pcmon_r_14);
+LV_FONT_DECLARE(pcmon_r_15);
 LV_FONT_DECLARE(pcmon_b_16);
+LV_FONT_DECLARE(pcmon_b_17);
+LV_FONT_DECLARE(pcmon_b_18);
+LV_FONT_DECLARE(pcmon_b_19);
 LV_FONT_DECLARE(pcmon_s_48);
 LV_FONT_DECLARE(pcmon_n_pct);
 
@@ -495,10 +493,10 @@ static void card_frame(int x, int y, int w, int h, uint32_t accent)
 
 static lv_obj_t *temp_chip(int x, int y, const char *text, lv_obj_t **lbl_out)
 {
-    const int tw = text_w(&pcmon_r_12, text, 1);
-    const int w = tw + 14 + 4, h = 22;
+    const int tw = text_w(&pcmon_r_15, text, 1);
+    const int w = tw + 14 + 4, h = 24;
     lv_obj_t *chip = framebox(s_scr, x, y, w, h, mixc(C_PANEL, C_CYAN, 0.07f), mixc(C_PANEL, C_CYAN, 0.42f), 2);
-    lv_obj_t *l = txt(s_scr, text, &pcmon_r_12, C_CYAN, x + 9, y + 3, 0, LV_TEXT_ALIGN_LEFT, 1);
+    lv_obj_t *l = txt(s_scr, text, &pcmon_r_15, C_CYAN, x + 9, y + 2, 0, LV_TEXT_ALIGN_LEFT, 1);
     (void)chip;
     if (lbl_out) *lbl_out = l;
     return chip;
@@ -560,30 +558,30 @@ static void build_ui(void)
     }
     {
         int x = 52;
-        lv_obj_t *l = txt(s_scr, "PC", &pcmon_b_16, C_MAGENTA, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
-        x += text_w(&pcmon_b_16, "PC", 1) + 6;
-        l = txt(s_scr, "VITALS", &pcmon_b_16, C_TEXT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
-        x += text_w(&pcmon_b_16, "VITALS", 1) + 6;
-        l = txt(s_scr, "//", &pcmon_b_16, C_FAINT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
-        x += text_w(&pcmon_b_16, "//", 1) + 6;
-        l = txt(s_scr, "REMOTE TELEMETRY", &pcmon_r_12, C_DIM, x, 29, 0, LV_TEXT_ALIGN_LEFT, 1);
+        lv_obj_t *l = txt(s_scr, "PC", &pcmon_b_19, C_MAGENTA, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_19, "PC", 1) + 6;
+        l = txt(s_scr, "VITALS", &pcmon_b_19, C_TEXT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_19, "VITALS", 1) + 6;
+        l = txt(s_scr, "//", &pcmon_b_19, C_FAINT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_19, "//", 1) + 6;
+        l = txt(s_scr, "REMOTE TELEMETRY", &pcmon_r_15, C_DIM, x, 29, 0, LV_TEXT_ALIGN_LEFT, 1);
         (void)l;
-        s_lbl_hostline = txt(s_scr, "-- · --", &pcmon_r_9, C_FAINT, 52, 47, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_hostline = txt(s_scr, "-- · --", &pcmon_r_14, C_FAINT, 52, 47, 0, LV_TEXT_ALIGN_LEFT, 1);
     }
     {
         /* link chip + clock on the right（宽度按最长 "LINK OFFLINE" 预留） */
-        const int tw = text_w(&pcmon_r_12, "LINK OFFLINE", 1);
+        const int tw = text_w(&pcmon_r_15, "LINK OFFLINE", 1);
         const int chipW = 12 + 8 + 8 + tw + 12, chipH = 28;
         const int clockX = 1024 - 16 - 58;
         const int chipX = clockX - 14 - chipW;
         const int chipY = 16 + (44 - chipH) / 2;
         s_link_chip = framebox(s_scr, chipX, chipY, chipW, chipH, mixc(C_BG, C_FAINT, 0.07f), mixc(C_BG, C_FAINT, 0.35f), 2);
         s_link_dot  = box(s_scr, chipX + 12, chipY + (chipH - 8) / 2, 8, 8, C_FAINT, 255);
-        s_lbl_link  = txt(s_scr, "LINK OFFLINE", &pcmon_r_12, C_FAINT, chipX + 28, chipY + 7, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_link  = txt(s_scr, "LINK OFFLINE", &pcmon_r_15, C_FAINT, chipX + 28, chipY + 5, 0, LV_TEXT_ALIGN_LEFT, 1);
         /* rule between logo block and link chip */
         const int ruleY = 16 + 21;
-        box(s_scr, 360, ruleY, chipX - 14 - 360, 2, C_LINE, 255);
-        s_lbl_clock = txt(s_scr, "--:--", &pcmon_r_12, C_DIM, clockX, 31, 58, LV_TEXT_ALIGN_RIGHT, 1);
+        box(s_scr, 436, ruleY, chipX - 14 - 436, 2, C_LINE, 255);
+        s_lbl_clock = txt(s_scr, "--:--", &pcmon_r_15, C_DIM, clockX, 31, 58, LV_TEXT_ALIGN_RIGHT, 1);
     }
 
     /* ================= LEFT RAIL ================= */
@@ -592,10 +590,10 @@ static void build_ui(void)
     {
         const int capY = RAIL_Y + 12;
         int x = RAIL_X + 10;
-        txt(s_scr, "UNIT", &pcmon_r_9, C_MAGENTA, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
-        x += text_w(&pcmon_r_9, "UNIT", 1) + 4;
-        txt(s_scr, "// AEMEATH", &pcmon_r_9, C_FAINT, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
-        txt(s_scr, "CH-01", &pcmon_r_9, C_FAINT, RAIL_X + RAIL_W - 10 - 50, capY, 50, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "UNIT", &pcmon_r_13, C_MAGENTA, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_r_13, "UNIT", 1) + 4;
+        txt(s_scr, "// AEMEATH", &pcmon_r_13, C_FAINT, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "CH-01", &pcmon_r_13, C_FAINT, RAIL_X + RAIL_W - 10 - 52, capY, 52, LV_TEXT_ALIGN_RIGHT, 1);
 
         s_sprite = lv_image_create(s_scr);
         lv_obj_remove_style_all(s_sprite);
@@ -603,8 +601,8 @@ static void build_ui(void)
         lv_image_set_src(s_sprite, &s_sprite_dsc);
         lv_obj_set_pos(s_sprite, RAIL_X + 8, RAIL_Y + 31);
 
-        txt(s_scr, "AEMEATH", &pcmon_b_13, C_TEXT, RAIL_X, 306, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
-        txt(s_scr, "TELEMETRY PILOT", &pcmon_r_8, C_FAINT, RAIL_X, 326, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
+        txt(s_scr, "AEMEATH", &pcmon_b_16, C_TEXT, RAIL_X, 306, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
+        txt(s_scr, "TELEMETRY PILOT", &pcmon_r_13, C_FAINT, RAIL_X, 326, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
 
         /* state band */
         const int bandX = RAIL_X + 8, bandY = 343, bandW = RAIL_W - 16, bandH = 28;
@@ -613,11 +611,11 @@ static void build_ui(void)
         box(s_scr, bandX, bandY + bandH - 2, bandW, 2, mixc(C_RAIL, C_CYAN, 0.35f), 255);
         {
             const char *st = "OFFLINE // HOLD";
-            const int tw = text_w(&pcmon_r_11, st, 1);
+            const int tw = text_w(&pcmon_r_15, st, 1);
             const int total = 8 + 8 + tw;
             const int sx = bandX + (bandW - total) / 2;
             s_band_dot = box(s_scr, sx, bandY + (bandH - 8) / 2, 8, 8, C_FAINT, 255);
-            s_lbl_band = txt(s_scr, st, &pcmon_r_11, C_FAINT, sx + 16, bandY + 8, 0, LV_TEXT_ALIGN_LEFT, 1);
+            s_lbl_band = txt(s_scr, st, &pcmon_r_15, C_FAINT, sx + 16, bandY + 8, 0, LV_TEXT_ALIGN_LEFT, 1);
         }
 
         /* meta rows */
@@ -626,8 +624,8 @@ static void build_ui(void)
         static const char *k[3] = { "HOST", "UPTIME", "LAST PKT" };
         lv_obj_t **vv[3] = { &s_lbl_host, &s_lbl_uptime, &s_lbl_lastpkt };
         for (int i = 0; i < 3; i++) {
-            txt(s_scr, k[i], &pcmon_r_8, C_FAINT, metaX, rowY[i], 0, LV_TEXT_ALIGN_LEFT, 1);
-            *vv[i] = txt(s_scr, "--", &pcmon_r_8, C_DIM, metaX, rowY[i], metaW, LV_TEXT_ALIGN_RIGHT, 1);
+            txt(s_scr, k[i], &pcmon_r_13, C_FAINT, metaX, rowY[i], 0, LV_TEXT_ALIGN_LEFT, 1);
+            *vv[i] = txt(s_scr, "--", &pcmon_r_13, C_DIM, metaX, rowY[i], metaW, LV_TEXT_ALIGN_RIGHT, 1);
             if (i > 0) box(s_scr, metaX, rowY[i] - 7, metaW, 1, mixc(C_RAIL, C_DIM, 0.2f), 255);
         }
     }
@@ -638,12 +636,12 @@ static void build_ui(void)
         card_frame(cx, cy, 372, 235, C_MAGENTA);
         const int x0 = cx + 20;
         icon_cpu(s_scr, x0, cy + 17, C_MAGENTA);
-        txt(s_scr, "CPU", &pcmon_b_15, C_MAGENTA, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        txt(s_scr, "CPU", &pcmon_b_18, C_MAGENTA, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
         /* temp chip right edge at cx+304 */
         {
             char buf[24];
             snprintf(buf, sizeof(buf), "TEMP %d°C", s_cpuT);
-            const int tw = text_w(&pcmon_r_12, buf, 1);
+            const int tw = text_w(&pcmon_r_15, buf, 1);
             const int w = tw + 18;
             s_chip_cpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_cpuT);
         }
@@ -653,12 +651,11 @@ static void build_ui(void)
         s_lbl_cpuVal = txt(s_scr, "14", s_num_font, C_MAGENTA, sx, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_cpuPctX = sx;
         s_lbl_cpuPct = txt(s_scr, "%", &pcmon_n_pct, C_MAGENTA, sx + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
-        s_lbl_cpuName = txt(s_scr, "--", &pcmon_r_10, C_TEXT, sx, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_cpuCfg = txt(s_scr, "--", &pcmon_r_10, C_DIM, sx, cy + 140, 0, LV_TEXT_ALIGN_LEFT, 1);
-        txt(s_scr, "LOAD · 1s SAMPLE", &pcmon_r_9, C_FAINT, sx, cy + 156, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_cpuName = txt(s_scr, "--", &pcmon_r_14, C_TEXT, sx, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_cpuCfg = txt(s_scr, "--", &pcmon_r_14, C_DIM, sx, cy + 140, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "LOAD · 1s SAMPLE", &pcmon_r_14, C_FAINT, sx, cy + 156, 0, LV_TEXT_ALIGN_LEFT, 1);
         /* meta */
-        txt(s_scr, "SOUND MARK // HEART CORE", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
-        txt(s_scr, "1s SAMPLE", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "SOUND MARK // HEART CORE", &pcmon_r_13, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
     }
 
     /* ================= CARD: GPU (636,72) ================= */
@@ -667,11 +664,11 @@ static void build_ui(void)
         card_frame(cx, cy, 372, 235, C_FIRE);
         const int x0 = cx + 20;
         icon_gpu(s_scr, x0, cy + 17, C_FIRE);
-        txt(s_scr, "GPU", &pcmon_b_15, C_FIRE, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        txt(s_scr, "GPU", &pcmon_b_18, C_FIRE, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
         {
             char buf[24];
             snprintf(buf, sizeof(buf), "TEMP %d°C", s_gpuT);
-            const int tw = text_w(&pcmon_r_12, buf, 1);
+            const int tw = text_w(&pcmon_r_15, buf, 1);
             const int w = tw + 18;
             s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
         }
@@ -679,13 +676,13 @@ static void build_ui(void)
         s_lbl_gpuVal = txt(s_scr, "05", s_num_font, C_FIRE, x0, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_gpuPctX = x0;
         s_lbl_gpuPct = txt(s_scr, "%", &pcmon_n_pct, C_FIRE, x0 + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
-        s_lbl_gpuName = txt(s_scr, "--", &pcmon_r_11, C_TEXT, x0, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_gpuCap = txt(s_scr, "-- GB VRAM", &pcmon_r_10, C_FAINT, x0, cy + 141, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_gpuName = txt(s_scr, "--", &pcmon_r_15, C_TEXT, x0, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_gpuCap = txt(s_scr, "-- GB VRAM", &pcmon_r_14, C_FAINT, x0, cy + 141, 0, LV_TEXT_ALIGN_LEFT, 1);
         /* foot: VRAM + 12 block meter */
-        txt(s_scr, "VRAM", &pcmon_r_10, C_DIM, x0, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_vram = txt(s_scr, "-- / -- GB", &pcmon_r_10, 0xffd08a, x0 + 44, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "VRAM", &pcmon_r_13, C_DIM, x0, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_vram = txt(s_scr, "-- / -- GB", &pcmon_r_13, 0xffd08a, x0 + 60, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
         {
-            const int mx = x0 + 170, mw = 336 - 170;
+            const int mx = x0 + 190, mw = 336 - 190;
             const int gap = 2, bw = (mw - gap * 11) / 12;
             for (int i = 0; i < 12; i++) {
                 s_vramCell[i] = box(s_scr, mx + i * (bw + gap), cy + 210, bw, 8, mixc(C_PANEL, C_FIRE, 0.16f), 255);
@@ -699,13 +696,13 @@ static void build_ui(void)
         card_frame(cx, cy, 372, 235, C_LAV);
         const int x0 = cx + 20;
         icon_mem(s_scr, x0, cy + 17, C_LAV);
-        txt(s_scr, "MEMORY", &pcmon_b_15, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
-        txt(s_scr, "DDR5", &pcmon_r_9, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "MEMORY", &pcmon_b_18, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        txt(s_scr, "DDR5", &pcmon_r_14, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
         s_lbl_memVal = txt(s_scr, "45", s_num_font, C_LAV, x0, cy + 107 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_memPctX = x0;
         s_lbl_memPct = txt(s_scr, "%", &pcmon_n_pct, C_LAV, x0 + 62, cy + 89, 0, LV_TEXT_ALIGN_LEFT, 0);
-        s_lbl_memUsed = txt(s_scr, "USED 14.4 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 62, 136, LV_TEXT_ALIGN_RIGHT, 1);
-        s_lbl_memFree = txt(s_scr, "FREE 17.3 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 76, 136, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_memUsed = txt(s_scr, "USED 14.4 GB", &pcmon_r_14, C_DIM, cx + 200, cy + 62, 136, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_memFree = txt(s_scr, "FREE 17.3 GB", &pcmon_r_14, C_DIM, cx + 200, cy + 76, 136, LV_TEXT_ALIGN_RIGHT, 1);
         /* 4 DIMM sticks */
         const int dy = cy + 122;
         for (int i = 0; i < 4; i++) {
@@ -718,10 +715,10 @@ static void build_ui(void)
             /* gold pins */
             for (int k = 0; k < 8; k++) box(s_dimmBox[i], 6 + k * 7, 56, 4, 4, 0xc9a85c, 220);
         }
-        txt(s_scr, "4 DIMM · 32 CELLS", &pcmon_r_8, C_FAINT, x0, cy + 199, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_memActive = txt(s_scr, "15 / 32 ACTIVE", &pcmon_r_8, C_FAINT, x0, cy + 199, 336, LV_TEXT_ALIGN_RIGHT, 1);
-        txt(s_scr, "PHYSICAL MEMORY", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_memTotal = txt(s_scr, "-- GB TOTAL", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "4 DIMM · 32 CELLS", &pcmon_r_13, C_FAINT, x0, cy + 199, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_memActive = txt(s_scr, "15 / 32 ACTIVE", &pcmon_r_13, C_FAINT, x0, cy + 199, 336, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "PHYSICAL MEMORY", &pcmon_r_14, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_memTotal = txt(s_scr, "-- GB TOTAL", &pcmon_r_14, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
     }
 
     /* ================= CARD: DISK (636,323) ================= */
@@ -730,8 +727,8 @@ static void build_ui(void)
         card_frame(cx, cy, 372, 235, C_PINK);
         const int x0 = cx + 20;
         icon_disk(s_scr, x0, cy + 17, C_PINK);
-        txt(s_scr, "DISK", &pcmon_b_15, C_PINK, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
-        s_lbl_diskTop = txt(s_scr, "--", &pcmon_r_9, C_FAINT, cx + 304 - 100, cy + 20, 100, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "DISK", &pcmon_b_18, C_PINK, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        s_lbl_diskTop = txt(s_scr, "--", &pcmon_r_14, C_FAINT, cx + 304 - 100, cy + 20, 100, LV_TEXT_ALIGN_RIGHT, 1);
 
         const int bayY[2] = { cy + 49, cy + 49 + 67 + 10 };
         for (int b = 0; b < 2; b++) {
@@ -742,12 +739,12 @@ static void build_ui(void)
             lv_obj_t *stripe = box(s_scr, x0, by, 4, 67, dc, 255);
             lv_obj_t *led = box(s_scr, x0 + 16, by + 12, 7, 7, dc, 255);
             if (b == 0) { s_bayC_stripe = stripe; s_bayC_led = led; } else s_bayD_stripe = stripe;
-            lv_obj_t *nm_lbl = txt(s_scr, "--:", &pcmon_b_15, dc, x0 + 30, by + 9, 0, LV_TEXT_ALIGN_LEFT, 1);
+            lv_obj_t *nm_lbl = txt(s_scr, "--:", &pcmon_b_18, dc, x0 + 30, by + 9, 0, LV_TEXT_ALIGN_LEFT, 1);
             if (b == 0) s_lbl_dC_name = nm_lbl; else s_lbl_dD_name = nm_lbl;
-            const int capx = x0 + 30 + text_w(&pcmon_b_15, "C:", 1) + 8;
+            const int capx = x0 + 30 + text_w(&pcmon_b_18, "C:", 1) + 8;
             lv_obj_t *cap = txt(s_scr, "-- / -- GB",
-                                &pcmon_r_10, C_DIM, capx, by + 13, 0, LV_TEXT_ALIGN_LEFT, 0);
-            lv_obj_t *pct = txt(s_scr, "--%", &pcmon_b_14, dc, x0 + 324 - 60, by + 10, 60, LV_TEXT_ALIGN_RIGHT, 1);
+                                &pcmon_r_14, C_DIM, capx, by + 13, 0, LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_t *pct = txt(s_scr, "--%", &pcmon_b_17, dc, x0 + 324 - 60, by + 10, 60, LV_TEXT_ALIGN_RIGHT, 1);
             if (b == 0) { s_lbl_dC_cap = cap; s_lbl_dC_pct = pct; }
             else { s_lbl_dD_cap = cap; s_lbl_dD_pct = pct; }
             /* 16 chunks, 16px wide gap 3 */
@@ -755,18 +752,18 @@ static void build_ui(void)
                 lv_obj_t *ch = box(s_scr, x0 + 16 + k * 19, by + 32, 16, 11, mixc(C_PANEL, C_DIM, 0.14f), 255);
                 if (b == 0) s_chunkC[k] = ch; else s_chunkD[k] = ch;
             }
-            lv_obj_t *fr = txt(s_scr, "-- GB FREE", &pcmon_r_8, C_FAINT, x0 + 16, by + 50, 0, LV_TEXT_ALIGN_LEFT, 1);
+            lv_obj_t *fr = txt(s_scr, "-- GB FREE", &pcmon_r_13, C_FAINT, x0 + 16, by + 50, 0, LV_TEXT_ALIGN_LEFT, 1);
             if (b == 0) s_lbl_dC_free = fr; else s_lbl_dD_free = fr;
-            lv_obj_t *kind = txt(s_scr, (b == 0) ? "BAY 0" : "BAY 1", &pcmon_r_8, C_FAINT, x0 + 324 - 100, by + 50, 100, LV_TEXT_ALIGN_RIGHT, 1);
+            lv_obj_t *kind = txt(s_scr, (b == 0) ? "BAY 0" : "BAY 1", &pcmon_r_13, C_FAINT, x0 + 324 - 100, by + 50, 100, LV_TEXT_ALIGN_RIGHT, 1);
             if (b == 0) s_lbl_bayC_kind = kind; else s_lbl_bayD_kind = kind;
         }
-        s_lbl_volCount = txt(s_scr, "-- VOLUMES", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
-        s_lbl_dUsed = txt(s_scr, "-- GB USED", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_volCount = txt(s_scr, "-- VOLUMES", &pcmon_r_14, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_dUsed = txt(s_scr, "-- GB USED", &pcmon_r_14, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
     }
 
     /* ================= FOOTER ================= */
-    txt(s_scr, "SYS://LOCAL · PC TELEMETRY · 1s SYNC", &pcmon_r_8, C_FAINT, 16, 574, 0, LV_TEXT_ALIGN_LEFT, 1);
-    txt(s_scr, "ESP32-P4 · 1024 × 600", &pcmon_r_8, C_FAINT, 1024 - 16 - 200, 574, 200, LV_TEXT_ALIGN_RIGHT, 1);
+    txt(s_scr, "SYS://LOCAL · PC TELEMETRY · 1s SYNC", &pcmon_r_13, C_FAINT, 16, 574, 0, LV_TEXT_ALIGN_LEFT, 1);
+    txt(s_scr, "ESP32-P4 · 1024 × 600", &pcmon_r_13, C_FAINT, 1024 - 16 - 240, 574, 240, LV_TEXT_ALIGN_RIGHT, 1);
 
     /* 离线整页遮罩（最上层；在线时隐藏） */
     s_dim = box(s_scr, 0, 0, W, H, 0x04060e, 150);
@@ -819,7 +816,7 @@ static void apply_online_visual(bool online)
     }
     if (s_lbl_band) {
         lv_obj_set_style_text_color(s_lbl_band, lv_color_hex(col), 0);
-        lv_label_set_text(s_lbl_band, online ? "ONLINE // SYNC 1s" : "OFFLINE // HOLD");
+        lv_label_set_text(s_lbl_band, online ? "ONLINE // 1s" : "OFFLINE // HOLD");
     }
     if (s_band_dot) lv_obj_set_style_bg_color(s_band_dot, lv_color_hex(col), 0);
     if (s_dim) {
