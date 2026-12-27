@@ -1,0 +1,39 @@
+# PC 监控页 · 当前进度（2026-12-28）
+
+## 需求已定
+
+- 指标：CPU 占用%、GPU 占用%、内存（已用/总）、磁盘（所有固定卷：每卷已用/总量/剩余），外加 GPU 温度、CPU 温度、GPU 显存；不要历史曲线/每核/网络/Top 进程。
+- 入口：首页新增方块；1s 刷新；离线整页变暗、保留最后数值。
+- 风格：像素 + 爱弥斯元素；英文标签；1024×600；深蓝黑底 + 洋红/青蓝/琥珀/薰衣草/粉白。
+- 流程：先 Web 稿 → 模拟器 → 以后接 PC 采集脚本并上板。
+
+## 设计定稿（`design/pc_monitor_v3.html`）
+
+布局：顶栏 44（PC VITALS // REMOTE TELEMETRY + 主机名 + LINK ONLINE + 时钟）；左领航员栏 216（UNIT // AEMEATH、200×200 像素小人、ONLINE//SYNC 1s、HOST/UPTIME/LAST PKT）；右侧 2×2 卡片 372×235；脚注。
+
+四张卡最终形态：
+
+| 卡 | 形态 | 数据驱动 |
+|---|---|---|
+| CPU | **心形声痕**（17×15 像素格）：外荧光边 + 白色卷曲内线 + 中轴星芒 + 左侧缺口 + 2 格尾针；心核由内向外点亮 | 负载 <45% 常态青白；45–81% 开大左蓝紫/右洋红；≥82% 充满金→洋红渐变；80°C 以上 TEMP 转琥珀 |
+| GPU | **火焰**（13×13 像素格，弯钩焰尖）：白热芯→金→橙，外缘暗红，8 阶暖色带 | 占用% 自下而上填充；温度显示在 TEMP 标签（≥80°C 转琥珀） |
+| MEMORY | **4 根 DIMM 内存条**（每根 8 格，金手指点阵） | 32 格按内存% 自下而上填充，填充中的条亮边框 |
+| DISK | **两个硬盘位槽**（边框+左侧色条+LED+16 块粗条） | C/D 各卷百分比、已用/总量、FREE、总已用；C≥90% 琥珀告警，低于 90% 回粉白 |
+
+- 像素小人：`design/pc_assets/aemeath_idle.gif`（常态）、`aemeath_busy.gif`（高负载，GPU≥70 或 CPU≥86 切换）；素材来自 `Desktop/爱弥斯素材`（200×200 透明底 GIF）。
+- 字体：Silkscreen（`design/pc_assets/silkscreen-*.woff2`，来自 Google Fonts）。
+- Web 稿带演示扫描：默认约 26s 从 4%→100%→4%，四卡全动；`?freeze=1&cpu=…&gpu=…` 可定格；`?gpu_mode=flame|fin|fan|orb` 可看备选 GPU 形态（默认 flame=定稿）。
+
+## 模拟器（本轮已做）
+
+- 目标：`sim/build/p4_sim_pcmon.exe`（源码 `sim/main_pcmon.c`；字体 `sim/pcmon_fonts/` 11 个 Silkscreen LVGL 字库；小人 `sim/pcmon_sprite.h` 两张 200×200 RGB565 首帧）。
+- 运行：
+  - `sim\build\p4_sim_pcmon.exe` 交互预览，自动 150ms 扫 4%→100%→4%（四卡全动）；
+  - `--shot out.bmp [--delay ms]` 截图（默认 1.6s）；`--freeze` 停在初始值。
+- 已验证截图：`design/sim_pcmon_init_1024.png`、`sim_pcmon_scan_1024.png`（~12s）、`sim_pcmon_peak_1024.png`（~14s，CPU 100/GPU 86/MEM 61/C96/D45）。
+- 与 Web 稿的已知差异：小人用首帧静态图（不播 GIF 动画）；卡片为直角矩形（未做切角）；无径向背景微光；其余坐标/字号/配色/仪表一致。
+
+## 待做（等用户发话）
+
+1. PC 端采集脚本（Windows 11，管理员权限已同意）：CPU/GPU/内存/磁盘/温度/显存，HTTP 给板子 1Hz 拉取。
+2. 板上落地：新页面 + 首页方块入口 + 手势返回 + 文字/图形字库与 flash 预算（固件余 ~505KB，需评估）。

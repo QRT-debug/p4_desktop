@@ -436,3 +436,28 @@ if(WIN32)
                 "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
                 "$<TARGET_FILE_DIR:p4_sim_webplayer>")
 endif()
+
+# ---------------------------------------------------------------- PC 监控页（design/pc_monitor_v3.html @1024x600）
+add_executable(p4_sim_pcmon
+    main_pcmon.c
+    pcmon_fonts/pcmon_r_8.c
+    pcmon_fonts/pcmon_r_9.c
+    pcmon_fonts/pcmon_r_10.c
+    pcmon_fonts/pcmon_r_11.c
+    pcmon_fonts/pcmon_r_12.c
+    pcmon_fonts/pcmon_b_13.c
+    pcmon_fonts/pcmon_b_14.c
+    pcmon_fonts/pcmon_b_15.c
+    pcmon_fonts/pcmon_b_16.c
+    pcmon_fonts/pcmon_b_20.c
+    pcmon_fonts/pcmon_b_52.c
+)
+target_include_directories(p4_sim_pcmon PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
+target_compile_definitions(p4_sim_pcmon PRIVATE P4_SIM=1 LV_CONF_INCLUDE_SIMPLE=1)
+target_link_libraries(p4_sim_pcmon PRIVATE lvgl SDL2::SDL2main SDL2::SDL2)
+if(WIN32)
+    add_custom_command(TARGET p4_sim_pcmon POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MSYS2_MINGW_ROOT}/bin/SDL2.dll"
+                "$<TARGET_FILE_DIR:p4_sim_pcmon>")
+endif()

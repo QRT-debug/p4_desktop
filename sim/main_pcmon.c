@@ -1,0 +1,986 @@
+/*
+ * main_pcmon.c — 把 design/pc_monitor_v3.html（1024x600）复刻到 LVGL 模拟器
+ *
+ * 纯模拟器设计稿：不接网络，只负责把网页版排版/四种仪表用板子同款 LVGL 9.6 真实渲染，
+ * 用来对照网页截图、评估上板可行性。演示数据每 150ms 自动扫 4%→100%→4%（四张卡全动）：
+ *   p4_sim_pcmon.exe                     # 交互预览（自动扫描）
+ *   p4_sim_pcmon.exe --shot out.bmp      # 约 1.6s 后存 BMP 自动退出
+ *   p4_sim_pcmon.exe --shot out.bmp --delay 12000  # 扫到 12s 再截
+ *   p4_sim_pcmon.exe --freeze            # 停在初始值不动
+ *
+ * 字体：sim/pcmon_fonts/pcmon_*.c（Silkscreen Regular/Bold，lv_font_conv 生成，sim-only）
+ * 小人：sim/pcmon_sprite.h（aemeath_idle/busy 首帧，200x200 RGB565，sim-only）
+ */
+#include "lvgl.h"
+#include "pcmon_sprite.h"
+#include <SDL2/SDL.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+LV_FONT_DECLARE(pcmon_r_8);
+LV_FONT_DECLARE(pcmon_r_9);
+LV_FONT_DECLARE(pcmon_r_10);
+LV_FONT_DECLARE(pcmon_r_11);
+LV_FONT_DECLARE(pcmon_r_12);
+LV_FONT_DECLARE(pcmon_b_13);
+LV_FONT_DECLARE(pcmon_b_14);
+LV_FONT_DECLARE(pcmon_b_15);
+LV_FONT_DECLARE(pcmon_b_16);
+LV_FONT_DECLARE(pcmon_b_20);
+LV_FONT_DECLARE(pcmon_b_52);
+
+#define W 1024
+#define H 600
+
+#define C_BG        0x070a14
+#define C_PANEL     0x0d1326
+#define C_LINE      0x24345e
+#define C_TEXT      0xffe9ff
+#define C_DIM       0x8fa2cc
+#define C_FAINT     0x5a6b96
+#define C_MAGENTA   0xff4fd8
+#define C_CYAN      0x5be7ff
+#define C_LAV       0xb8a6ff
+#define C_AMBER     0xffb13c
+#define C_PINK      0xffd7f4
+#define C_FIRE      0xff9a3c
+#define C_RAIL      0x0c142b
+
+/* ============================ 颜色 / 画布工具 ============================ */
+
+static uint32_t mixc(uint32_t a, uint32_t b, float t)
+{
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    const uint32_t ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+    const uint32_t br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+    const uint32_t r = (uint32_t)lroundf((float)ar + ((float)br - (float)ar) * t);
+    const uint32_t g = (uint32_t)lroundf((float)ag + ((float)bg - (float)ag) * t);
+    const uint32_t bl = (uint32_t)lroundf((float)ab + ((float)bb - (float)ab) * t);
+    return (r << 16) | (g << 8) | bl;
+}
+
+static inline uint16_t to565(uint32_t c)
+{
+    return (uint16_t)((((c >> 19) & 0x1fu) << 11) | (((c >> 10) & 0x3fu) << 5) | ((c >> 3) & 0x1fu));
+}
+
+static void fill_rect565(uint16_t *buf, int bw, int bh, int x, int y, int w, int h, uint32_t hex)
+{
+    const uint16_t p = to565(hex);
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > bw) w = bw - x;
+    if (y + h > bh) h = bh - y;
+    for (int yy = y; yy < y + h; yy++) {
+        uint16_t *row = buf + yy * bw;
+        for (int xx = x; xx < x + w; xx++) row[xx] = p;
+    }
+}
+
+/* ============================ LVGL 小工具 ============================ */
+
+static lv_obj_t *mk_obj(lv_obj_t *par, int x, int y, int w, int h)
+{
+    lv_obj_t *o = lv_obj_create(par);
+    lv_obj_remove_style_all(o);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    return o;
+}
+
+static lv_obj_t *box(lv_obj_t *par, int x, int y, int w, int h, uint32_t color, lv_opa_t opa)
+{
+    lv_obj_t *o = mk_obj(par, x, y, w, h);
+    lv_obj_set_style_radius(o, 0, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(o, opa, 0);
+    return o;
+}
+
+static lv_obj_t *framebox(lv_obj_t *par, int x, int y, int w, int h, uint32_t fill, uint32_t bcol, int bw)
+{
+    lv_obj_t *o = box(par, x, y, w, h, fill, 255);
+    if (bw > 0) {
+        lv_obj_set_style_border_width(o, bw, 0);
+        lv_obj_set_style_border_color(o, lv_color_hex(bcol), 0);
+        lv_obj_set_style_border_opa(o, 255, 0);
+    }
+    return o;
+}
+
+static lv_obj_t *txt(lv_obj_t *par, const char *s, const lv_font_t *font, uint32_t color,
+                     int x, int y, int w, lv_text_align_t align, int ls)
+{
+    lv_obj_t *l = lv_label_create(par);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_pos(l, x, y);
+    if (w > 0) {
+        lv_obj_set_width(l, w);
+        lv_obj_set_style_text_align(l, align, 0);
+    }
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    if (ls != 0) lv_obj_set_style_text_letter_space(l, ls, 0);
+    lv_label_set_text(l, s);
+    return l;
+}
+
+static int text_w(const lv_font_t *font, const char *s, int ls)
+{
+    lv_point_t sz;
+    lv_txt_get_size(&sz, s, font, (int32_t)ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return (int)sz.x;
+}
+
+/* ============================ 全局状态 ============================ */
+
+static lv_obj_t *s_scr;
+static int s_cpu = 14, s_gpu = 5, s_cpuT = 48, s_gpuT = 36;
+static float s_mem = 45.4f, s_vram = 2.1f, s_diskC = 94.0f, s_diskD = 41.0f;
+static float s_phase = 0.0f;
+static int s_freeze = 0;
+static int s_spriteBusy = 0;
+
+/* labels / widgets to update */
+static lv_obj_t *s_lbl_cpuVal, *s_lbl_gpuVal, *s_lbl_memVal;
+static lv_obj_t *s_lbl_cpuPct, *s_lbl_gpuPct, *s_lbl_memPct;
+static int s_cpuPctX, s_gpuPctX, s_memPctX;
+static lv_obj_t *s_chip_cpuT, *s_lbl_cpuT, *s_chip_gpuT, *s_lbl_gpuT;
+static lv_obj_t *s_lbl_vram, *s_lbl_memUsed, *s_lbl_memFree, *s_lbl_memActive;
+static lv_obj_t *s_lbl_dC_pct, *s_lbl_dC_cap, *s_lbl_dC_free;
+static lv_obj_t *s_lbl_dD_pct, *s_lbl_dD_cap, *s_lbl_dD_free, *s_lbl_dUsed;
+static lv_obj_t *s_bayC_box, *s_bayC_stripe, *s_bayC_led, *s_bayD_stripe;
+static lv_obj_t *s_chunkC[16], *s_chunkD[16];
+static lv_obj_t *s_vramCell[12];
+static lv_obj_t *s_dimmBox[4], *s_dimmCell[4][8];
+static lv_obj_t *s_sprite;
+static lv_obj_t *s_lbl_clock;
+
+/* ============================ 心形声痕（17x15 像素格，7px+2gap） ============================ */
+
+#define HEART_W 151
+#define HEART_H 133
+static lv_obj_t *s_heart_cv;
+static uint16_t s_heart_buf[HEART_W * HEART_H];
+static uint32_t s_outer[13];
+static int s_white[13][17];
+static int s_isOuter[13][17], s_all4[13][17];
+
+enum { P_RIM, P_INNER, P_SPINE, P_STAR, P_STEM, P_CORE };
+typedef struct { uint8_t r, c, part; int16_t coreIdx; } hcell_t;
+static hcell_t s_hcells[220];
+static int s_hcell_n, s_core_n;
+
+static int is_star(int r, int c)
+{
+    if (r == 3 || r == 9) return (c >= 7 && c <= 9);
+    if (r == 6) return (c >= 7 && c <= 9);
+    if (r == 5 || r == 7) return (c == 8);
+    return 0;
+}
+
+static void build_heart(void)
+{
+#define RM(a, b) ((((uint32_t)1u << ((b) - (a) + 1)) - 1u) << (a))
+    s_outer[0]  = RM(1, 6) | RM(10, 15);
+    s_outer[1]  = RM(0, 7) | RM(9, 16);
+    s_outer[2]  = RM(0, 16);
+    s_outer[3]  = RM(0, 16);
+    s_outer[4]  = RM(2, 16);          /* 左侧缺口 */
+    s_outer[5]  = RM(2, 15);
+    s_outer[6]  = RM(3, 14);
+    s_outer[7]  = RM(4, 13);
+    s_outer[8]  = RM(5, 12);
+    s_outer[9]  = RM(6, 11);
+    s_outer[10] = RM(7, 10);
+    s_outer[11] = RM(8, 9);
+    s_outer[12] = RM(8, 8);
+#undef RM
+    for (int r = 0; r < 13; r++) for (int c = 0; c < 17; c++) s_isOuter[r][c] = (s_outer[r] >> c) & 1;
+    for (int r = 0; r < 13; r++) for (int c = 0; c < 17; c++) {
+        s_all4[r][c] = (r > 0 && s_isOuter[r - 1][c]) && (r < 12 && s_isOuter[r + 1][c]) &&
+                       (c > 0 && s_isOuter[r][c - 1]) && (c < 16 && s_isOuter[r][c + 1]);
+    }
+    memset(s_white, 0, sizeof(s_white));
+    static const int wl[][2] = {
+        {2,6},{3,5},{4,4},{5,3},{6,3},{7,4},{7,5},{8,6},{8,7},{7,7},
+    };
+    for (unsigned i = 0; i < sizeof(wl) / sizeof(wl[0]); i++) {
+        const int r = wl[i][0], c = wl[i][1];
+        const int cs[2] = { c, 16 - c };
+        for (int k = 0; k < 2; k++) {
+            const int cc = cs[k];
+            if (s_isOuter[r][cc] && s_all4[r][cc]) s_white[r][cc] = 1;
+        }
+    }
+    s_hcell_n = 0;
+    for (int r = 0; r < 13; r++) for (int c = 0; c < 17; c++) {
+        if (!s_isOuter[r][c]) continue;
+        int part;
+        if (is_star(r, c)) part = P_STAR;
+        else if (c == 8 && r >= 2 && r <= 11) part = P_SPINE;
+        else if (!s_all4[r][c]) part = P_RIM;
+        else if (s_white[r][c]) part = P_INNER;
+        else part = P_CORE;
+        s_hcells[s_hcell_n].r = (uint8_t)r;
+        s_hcells[s_hcell_n].c = (uint8_t)c;
+        s_hcells[s_hcell_n].part = (uint8_t)part;
+        s_hcells[s_hcell_n].coreIdx = -1;
+        s_hcell_n++;
+    }
+    /* stem 2 cells */
+    const int sr[2] = { 13, 14 };
+    for (int k = 0; k < 2; k++) {
+        s_hcells[s_hcell_n].r = (uint8_t)sr[k];
+        s_hcells[s_hcell_n].c = 8;
+        s_hcells[s_hcell_n].part = P_STEM;
+        s_hcells[s_hcell_n].coreIdx = -1;
+        s_hcell_n++;
+    }
+    /* core list sorted: r desc, |c-8| asc */
+    int coreIdxList[220], cn = 0;
+    for (int i = 0; i < s_hcell_n; i++) if (s_hcells[i].part == P_CORE) coreIdxList[cn++] = i;
+    for (int i = 1; i < cn; i++) {
+        int key = coreIdxList[i];
+        const int kr = s_hcells[key].r, kd = abs((int)s_hcells[key].c - 8);
+        int j = i - 1;
+        while (j >= 0) {
+            const int jr = s_hcells[coreIdxList[j]].r, jd = abs((int)s_hcells[coreIdxList[j]].c - 8);
+            if (jr > kr || (jr == kr && jd <= kd)) break;
+            coreIdxList[j + 1] = coreIdxList[j];
+            j--;
+        }
+        coreIdxList[j + 1] = key;
+    }
+    s_core_n = cn;
+    for (int i = 0; i < cn; i++) s_hcells[coreIdxList[i]].coreIdx = (int16_t)i;
+}
+
+static void paint_heart(void)
+{
+    static uint16_t fb[HEART_W * HEART_H];
+    (void)fb;
+    for (int i = 0; i < HEART_W * HEART_H; i++) s_heart_buf[i] = to565(C_PANEL);
+
+    const int state = (s_cpu >= 82) ? 2 : (s_cpu >= 45 ? 1 : 0);
+    int lit = (int)lroundf((float)s_cpu / 100.0f * (float)s_core_n);
+    for (int i = 0; i < s_hcell_n; i++) {
+        const int r = s_hcells[i].r, c = s_hcells[i].c, part = s_hcells[i].part;
+        const float rf = (float)r / 12.0f;
+        uint32_t hex = 0;
+        float opa = 1.0f;
+        if (part == P_RIM || part == P_STEM) {
+            if (state == 0) {
+                hex = mixc(0xe6fcff, 0x7fe2f7, rf);
+                if (r <= 2 && c >= 10) hex = mixc(0xe6fcff, 0xffc9e4, 0.55f);
+            } else if (state == 1) {
+                hex = (c < 8) ? mixc(0xb3beff, 0x6b7dff, rf) : mixc(0xffb4e6, 0xff5ccf, rf);
+            } else {
+                hex = mixc(0xffeec4, 0xff86c6, rf);
+            }
+        } else if (part == P_INNER) {
+            hex = (state == 0) ? 0xedfcff : 0xffffff;
+        } else if (part == P_SPINE) {
+            hex = (state == 0) ? 0xe8fbff : 0xfff9ee;
+            opa = (r % 2 == 0) ? 0.95f : 0.5f;
+        } else if (part == P_STAR) {
+            hex = 0xffffff;
+        } else { /* core */
+            const int idx = s_hcells[i].coreIdx;
+            if (idx >= 0 && idx < lit) {
+                if (state == 0) {
+                    hex = (idx == lit - 1) ? 0xffffff : mixc(0xa6ebff, 0xf0fdff, (11.0f - r) / 10.0f);
+                } else if (state == 1) {
+                    hex = (idx == lit - 1) ? 0xffffff
+                        : (c < 8 ? mixc(0x6f7dff, 0xbcc5ff, (11.0f - r) / 10.0f)
+                                 : mixc(0xff4fc4, 0xffa8e5, (11.0f - r) / 10.0f));
+                } else {
+                    hex = (idx == lit - 1) ? 0xfff7e6 : mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
+                }
+            } else {
+                if (state == 0) hex = mixc(C_PANEL, 0x7fe2f7, 0.16f);
+                else if (state == 1) hex = (c < 8) ? mixc(C_PANEL, 0x7c8dff, 0.16f) : mixc(C_PANEL, 0xff5ccf, 0.16f);
+                else hex = mixc(C_PANEL, 0xff6eb4, 0.18f);
+            }
+        }
+        if (opa < 1.0f) hex = mixc(C_PANEL, hex, opa);
+        fill_rect565(s_heart_buf, HEART_W, HEART_H, c * 9, r * 9, 7, 7, hex);
+    }
+    if (s_heart_cv) {
+        lv_obj_invalidate(s_heart_cv);
+        lv_refr_now(lv_display_get_default());
+    }
+}
+
+/* ============================ GPU 火焰（13x13 像素格） ============================ */
+
+#define FLAME_W 115
+#define FLAME_H 115
+static lv_obj_t *s_flame_cv;
+static uint16_t s_flame_buf[FLAME_W * FLAME_H];
+static uint8_t s_fl_r[90], s_fl_c[90];
+static int s_fl_n;
+static const uint32_t HEAT_RAMP[8] = {
+    0xe0382a, 0xf04a2a, 0xff5c2e, 0xff7a2e, 0xff9a36, 0xffb13c, 0xffd05a, 0xfff0b0
+};
+
+static void build_flame(void)
+{
+    static const int runs[13][8] = {
+        /* {n, a0,b0, a1,b1, a2,b2, a3,b3} */
+        {1, 4, 8, 0,0, 0,0, 0,0},
+        {1, 2, 10, 0,0, 0,0, 0,0},
+        {1, 1, 11, 0,0, 0,0, 0,0},
+        {1, 1, 11, 0,0, 0,0, 0,0},
+        {1, 2, 11, 0,0, 0,0, 0,0},
+        {1, 2, 10, 0,0, 0,0, 0,0},
+        {1, 3, 9, 0,0, 0,0, 0,0},
+        {1, 3, 8, 0,0, 0,0, 0,0},
+        {1, 4, 8, 0,0, 0,0, 0,0},
+        {1, 4, 7, 0,0, 0,0, 0,0},
+        {1, 5, 6, 0,0, 0,0, 0,0},
+        {1, 6, 7, 0,0, 0,0, 0,0},
+        {1, 7, 7, 0,0, 0,0, 0,0},
+    };
+    s_fl_n = 0;
+    for (int r = 0; r < 13; r++) {
+        int cols[13] = { 0 };
+        const int n = runs[r][0];
+        for (int k = 0; k < n; k++) {
+            const int a = runs[r][1 + k * 2], b = runs[r][2 + k * 2];
+            for (int c = a; c <= b; c++) cols[c] = 1;
+        }
+        for (int c = 0; c < 13; c++) if (cols[c]) {
+            s_fl_r[s_fl_n] = (uint8_t)r;
+            s_fl_c[s_fl_n] = (uint8_t)c;
+            s_fl_n++;
+        }
+    }
+}
+
+static void paint_flame(void)
+{
+    for (int i = 0; i < FLAME_W * FLAME_H; i++) s_flame_buf[i] = to565(C_PANEL);
+    const int on = (int)lroundf((float)s_gpu / 100.0f * (float)s_fl_n);
+    const uint32_t off = mixc(C_PANEL, 0xa03c28, 0.30f);
+    for (int i = 0; i < s_fl_n; i++) {
+        const int r = s_fl_r[i], c = s_fl_c[i];
+        uint32_t hex;
+        if (i < on) {
+            int idx = (int)lroundf((float)r / 12.0f * 7.0f);
+            if (idx < 0) idx = 0;
+            if (idx > 7) idx = 7;
+            hex = HEAT_RAMP[idx];
+        } else {
+            hex = off;
+        }
+        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, c * 9, (12 - r) * 9, 7, 7, hex);
+    }
+    if (s_flame_cv) {
+        lv_obj_invalidate(s_flame_cv);
+        lv_refr_now(lv_display_get_default());
+    }
+}
+
+/* ============================ 静态背景 ============================ */
+
+static uint16_t s_bg_buf[W * H];
+
+static void build_bg(void)
+{
+    const uint16_t bg = to565(C_BG);
+    const uint16_t grid = to565(mixc(C_BG, 0x7896ff, 0.055f));
+    for (int y = 0; y < H; y++) {
+        uint16_t *row = s_bg_buf + y * W;
+        for (int x = 0; x < W; x++) row[x] = bg;
+    }
+    for (int x = 0; x < W; x += 16) for (int y = 0; y < H; y++) s_bg_buf[y * W + x] = grid;
+    for (int y = 0; y < H; y += 16) for (int x = 0; x < W; x++) s_bg_buf[y * W + x] = grid;
+    /* scanlines: every 3rd row darken a bit */
+    for (int y = 0; y < H; y += 3) {
+        uint16_t *row = s_bg_buf + y * W;
+        for (int x = 0; x < W; x++) {
+            const uint16_t p = row[x];
+            const uint32_t r = ((p >> 11) & 31) * 84 / 100, g = ((p >> 5) & 63) * 84 / 100, b = (p & 31) * 84 / 100;
+            row[x] = (uint16_t)((r << 11) | (g << 5) | b);
+        }
+    }
+}
+
+/* ============================ 图标（16x16 由几个方块组成） ============================ */
+
+static void icon_cpu(lv_obj_t *par, int x, int y, uint32_t col)
+{
+    framebox(par, x + 3, y + 3, 10, 10, C_PANEL, mixc(C_PANEL, col, 0.9f), 2);
+    box(par, x + 0, y + 5, 2, 2, col, 220); box(par, x + 0, y + 9, 2, 2, col, 220);
+    box(par, x + 14, y + 5, 2, 2, col, 220); box(par, x + 14, y + 9, 2, 2, col, 220);
+    box(par, x + 5, y + 0, 2, 2, col, 220); box(par, x + 9, y + 0, 2, 2, col, 220);
+    box(par, x + 5, y + 14, 2, 2, col, 220); box(par, x + 9, y + 14, 2, 2, col, 220);
+}
+
+static void icon_gpu(lv_obj_t *par, int x, int y, uint32_t col)
+{
+    framebox(par, x + 0, y + 3, 16, 10, C_PANEL, mixc(C_PANEL, col, 0.9f), 2);
+    box(par, x + 3, y + 6, 3, 4, col, 230);
+    box(par, x + 8, y + 6, 3, 4, col, 230);
+}
+
+static void icon_mem(lv_obj_t *par, int x, int y, uint32_t col)
+{
+    framebox(par, x + 1, y + 3, 14, 9, C_PANEL, mixc(C_PANEL, col, 0.9f), 2);
+    box(par, x + 4, y + 6, 3, 3, col, 230);
+    box(par, x + 9, y + 6, 3, 3, col, 230);
+    box(par, x + 3, y + 13, 2, 2, col, 230);
+    box(par, x + 11, y + 13, 2, 2, col, 230);
+}
+
+static void icon_disk(lv_obj_t *par, int x, int y, uint32_t col)
+{
+    framebox(par, x + 1, y + 2, 14, 5, C_PANEL, mixc(C_PANEL, col, 0.9f), 2);
+    box(par, x + 4, y + 4, 3, 2, col, 230);
+    framebox(par, x + 1, y + 9, 14, 5, C_PANEL, mixc(C_PANEL, col, 0.9f), 2);
+    box(par, x + 4, y + 11, 3, 2, col, 230);
+    box(par, x + 9, y + 11, 4, 2, col, 230);
+}
+
+/* ============================ 卡片外壳 ============================ */
+
+static void card_frame(int x, int y, int w, int h, uint32_t accent)
+{
+    framebox(s_scr, x, y, w, h, C_LINE, 0, 0);
+    box(s_scr, x + 2, y + 2, w - 4, h - 4, C_PANEL, 255);
+    /* 右上像素点阵装饰：5 个 4x4，accent 35% 左右 */
+    const uint32_t dot = mixc(C_PANEL, accent, 0.35f);
+    for (int k = 0; k < 5; k++) box(s_scr, x + w - 2 - 10 - 39 + k * 7, y + 10, 4, 4, dot, 255);
+}
+
+static lv_obj_t *temp_chip(int x, int y, const char *text, lv_obj_t **lbl_out)
+{
+    const int tw = text_w(&pcmon_r_12, text, 1);
+    const int w = tw + 14 + 4, h = 22;
+    lv_obj_t *chip = framebox(s_scr, x, y, w, h, mixc(C_PANEL, C_CYAN, 0.07f), mixc(C_PANEL, C_CYAN, 0.42f), 2);
+    lv_obj_t *l = txt(s_scr, text, &pcmon_r_12, C_CYAN, x + 9, y + 3, 0, LV_TEXT_ALIGN_LEFT, 1);
+    (void)chip;
+    if (lbl_out) *lbl_out = l;
+    return chip;
+}
+
+/* ============================ 创建界面 ============================ */
+
+static lv_obj_t *make_heart_canvas(int x, int y)
+{
+    lv_obj_t *cv = lv_canvas_create(s_scr);
+    lv_obj_remove_style_all(cv);
+    lv_obj_clear_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(cv, x, y);
+    lv_canvas_set_buffer(cv, s_heart_buf, HEART_W, HEART_H, LV_COLOR_FORMAT_RGB565);
+    lv_obj_set_size(cv, HEART_W, HEART_H);
+    return cv;
+}
+
+static lv_obj_t *make_flame_canvas(int x, int y)
+{
+    lv_obj_t *cv = lv_canvas_create(s_scr);
+    lv_obj_remove_style_all(cv);
+    lv_obj_clear_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(cv, x, y);
+    lv_canvas_set_buffer(cv, s_flame_buf, FLAME_W, FLAME_H, LV_COLOR_FORMAT_RGB565);
+    lv_obj_set_size(cv, FLAME_W, FLAME_H);
+    return cv;
+}
+
+static void build_ui(void)
+{
+    /* ---------- background canvas ---------- */
+    build_bg();
+    lv_obj_t *bg = lv_canvas_create(s_scr);
+    lv_obj_remove_style_all(bg);
+    lv_obj_clear_flag(bg, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(bg, 0, 0);
+    lv_canvas_set_buffer(bg, s_bg_buf, W, H, LV_COLOR_FORMAT_RGB565);
+    lv_obj_set_size(bg, W, H);
+
+    /* ================= HEADER (y 16..60) ================= */
+    /* logo mark: 26x26 四角星 */
+    {
+        static uint16_t star_buf[26 * 26];
+        for (int i = 0; i < 26 * 26; i++) star_buf[i] = to565(C_BG);
+        for (int y = 0; y < 26; y++) for (int x = 0; x < 26; x++) {
+            const float dx = fabsf((float)x - 12.5f), dy = fabsf((float)y - 12.5f);
+            if ((dx / 12.0f + dy / 5.0f <= 1.0f) || (dx / 5.0f + dy / 12.0f <= 1.0f)) {
+                star_buf[y * 26 + x] = to565(C_MAGENTA);
+            }
+        }
+        lv_obj_t *sc = lv_canvas_create(s_scr);
+        lv_obj_remove_style_all(sc);
+        lv_obj_clear_flag(sc, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(sc, 16, 25);
+        /* 注意：star_buf 是函数内 static，生命周期 OK */
+        lv_canvas_set_buffer(sc, star_buf, 26, 26, LV_COLOR_FORMAT_RGB565);
+        lv_obj_set_size(sc, 26, 26);
+    }
+    {
+        int x = 52;
+        lv_obj_t *l = txt(s_scr, "PC", &pcmon_b_16, C_MAGENTA, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_16, "PC", 1) + 6;
+        l = txt(s_scr, "VITALS", &pcmon_b_16, C_TEXT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_16, "VITALS", 1) + 6;
+        l = txt(s_scr, "//", &pcmon_b_16, C_FAINT, x, 26, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_b_16, "//", 1) + 6;
+        l = txt(s_scr, "REMOTE TELEMETRY", &pcmon_r_12, C_DIM, x, 29, 0, LV_TEXT_ALIGN_LEFT, 1);
+        (void)l;
+        txt(s_scr, "DESKTOP-TF0CBO0 · WINDOWS 11 PRO", &pcmon_r_9, C_FAINT, 52, 47, 0, LV_TEXT_ALIGN_LEFT, 1);
+    }
+    {
+        /* link chip + clock on the right */
+        const char *lt = "LINK ONLINE";
+        const int tw = text_w(&pcmon_r_12, lt, 1);
+        const int chipW = 12 + 8 + 8 + tw + 12, chipH = 28;
+        const int clockX = 1024 - 16 - 58;
+        const int chipX = clockX - 14 - chipW;
+        const int chipY = 16 + (44 - chipH) / 2;
+        framebox(s_scr, chipX, chipY, chipW, chipH, mixc(C_BG, C_CYAN, 0.07f), mixc(C_BG, C_CYAN, 0.35f), 2);
+        box(s_scr, chipX + 12, chipY + (chipH - 8) / 2, 8, 8, C_CYAN, 255);
+        txt(s_scr, lt, &pcmon_r_12, C_CYAN, chipX + 28, chipY + 7, 0, LV_TEXT_ALIGN_LEFT, 1);
+        /* rule between logo block and link chip */
+        const int ruleY = 16 + 21;
+        box(s_scr, 360, ruleY, chipX - 14 - 360, 2, C_LINE, 255);
+        s_lbl_clock = txt(s_scr, "02:36", &pcmon_r_12, C_DIM, clockX, 31, 58, LV_TEXT_ALIGN_RIGHT, 1);
+    }
+
+    /* ================= LEFT RAIL ================= */
+    const int RAIL_X = 16, RAIL_Y = 72, RAIL_W = 216, RAIL_H = 486;
+    framebox(s_scr, RAIL_X, RAIL_Y, RAIL_W, RAIL_H, C_RAIL, C_LINE, 2);
+    {
+        const int capY = RAIL_Y + 12;
+        int x = RAIL_X + 10;
+        txt(s_scr, "UNIT", &pcmon_r_9, C_MAGENTA, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
+        x += text_w(&pcmon_r_9, "UNIT", 1) + 4;
+        txt(s_scr, "// AEMEATH", &pcmon_r_9, C_FAINT, x, capY, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "CH-01", &pcmon_r_9, C_FAINT, RAIL_X + RAIL_W - 10 - 50, capY, 50, LV_TEXT_ALIGN_RIGHT, 1);
+
+        s_sprite = lv_image_create(s_scr);
+        lv_obj_remove_style_all(s_sprite);
+        lv_obj_clear_flag(s_sprite, LV_OBJ_FLAG_CLICKABLE);
+        lv_image_set_src(s_sprite, &pcmon_sprite_idle);
+        lv_obj_set_pos(s_sprite, RAIL_X + 8, RAIL_Y + 31);
+
+        txt(s_scr, "AEMEATH", &pcmon_b_13, C_TEXT, RAIL_X, 306, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
+        txt(s_scr, "TELEMETRY PILOT", &pcmon_r_8, C_FAINT, RAIL_X, 326, RAIL_W, LV_TEXT_ALIGN_CENTER, 2);
+
+        /* state band */
+        const int bandX = RAIL_X + 8, bandY = 343, bandW = RAIL_W - 16, bandH = 28;
+        box(s_scr, bandX, bandY, bandW, bandH, mixc(C_RAIL, C_CYAN, 0.08f), 255);
+        box(s_scr, bandX, bandY, bandW, 2, mixc(C_RAIL, C_CYAN, 0.35f), 255);
+        box(s_scr, bandX, bandY + bandH - 2, bandW, 2, mixc(C_RAIL, C_CYAN, 0.35f), 255);
+        {
+            const char *st = "ONLINE // SYNC 1s";
+            const int tw = text_w(&pcmon_r_11, st, 1);
+            const int total = 8 + 8 + tw;
+            const int sx = bandX + (bandW - total) / 2;
+            box(s_scr, sx, bandY + (bandH - 8) / 2, 8, 8, C_CYAN, 255);
+            txt(s_scr, st, &pcmon_r_11, C_CYAN, sx + 16, bandY + 8, 0, LV_TEXT_ALIGN_LEFT, 1);
+        }
+
+        /* meta rows */
+        const int metaX = RAIL_X + 8, metaW = RAIL_W - 16;
+        const int rowY[3] = { 495, 515, 535 };
+        static const char *k[3] = { "HOST", "UPTIME", "LAST PKT" };
+        static const char *v[3] = { "DESKTOP-TF0CBO0", "15:19", "0.4s AGO" };
+        for (int i = 0; i < 3; i++) {
+            txt(s_scr, k[i], &pcmon_r_8, C_FAINT, metaX, rowY[i], 0, LV_TEXT_ALIGN_LEFT, 1);
+            txt(s_scr, v[i], &pcmon_r_8, C_DIM, metaX, rowY[i], metaW, LV_TEXT_ALIGN_RIGHT, 1);
+            if (i > 0) box(s_scr, metaX, rowY[i] - 7, metaW, 1, mixc(C_RAIL, C_DIM, 0.2f), 255);
+        }
+    }
+
+    /* ================= CARD: CPU (248,72) ================= */
+    {
+        const int cx = 248, cy = 72;
+        card_frame(cx, cy, 372, 235, C_MAGENTA);
+        const int x0 = cx + 20;
+        icon_cpu(s_scr, x0, cy + 17, C_MAGENTA);
+        txt(s_scr, "CPU", &pcmon_b_15, C_MAGENTA, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        /* temp chip right edge at cx+304 */
+        {
+            char buf[24];
+            snprintf(buf, sizeof(buf), "TEMP %d°C", s_cpuT);
+            const int tw = text_w(&pcmon_r_12, buf, 1);
+            const int w = tw + 18;
+            s_chip_cpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_cpuT);
+        }
+        s_heart_cv = make_heart_canvas(x0, cy + 50);
+        /* side */
+        const int sx = x0 + HEART_W + 12;
+        s_lbl_cpuVal = txt(s_scr, "14", &pcmon_b_52, C_MAGENTA, sx, cy + 62, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_cpuPctX = sx;
+        s_lbl_cpuPct = txt(s_scr, "%", &pcmon_b_20, C_MAGENTA, sx + 62, cy + 94, 0, LV_TEXT_ALIGN_LEFT, 0);
+        txt(s_scr, "i5-14600K", &pcmon_r_10, C_TEXT, sx, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "14T · 6P+8E", &pcmon_r_10, C_DIM, sx, cy + 140, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "LOAD · 1s SAMPLE", &pcmon_r_9, C_FAINT, sx, cy + 156, 0, LV_TEXT_ALIGN_LEFT, 1);
+        /* meta */
+        txt(s_scr, "SOUND MARK // HEART CORE", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "PEAK 38%", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+    }
+
+    /* ================= CARD: GPU (636,72) ================= */
+    {
+        const int cx = 636, cy = 72;
+        card_frame(cx, cy, 372, 235, C_FIRE);
+        const int x0 = cx + 20;
+        icon_gpu(s_scr, x0, cy + 17, C_FIRE);
+        txt(s_scr, "GPU", &pcmon_b_15, C_FIRE, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        {
+            char buf[24];
+            snprintf(buf, sizeof(buf), "TEMP %d°C", s_gpuT);
+            const int tw = text_w(&pcmon_r_12, buf, 1);
+            const int w = tw + 18;
+            s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
+        }
+        s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62);
+        s_lbl_gpuVal = txt(s_scr, "05", &pcmon_b_52, C_FIRE, x0, cy + 62, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_gpuPctX = x0;
+        s_lbl_gpuPct = txt(s_scr, "%", &pcmon_b_20, C_FIRE, x0 + 62, cy + 94, 0, LV_TEXT_ALIGN_LEFT, 0);
+        txt(s_scr, "RTX 5060 Ti", &pcmon_r_11, C_TEXT, x0, cy + 124, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "16 GB VRAM", &pcmon_r_10, C_FAINT, x0, cy + 141, 0, LV_TEXT_ALIGN_LEFT, 1);
+        /* foot: VRAM + 12 block meter */
+        txt(s_scr, "VRAM", &pcmon_r_10, C_DIM, x0, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_vram = txt(s_scr, "2.1 / 16.0 GB", &pcmon_r_10, 0xffd08a, x0 + 44, cy + 208, 0, LV_TEXT_ALIGN_LEFT, 1);
+        {
+            const int mx = x0 + 170, mw = 336 - 170;
+            const int gap = 2, bw = (mw - gap * 11) / 12;
+            for (int i = 0; i < 12; i++) {
+                s_vramCell[i] = box(s_scr, mx + i * (bw + gap), cy + 210, bw, 8, mixc(C_PANEL, C_FIRE, 0.16f), 255);
+            }
+        }
+    }
+
+    /* ================= CARD: MEMORY (248,323) ================= */
+    {
+        const int cx = 248, cy = 323;
+        card_frame(cx, cy, 372, 235, C_LAV);
+        const int x0 = cx + 20;
+        icon_mem(s_scr, x0, cy + 17, C_LAV);
+        txt(s_scr, "MEMORY", &pcmon_b_15, C_LAV, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        txt(s_scr, "DDR5", &pcmon_r_9, C_FAINT, cx + 304 - 60, cy + 20, 60, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_memVal = txt(s_scr, "45", &pcmon_b_52, C_LAV, x0, cy + 54, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_memPctX = x0;
+        s_lbl_memPct = txt(s_scr, "%", &pcmon_b_20, C_LAV, x0 + 62, cy + 86, 0, LV_TEXT_ALIGN_LEFT, 0);
+        s_lbl_memUsed = txt(s_scr, "USED 14.4 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 62, 136, LV_TEXT_ALIGN_RIGHT, 1);
+        s_lbl_memFree = txt(s_scr, "FREE 17.3 GB", &pcmon_r_9, C_DIM, cx + 200, cy + 76, 136, LV_TEXT_ALIGN_RIGHT, 1);
+        /* 4 DIMM sticks */
+        const int dy = cy + 122;
+        for (int i = 0; i < 4; i++) {
+            const int sx = x0 + 10 + i * 82;
+            s_dimmBox[i] = framebox(s_scr, sx, dy, 70, 68, mixc(C_PANEL, C_LAV, 0.06f), mixc(C_PANEL, C_LAV, 0.30f), 2);
+            for (int k = 0; k < 8; k++) {
+                const int cyy = 68 - 2 - 9 - (k + 1) * 5 - k * 1; /* 自下而上 */
+                s_dimmCell[i][k] = box(s_dimmBox[i], 8, cyy, 54, 5, mixc(C_PANEL, C_LAV, 0.13f), 255);
+            }
+            /* gold pins */
+            for (int k = 0; k < 8; k++) box(s_dimmBox[i], 6 + k * 7, 56, 4, 4, 0xc9a85c, 220);
+        }
+        txt(s_scr, "4 DIMM · 32 CELLS", &pcmon_r_8, C_FAINT, x0, cy + 199, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_memActive = txt(s_scr, "15 / 32 ACTIVE", &pcmon_r_8, C_FAINT, x0, cy + 199, 336, LV_TEXT_ALIGN_RIGHT, 1);
+        txt(s_scr, "PHYSICAL MEMORY", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
+        txt(s_scr, "31.7 GB TOTAL", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+    }
+
+    /* ================= CARD: DISK (636,323) ================= */
+    {
+        const int cx = 636, cy = 323;
+        card_frame(cx, cy, 372, 235, C_PINK);
+        const int x0 = cx + 20;
+        icon_disk(s_scr, x0, cy + 17, C_PINK);
+        txt(s_scr, "DISK", &pcmon_b_15, C_PINK, x0 + 24, cy + 16, 0, LV_TEXT_ALIGN_LEFT, 2);
+        txt(s_scr, "SSD · 1 TB", &pcmon_r_9, C_FAINT, cx + 304 - 100, cy + 20, 100, LV_TEXT_ALIGN_RIGHT, 1);
+
+        const int bayY[2] = { cy + 49, cy + 49 + 67 + 10 };
+        for (int b = 0; b < 2; b++) {
+            const int by = bayY[b];
+            const uint32_t dc = (b == 0) ? C_AMBER : C_PINK;
+            lv_obj_t *bx = framebox(s_scr, x0, by, 336, 67, mixc(C_PANEL, C_DIM, 0.045f), mixc(C_PANEL, C_DIM, 0.28f), 2);
+            if (b == 0) s_bayC_box = bx;
+            lv_obj_t *stripe = box(s_scr, x0, by, 4, 67, dc, 255);
+            lv_obj_t *led = box(s_scr, x0 + 16, by + 12, 7, 7, dc, 255);
+            if (b == 0) { s_bayC_stripe = stripe; s_bayC_led = led; } else s_bayD_stripe = stripe;
+            const char *nm = (b == 0) ? "C:" : "D:";
+            txt(s_scr, nm, &pcmon_b_15, dc, x0 + 30, by + 9, 0, LV_TEXT_ALIGN_LEFT, 1);
+            const int capx = x0 + 30 + text_w(&pcmon_b_15, nm, 1) + 8;
+            lv_obj_t *cap = txt(s_scr, (b == 0) ? "187.8 / 200.1 GB" : "299.5 / 731.1 GB",
+                                &pcmon_r_10, C_DIM, capx, by + 13, 0, LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_t *pct = txt(s_scr, (b == 0) ? "94%" : "41%", &pcmon_b_14, dc, x0 + 324 - 60, by + 10, 60, LV_TEXT_ALIGN_RIGHT, 1);
+            if (b == 0) { s_lbl_dC_cap = cap; s_lbl_dC_pct = pct; }
+            else { s_lbl_dD_cap = cap; s_lbl_dD_pct = pct; }
+            /* 16 chunks, 16px wide gap 3 */
+            for (int k = 0; k < 16; k++) {
+                lv_obj_t *ch = box(s_scr, x0 + 16 + k * 19, by + 32, 16, 11, mixc(C_PANEL, C_DIM, 0.14f), 255);
+                if (b == 0) s_chunkC[k] = ch; else s_chunkD[k] = ch;
+            }
+            lv_obj_t *fr = txt(s_scr, (b == 0) ? "12.3 GB FREE" : "431.6 GB FREE", &pcmon_r_8, C_FAINT, x0 + 16, by + 50, 0, LV_TEXT_ALIGN_LEFT, 1);
+            if (b == 0) s_lbl_dC_free = fr; else s_lbl_dD_free = fr;
+            txt(s_scr, (b == 0) ? "BAY 0 · SSD" : "BAY 1 · SSD", &pcmon_r_8, C_FAINT, x0 + 324 - 100, by + 50, 100, LV_TEXT_ALIGN_RIGHT, 1);
+        }
+        txt(s_scr, "2 VOLUMES", &pcmon_r_9, C_FAINT, x0, cy + 209, 0, LV_TEXT_ALIGN_LEFT, 1);
+        s_lbl_dUsed = txt(s_scr, "487.3 GB USED", &pcmon_r_9, C_DIM, x0, cy + 209, 336, LV_TEXT_ALIGN_RIGHT, 1);
+    }
+
+    /* ================= FOOTER ================= */
+    txt(s_scr, "SYS://LOCAL · DEMO SWEEP 0-100% · 26s", &pcmon_r_8, C_FAINT, 16, 574, 0, LV_TEXT_ALIGN_LEFT, 1);
+    txt(s_scr, "ESP32-P4 · 1024 × 600", &pcmon_r_8, C_FAINT, 1024 - 16 - 200, 574, 200, LV_TEXT_ALIGN_RIGHT, 1);
+}
+
+/* ============================ 数据 → 界面 ============================ */
+
+static void set_chip_warn(lv_obj_t *chip, lv_obj_t *lbl, int warn, const char *text)
+{
+    if (!chip || !lbl) return;
+    const uint32_t bg = warn ? mixc(C_PANEL, C_AMBER, 0.10f) : mixc(C_PANEL, C_CYAN, 0.07f);
+    const uint32_t bd = warn ? mixc(C_PANEL, C_AMBER, 0.55f) : mixc(C_PANEL, C_CYAN, 0.42f);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(bg), 0);
+    lv_obj_set_style_border_color(chip, lv_color_hex(bd), 0);
+    lv_obj_set_style_text_color(lbl, lv_color_hex(warn ? C_AMBER : C_CYAN), 0);
+    lv_label_set_text(lbl, text);
+}
+
+static void apply_all(void)
+{
+    char buf[64];
+
+    snprintf(buf, sizeof(buf), "%02d", s_cpu);
+    lv_label_set_text(s_lbl_cpuVal, buf);
+    lv_obj_set_x(s_lbl_cpuPct, s_cpuPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+    snprintf(buf, sizeof(buf), "%02d", s_gpu);
+    lv_label_set_text(s_lbl_gpuVal, buf);
+    lv_obj_set_x(s_lbl_gpuPct, s_gpuPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+    snprintf(buf, sizeof(buf), "%d", (int)lroundf(s_mem));
+    lv_label_set_text(s_lbl_memVal, buf);
+    lv_obj_set_x(s_lbl_memPct, s_memPctX + text_w(&pcmon_b_52, buf, 0) + 2);
+
+    snprintf(buf, sizeof(buf), "TEMP %d°C", s_cpuT);
+    set_chip_warn(s_chip_cpuT, s_lbl_cpuT, s_cpuT >= 80, buf);
+    snprintf(buf, sizeof(buf), "TEMP %d°C", s_gpuT);
+    set_chip_warn(s_chip_gpuT, s_lbl_gpuT, s_gpuT >= 80, buf);
+
+    snprintf(buf, sizeof(buf), "%.1f / 16.0 GB", s_vram);
+    lv_label_set_text(s_lbl_vram, buf);
+    {
+        const int on = (int)lroundf(s_vram / 16.0f * 12.0f);
+        for (int i = 0; i < 12; i++) {
+            lv_obj_set_style_bg_color(s_vramCell[i],
+                lv_color_hex(i < on ? 0xffd08a : mixc(C_PANEL, C_FIRE, 0.16f)), 0);
+        }
+    }
+
+    /* memory */
+    {
+        const float mu = 31.7f * s_mem / 100.0f, mf = 31.7f - mu;
+        snprintf(buf, sizeof(buf), "USED %.1f GB", mu);
+        lv_label_set_text(s_lbl_memUsed, buf);
+        snprintf(buf, sizeof(buf), "FREE %.1f GB", mf);
+        lv_label_set_text(s_lbl_memFree, buf);
+        const int on = (int)lroundf(s_mem / 100.0f * 32.0f);
+        snprintf(buf, sizeof(buf), "%d / 32 ACTIVE", on);
+        lv_label_set_text(s_lbl_memActive, buf);
+        int left = on;
+        for (int d = 0; d < 4; d++) {
+            const int lit = left > 8 ? 8 : (left < 0 ? 0 : left);
+            for (int k = 0; k < 8; k++) {
+                lv_obj_set_style_bg_color(s_dimmCell[d][k],
+                    lv_color_hex(k < lit ? C_LAV : mixc(C_PANEL, C_LAV, 0.13f)), 0);
+            }
+            lv_obj_set_style_border_color(s_dimmBox[d],
+                lv_color_hex((lit > 0 && lit < 8) ? mixc(C_PANEL, C_TEXT, 0.72f) : mixc(C_PANEL, C_LAV, 0.30f)), 0);
+            left -= 8;
+        }
+    }
+
+    /* disk */
+    {
+        const float cu = 200.1f * s_diskC / 100.0f, cf = 200.1f - cu;
+        const float du = 731.1f * s_diskD / 100.0f, df = 731.1f - du;
+        snprintf(buf, sizeof(buf), "%d%%", (int)lroundf(s_diskC));
+        lv_label_set_text(s_lbl_dC_pct, buf);
+        snprintf(buf, sizeof(buf), "%.1f / 200.1 GB", cu);
+        lv_label_set_text(s_lbl_dC_cap, buf);
+        snprintf(buf, sizeof(buf), "%.1f GB FREE", cf);
+        lv_label_set_text(s_lbl_dC_free, buf);
+        snprintf(buf, sizeof(buf), "%d%%", (int)lroundf(s_diskD));
+        lv_label_set_text(s_lbl_dD_pct, buf);
+        snprintf(buf, sizeof(buf), "%.1f / 731.1 GB", du);
+        lv_label_set_text(s_lbl_dD_cap, buf);
+        snprintf(buf, sizeof(buf), "%.1f GB FREE", df);
+        lv_label_set_text(s_lbl_dD_free, buf);
+        snprintf(buf, sizeof(buf), "%.1f GB USED", cu + du);
+        lv_label_set_text(s_lbl_dUsed, buf);
+
+        const int cWarn = s_diskC >= 90.0f;
+        const uint32_t dcC = cWarn ? C_AMBER : C_PINK;
+        lv_obj_set_style_border_color(s_bayC_box, lv_color_hex(cWarn ? mixc(C_PANEL, C_AMBER, 0.45f) : mixc(C_PANEL, C_DIM, 0.28f)), 0);
+        lv_obj_set_style_bg_color(s_bayC_box, lv_color_hex(cWarn ? mixc(C_PANEL, C_AMBER, 0.05f) : mixc(C_PANEL, C_DIM, 0.045f)), 0);
+        lv_obj_set_style_bg_color(s_bayC_stripe, lv_color_hex(dcC), 0);
+        lv_obj_set_style_bg_color(s_bayC_led, lv_color_hex(dcC), 0);
+        lv_obj_set_style_text_color(s_lbl_dC_pct, lv_color_hex(dcC), 0);
+        const int onC = (int)lroundf(s_diskC / 100.0f * 16.0f);
+        for (int k = 0; k < 16; k++) {
+            lv_obj_set_style_bg_color(s_chunkC[k], lv_color_hex(k < onC ? dcC : mixc(C_PANEL, C_DIM, 0.14f)), 0);
+        }
+        const int onD = (int)lroundf(s_diskD / 100.0f * 16.0f);
+        for (int k = 0; k < 16; k++) {
+            lv_obj_set_style_bg_color(s_chunkD[k], lv_color_hex(k < onD ? C_PINK : mixc(C_PANEL, C_DIM, 0.14f)), 0);
+        }
+    }
+
+    /* busy sprite */
+    {
+        const int busy = (s_gpu >= 70 || s_cpu >= 86) ? 1 : 0;
+        if (busy != s_spriteBusy) {
+            s_spriteBusy = busy;
+            lv_image_set_src(s_sprite, busy ? &pcmon_sprite_busy : &pcmon_sprite_idle);
+            lv_obj_invalidate(s_sprite);
+        }
+    }
+
+    paint_heart();
+    paint_flame();
+}
+
+/* ============================ 定时器 ============================ */
+
+static float wavef(float t) { return 0.5f - 0.5f * cosf(t); }
+static float jit(float a) { return ((float)rand() / (float)RAND_MAX - 0.5f) * a; }
+
+static void tick_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (s_freeze) return;
+    s_phase += 0.036f;
+    s_cpu = (int)lroundf(4.0f + 96.0f * wavef(s_phase) + jit(2.0f));
+    if (s_cpu < 1) s_cpu = 1;
+    if (s_cpu > 100) s_cpu = 100;
+    s_gpu = (int)lroundf(2.0f + 94.0f * wavef(s_phase - 0.9f) + jit(2.0f));
+    if (s_gpu < 0) s_gpu = 0;
+    if (s_gpu > 100) s_gpu = 100;
+    s_mem = 45.4f + 16.0f * wavef(s_phase - 0.4f) + jit(0.6f);
+    if (s_mem < 25.0f) s_mem = 25.0f;
+    if (s_mem > 95.0f) s_mem = 95.0f;
+    s_cpuT = (int)lroundf(42.0f + (float)s_cpu * 0.45f + jit(2.0f));
+    if (s_cpuT < 35) s_cpuT = 35;
+    if (s_cpuT > 95) s_cpuT = 95;
+    s_gpuT = (int)lroundf(38.0f + (float)s_gpu * 0.5f + jit(2.0f));
+    if (s_gpuT < 30) s_gpuT = 30;
+    if (s_gpuT > 95) s_gpuT = 95;
+    s_vram = 1.2f + 9.5f * wavef(s_phase - 0.9f) + jit(0.2f);
+    if (s_vram < 0.6f) s_vram = 0.6f;
+    if (s_vram > 15.4f) s_vram = 15.4f;
+    s_diskC = 86.0f + 11.0f * wavef(s_phase - 0.6f) + jit(0.6f);
+    if (s_diskC < 80.0f) s_diskC = 80.0f;
+    if (s_diskC > 98.0f) s_diskC = 98.0f;
+    s_diskD = 33.0f + 16.0f * wavef(s_phase - 1.2f) + jit(0.6f);
+    if (s_diskD < 25.0f) s_diskD = 25.0f;
+    if (s_diskD > 95.0f) s_diskD = 95.0f;
+    apply_all();
+}
+
+static void clock_cb(lv_timer_t *t)
+{
+    (void)t;
+    const time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%02d:%02d", tm ? tm->tm_hour : 0, tm ? tm->tm_min : 0);
+    if (s_lbl_clock) lv_label_set_text(s_lbl_clock, buf);
+}
+
+/* ============================ 截图 / 主入口 ============================ */
+
+void *lv_sdl_window_get_renderer(lv_display_t *display);
+
+static void save_shot(SDL_Renderer *ren, const char *path)
+{
+    SDL_Surface *ss = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ABGR8888);
+    if (ss == NULL) { printf("shot: surface failed\n"); return; }
+    if (SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, ss->pixels, ss->pitch) != 0) {
+        printf("shot: read pixels failed: %s\n", SDL_GetError());
+        SDL_FreeSurface(ss);
+        return;
+    }
+    SDL_Surface *cv = SDL_ConvertSurfaceFormat(ss, SDL_PIXELFORMAT_RGB24, 0);
+    SDL_FreeSurface(ss);
+    if (cv != NULL) {
+        uint8_t *px = (uint8_t *)cv->pixels;
+        const int np = cv->w * cv->h;
+        for (int i = 0; i < np; i++) {
+            uint8_t t = px[i * 3];
+            px[i * 3] = px[i * 3 + 2];
+            px[i * 3 + 2] = t;
+        }
+    }
+    if (cv == NULL || SDL_SaveBMP(cv, path) != 0) {
+        printf("shot: save failed: %s\n", SDL_GetError());
+    } else {
+        printf("shot saved: %s\n", path);
+    }
+    if (cv != NULL) SDL_FreeSurface(cv);
+}
+
+int main(int argc, char **argv)
+{
+    srand(1);
+    const char *shot = NULL;
+    uint32_t delay = 1600;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
+        else if (strcmp(argv[i], "--delay") == 0 && i + 1 < argc) delay = (uint32_t)atoi(argv[++i]);
+        else if (strcmp(argv[i], "--freeze") == 0) s_freeze = 1;
+    }
+
+    lv_init();
+    lv_display_t *disp = lv_sdl_window_create(W, H);
+    if (disp == NULL) { fprintf(stderr, "[sim] lv_sdl_window_create failed\n"); return 1; }
+    lv_sdl_window_set_title(disp, "p4 pc monitor - web v3 @1024x600");
+    lv_sdl_mouse_create();
+    lv_sdl_keyboard_create();
+
+    s_scr = lv_obj_create(NULL);
+    lv_obj_remove_style_all(s_scr);
+    lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_scr, lv_color_hex(C_BG), 0);
+    lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
+
+    build_heart();
+    build_flame();
+    build_ui();
+    apply_all();
+    clock_cb(NULL);
+    if (!s_freeze) lv_timer_create(tick_cb, 150, NULL);
+    lv_timer_create(clock_cb, 1000, NULL);
+
+    lv_screen_load(s_scr);
+    lv_refr_now(disp);
+
+    SDL_Renderer *ren = (SDL_Renderer *)lv_sdl_window_get_renderer(disp);
+    const uint32_t t0 = SDL_GetTicks();
+    int shot_done = 0;
+    while (1) {
+        uint32_t idle = lv_timer_handler();
+        if (idle < 1) idle = 1;
+        if (idle > 16) idle = 16;
+        SDL_Delay(idle);
+        if (lv_display_get_default() == NULL) break;
+        if (shot != NULL && !shot_done && SDL_GetTicks() - t0 > delay) {
+            if (ren != NULL) save_shot(ren, shot);
+            shot_done = 1;
+            break;
+        }
+    }
+    return 0;
+}
