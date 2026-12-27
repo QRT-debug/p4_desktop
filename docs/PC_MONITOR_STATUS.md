@@ -37,7 +37,25 @@
 - 已验证截图：`design/sim_pcmon_init_1024.png`、`sim_pcmon_scan_1024.png`（~12s）、`sim_pcmon_peak_1024.png`（~14s，CPU 100/GPU 86/MEM 61/C96/D45）。
 - 与 Web 稿的已知差异：小人用首帧静态图（不播 GIF 动画）；卡片为直角矩形（未做切角）；无径向背景微光；其余坐标/字号/配色/仪表一致。
 
+## PC 端采集脚本（2026-12-28 已落地）
+
+`tools/pcmon/pc_monitor.py`（+ `requirements.txt` / `run.bat` / `README.md`）：每 1s 采集 → `GET http://<PC-IP>:8765/metrics` JSON（`/health`）。
+
+| 字段 | 来源（本机实测） |
+|---|---|
+| `cpu.pct` | `psutil.cpu_percent`（窗口=采样间隔） |
+| `cpu.temp_c` | LibreHardwareMonitorLib（pythonnet，`lhm/` 本地解压 v0.9.6）：`CPU Package` → `Core Max` → `Core Average`。**需管理员 + PawnIO 驱动**；本机未装 PawnIO ⇒ 输出 `null`、`sources.cpu_temp="none"`（ACPI TZ00 实测恒 27.9℃ 随负载不变，弃用） |
+| `gpu.*` | NVML `nvml.dll`（`nvmlInit_v2` / `GetUtilizationRates` / `GetMemoryInfo` / `GetTemperature`），退路 `nvidia-smi`；本机走 nvml。实测 used 2.1 GB、total 16311 MiB=15.9 GiB、temp 38℃ |
+| `mem.*` | `psutil.virtual_memory`，used=total−available（同任务管理器）；实测 31.7 GB / 15.0 used |
+| `disks[]` | `psutil.disk_partitions(all=False)` 仅 `fixed` 卷 + `disk_usage` + `GetVolumeInformationW` 卷标；实测 C 200.1 GB 93% / D 731.1 GB 41% |
+| `host/os/uptime_s` | hostname / winreg EditionID+`platform.win32_ver`（Windows 11 Pro）/ `time.time()-psutil.boot_time()` |
+
+- 实测稳态 `sample_ms` 10~30ms；`/metrics` 响应 1ms；时间戳 1s 递增 ✓。
+- GPU 显存总量=15.9 GiB（NVML 驱动可见值），板端若要对齐设计稿「16.0 GB」需取整展示。
+- 本地 `.venv/`（psutil 7.2.2 + pythonnet 3.2.1）与 `lhm/`（LHM 0.9.6 解压）不入 git，`.gitignore` 已屏蔽；换机按 README 重建。
+
 ## 待做（等用户发话）
 
-1. PC 端采集脚本（Windows 11，管理员权限已同意）：CPU/GPU/内存/磁盘/温度/显存，HTTP 给板子 1Hz 拉取。
-2. 板上落地：新页面 + 首页方块入口 + 手势返回 + 文字/图形字库与 flash 预算（固件余 ~505KB，需评估）。
+1. PC 端：决定是否安装 PawnIO 驱动（<https://pawnio.eu>）以启用真实 CPU 温度；防火墙放行 8765 端口（`netsh advfirewall firewall add rule ...`）。
+2. 板上落地：新页面 + 首页方块入口 + 手势返回 + 文字/图形字库与 flash 预算（固件余 ~505KB，需评估）；板端 HTTP 拉 `/metrics`（WiFi）并映射到卡片/离线变暗。
+3. Web 稿 `pc_monitor_v3.html` 大数字 52→48 同步。
