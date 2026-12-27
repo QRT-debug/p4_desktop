@@ -34,6 +34,7 @@ LV_FONT_DECLARE(pcmon_b_16);
 LV_FONT_DECLARE(pcmon_n_75);
 LV_FONT_DECLARE(pcmon_n_pct);
 LV_FONT_DECLARE(pcmon_s_48);
+LV_FONT_DECLARE(pcmon_sr_48);
 
 #define W 1024
 #define H 600
@@ -148,8 +149,8 @@ static int s_cpu = 14, s_gpu = 5, s_cpuT = 48, s_gpuT = 36;
 static float s_mem = 45.4f, s_vram = 2.1f, s_diskC = 94.0f, s_diskD = 41.0f;
 static float s_phase = 0.0f;
 static int s_freeze = 0;
-static const lv_font_t *s_num_font = &pcmon_n_75; /* 大数字：Jersey25 75px / --numfont silk 切 Silkscreen 48px */
-static int s_num_h = 46;
+static const lv_font_t *s_num_font = &pcmon_s_48; /* 大数字：默认 Silkscreen-Bold 48px bpp1；--numfont silkr=Regular 48 / jersey=Jersey25 75 */
+static int s_num_h = 30;
 static int s_spriteBusy = 0;
 
 /* labels / widgets to update */
@@ -945,7 +946,10 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--delay") == 0 && i + 1 < argc) delay = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--freeze") == 0) s_freeze = 1;
         else if (strcmp(argv[i], "--numfont") == 0 && i + 1 < argc) {
-            if (strcmp(argv[++i], "silk") == 0) { s_num_font = &pcmon_s_48; s_num_h = 30; }
+            const char *nf = argv[++i];
+            if (strcmp(nf, "silkr") == 0) { s_num_font = &pcmon_sr_48; s_num_h = 30; }
+            else if (strcmp(nf, "jersey") == 0) { s_num_font = &pcmon_n_75; s_num_h = 46; }
+            else { s_num_font = &pcmon_s_48; s_num_h = 30; }
         }
     }
 

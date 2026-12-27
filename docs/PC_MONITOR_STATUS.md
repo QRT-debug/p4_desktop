@@ -22,13 +22,15 @@
 
 - 像素小人：`design/pc_assets/aemeath_idle.gif`（常态）、`aemeath_busy.gif`（高负载，GPU≥70 或 CPU≥86 切换）；素材来自 `Desktop/爱弥斯素材`（200×200 透明底 GIF）。
 - 字体：Silkscreen（`design/pc_assets/silkscreen-*.woff2`，来自 Google Fonts）。
-  - **大数字与百分号已改用 Jersey 25**（2026-12-28，模拟器先改，Web 稿待同步）：Silkscreen 是 8px 网格字体，52px 放不开整数倍（6.5 倍）⇒ 像素块 6/7px 不均 + 4bpp 抗锯齿，数字「4」糊成一块实心方块；20px 的「%」也糊成「工」字形。
-    现数字用 `Jersey25-Regular.ttf` 75px bpp1（46px 实高、约 3px 像素块、纯二值无灰边），「%」用 28px bpp1（18px 实高）；底部与旧版对齐（CPU/GPU 底 cy+115，MEM 底 cy+107）。Web 稿 `pc_monitor_v3.html` 仍是 Silkscreen 52px，上板前需统一。
+  - **大数字定稿：Silkscreen 48px bpp1**（2026-12-28，用户选定「Silkscreen 系」）。根因：Silkscreen 是 8px 网格字体，52px 放不开整数倍（6.5 倍）⇒ 像素块 6/7px 不均 + 4bpp 抗锯齿，数字「4」糊成实心块。改 48px（×6 整数）bpp1 后块均匀、无灰边。
+    - 生成：`pcmon_s_48.c`（Silkscreen-Bold 48 bpp1 数字，默认）、`pcmon_sr_48.c`（Silkscreen-Regular 48 bpp1 数字，`--numfont silkr`，4 的结构更敞开）、`pcmon_n_75.c`（Jersey25 75px bpp1，`--numfont jersey`，备选）。实高均按底对齐（CPU/GPU 底 cy+115，MEM 底 cy+107）。
+    - 「%」字形：Silkscreen 自带的 % 本来就是「工」状块（Bold/Regular 24/32 位图实查），所以「%」保留 `pcmon_n_pct.c`（Jersey25 28px bpp1，实高 18px）。
+    - Web 稿 `pc_monitor_v3.html` 仍是 Silkscreen 52px（浏览器矢量渲染，无 bpp 问题），上板前需统一为 48px。
 - Web 稿带演示扫描：默认约 26s 从 4%→100%→4%，四卡全动；`?freeze=1&cpu=…&gpu=…` 可定格；`?gpu_mode=flame|fin|fan|orb` 可看备选 GPU 形态（默认 flame=定稿）。
 
 ## 模拟器（本轮已做）
 
-- 目标：`sim/build/p4_sim_pcmon.exe`（源码 `sim/main_pcmon.c`；字体 `sim/pcmon_fonts/`：小字 9 个 Silkscreen 字库 + 大数字 `pcmon_n_75.c`（Jersey25 75px bpp1）+ 百分号 `pcmon_n_pct.c`（Jersey25 28px bpp1）；小人 `sim/pcmon_sprite.h` 两张 200×200 RGB565 首帧）。
+- 目标：`sim/build/p4_sim_pcmon.exe`（源码 `sim/main_pcmon.c`；字体 `sim/pcmon_fonts/`：小字 9 个 Silkscreen 字库 + 大数字 `pcmon_s_48.c`（默认，Silkscreen-Bold 48 bpp1）/`pcmon_sr_48.c`（Regular 48 bpp1）/`pcmon_n_75.c`（Jersey25 75 bpp1 备选）+ 百分号 `pcmon_n_pct.c`（Jersey25 28px bpp1）；小人 `sim/pcmon_sprite.h` 两张 200×200 RGB565 首帧）。`--numfont silk|silkr|jersey` 切大数字字体。
 - 运行：
   - `sim\build\p4_sim_pcmon.exe` 交互预览，自动 150ms 扫 4%→100%→4%（四卡全动）；
   - `--shot out.bmp [--delay ms]` 截图（默认 1.6s）；`--freeze` 停在初始值。
