@@ -26,6 +26,7 @@
 
 #include <stdio.h>
 #include "esp_vfs_fat.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_system.h"
 #include "sdmmc_cmd.h"
@@ -290,6 +291,23 @@ static esp_err_t sd_mount_impl(bool power_cycle)
     slot.d2    = (gpio_num_t)BOARD_SD_D2_GPIO;
     slot.d3    = (gpio_num_t)BOARD_SD_D3_GPIO;
     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+    /* ★★★ 2026-12-29：常驻 4KB 内部 DMA 中转缓冲（dma_aligned_buffer）。
+     *   背景：FATFS 读卡走 sdmmc_read_sectors 时，dst 不满足 DMA 对齐 ⇒ 驱动每次读都要
+     *   `heap_caps_malloc(MALLOC_CAP_DMA)` 临时申请（最小 512B）。内部 DMA RAM 一度被挤到
+     *   min=0 ⇒ 报 "sdmmc_cmd: allocate_dma_buf: not enough mem" → 播放到一半 fread 失败整首停。
+     *   预置一块常驻缓冲后读卡不再动态申请，彻底不依赖那一刻的 DMA 余量。 */
+    static void *s_dma_bounce = NULL;
+    if (s_dma_bounce == NULL) {
+        s_dma_bounce = heap_caps_malloc(4096, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (s_dma_bounce == NULL) {
+            s_dma_bounce = heap_caps_malloc(1024, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        }
+        ESP_LOGI(TAG, "sd dma bounce buffer %s", s_dma_bounce ? "ready" : "MISSING (will alloc per read)");
+    }
+    if (s_dma_bounce != NULL) {
+        host.dma_aligned_buffer = s_dma_bounce;
+    }
 
     s_host_cfg = host;                          /* 重握手要用同一份配置 */
 

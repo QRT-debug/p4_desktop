@@ -137,3 +137,10 @@
   - 板端 `pcmon_net.c`：任务里开 UDP 8766（`MSG_DONTWAIT` 轮询，页面不可见时也在收），收到后把 `s_url` 改为 `http://<广播源IP>:<port>/metrics`，日志 `beacon: PC at x.x.x.x:8765 -> ...`；Kconfig 的 `PCMON_HOST` 退化成首次信标到达前的兜底。
 - 固件 `0x5e5510`，余 `0x1aaf0` = 109,296 B（2%），已烧 COM7：`beacon: PC at 192.168.1.12:8765`。
 - 附带：清掉了 flash 里残留的旧 core dump（4608B，很早以前的）；清完 boot 干净（USB 复位、无 PANIC），SD/触摸/界面 PASS。
+
+## 播放中途停（1:24/43s 不固定）根因：内部 DMA 耗尽 → SD 读失败（2026-12-29 02:50）
+- 复现日志：`sdmmc_cmd: allocate_dma_buf: not enough mem, err=0x101` → `diskio_sdmmc: sdmmc_read_blocks failed` → `wavui: fread 出错 ×3` → `fread=0 done=…` → `stream 结束`（s_stop=0）。不是歌/暂停逻辑问题。
+- 机制：FATFS 读缓冲不满足 SDMMC 的 DMA 对齐 ⇒ `sdmmc_read_sectors` 每次读临时 `heap_caps_malloc(MALLOC_CAP_DMA)`（最小 512B）；内部 DMA RAM 长期运行后被消耗（开 25KB → 2.5h 后 12KB、min 0）→ 某次读卡分不出 → 整首提前结束。停的秒数不固定，取决于余量。
+- 修复：① `spectrum_gen.c` 的 `s_rb`(32KB)+`s_hann`(8KB)+`s_bitrev`(8KB) 移 PSRAM → 开机 `internalDMA 25KB → 69KB (min 32KB)`；② `board_sd.c` 常驻 4KB `host.dma_aligned_buffer`（读卡不再动态申请，日志 `sd dma bounce buffer ready`）；③ 播放器 `setvbuf(_IONBF)` + 20ms PCM 块改 PSRAM 静态；④ 清旧 coredump 分区。
+- 实测（`design/play_fix_watch.txt`）：track 13（48kHz/259s）从 21s 播到 240s 以上（218s/259s）**零 fread/sdmmc 报错**，期间 `internalDMA=69KB min=31KB`。
+- 副作用观察：两次烧录后第一次启动偶发 `Guru Meditation (Store access fault)` 后自动重启，正常复位干净（待观察）。

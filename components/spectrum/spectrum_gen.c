@@ -3,6 +3,7 @@
  * @brief PCM → 48 频带值的实现（环形缓冲 + Hann 窗 + radix-2 FFT + 对数分带 + 平滑）
  */
 #include "spectrum_gen.h"
+#include "esp_attr.h"
 
 #include <math.h>
 #include <string.h>
@@ -14,17 +15,17 @@
 /* 环形缓冲：留 8 帧余量，防止 UI 卡一下就把数据冲掉 */
 #define RB_LEN  (SPEC_FFT_N * 8)
 
-static int16_t s_rb[RB_LEN];
+static EXT_RAM_BSS_ATTR int16_t s_rb[RB_LEN];   /* 32KB：仅做线性环形拷贝/读取 → 放 PSRAM，省内部 DMA RAM */
 static volatile int s_rb_w;          /* 写入位置（只由音频线程推进） */
 static volatile int s_rb_count;      /* 已写入但未被消费的样本数 */
 static volatile uint32_t s_rb_total; /* 累计写入总量（用于判断"缓冲动里够不够一帧"） */
 
-static float    s_hann[SPEC_FFT_N];
+static EXT_RAM_BSS_ATTR float s_hann[SPEC_FFT_N];
 static float    s_re[SPEC_FFT_N];
 static float    s_im[SPEC_FFT_N];
 static float    s_tw_re[SPEC_FFT_N / 2];
 static float    s_tw_im[SPEC_FFT_N / 2];
-static int      s_bitrev[SPEC_FFT_N];
+static EXT_RAM_BSS_ATTR int s_bitrev[SPEC_FFT_N];
 
 /* 每个频带对应的 FFT bin 区间（对数分布，低频窄、高频宽） */
 static int      s_band_lo[SPEC_BINS];

@@ -15,6 +15,7 @@
  * 开关：CONFIG_BOARD_DIAG_WAV_PLAYER（menuconfig → p4_desktop board → 诊断）
  */
 #include "board.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -225,6 +226,8 @@ static void stream_wav(const char *path, int idx)
         return;
     }
 
+    /* 关掉 stdio 缓冲（默认 1~4KB 内部 RAM）；fread 每次 20ms 直接进 FatFs，SD 读 10MB/s 足够 */
+    setvbuf(f, NULL, _IONBF, 0);
     fseek(f, w.data_off, SEEK_SET);
     const uint32_t bps   = w.rate * 2u;        /* 字节/秒（mono 16bit） */
     const size_t   chunk = bps / 50u;          /* 20 ms（恢复原值：大块会让一次读坏就丢一大段） */
@@ -234,7 +237,9 @@ static void stream_wav(const char *path, int idx)
     s_cur_ms   = 0;
     s_total_ms = (uint32_t)((uint64_t)w.data_len * 1000u / bps);
 
-    int16_t *buf = malloc(chunk);
+    /* 20ms PCM 块缓冲放 PSRAM（静态，最多 8KB），不再占内部 RAM / 不依赖 malloc 成功 */
+    static EXT_RAM_BSS_ATTR int16_t s_pcm_chunk[8192 / 2];
+    int16_t *buf = (chunk <= sizeof(s_pcm_chunk)) ? s_pcm_chunk : (int16_t *)malloc(chunk);
     if (buf == NULL) {
         ESP_LOGE(TAG, "malloc(%u) 失败", (unsigned)chunk);
         set_status("no mem");
@@ -291,7 +296,7 @@ static void stream_wav(const char *path, int idx)
         }
     }
 
-    free(buf);
+    if (buf != s_pcm_chunk) free(buf);
     fclose(f);
     s_playing = false;
     ESP_LOGW(TAG, "stream 结束：done=%u / %u 字节，s_stop=%d",
