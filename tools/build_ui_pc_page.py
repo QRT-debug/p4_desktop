@@ -71,6 +71,7 @@ static uint32_t s_last_seq = 0;
 static lv_obj_t *s_root;
 static lv_timer_t *s_tick_data;
 static lv_timer_t *s_tick_sprite;
+static lv_timer_t *s_tick_anim;
 static void page_build(void);
 static void page_destroy(void);
 """)
@@ -523,6 +524,17 @@ static void tick_sprite_cb(lv_timer_t *t)
     sprite_decode_show();
 }
 
+/* 每 40ms：心形声痕动效（外圈白点逐格环绕 + 内层白线心形扩散）；
+ * 离线时冻结在最后一帧（与小人一致），在线才推进时间 */
+static void tick_anim_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (s_root == NULL || !s_online) return;
+    s_anim_t += 0.04f;
+    if (s_anim_t > 3600.0f) s_anim_t -= 3600.0f;
+    paint_heart();
+}
+
 /* ============================ 页面生命周期 ============================ */
 
 static void gesture_back_cb(void)
@@ -592,6 +604,10 @@ static void page_build(void)
     build_flame();
     build_ui();
 
+    s_anim_t = 0.0f;
+    paint_heart();
+    paint_flame();
+
     s_online = false;
     s_has_drawn = false;
     s_last_seq = 0;
@@ -600,6 +616,7 @@ static void page_build(void)
 
     s_tick_data = lv_timer_create(tick_data_cb, 250, NULL);
     s_tick_sprite = lv_timer_create(tick_sprite_cb, PCMON_SPRITE_FRAME_MS, NULL);
+    s_tick_anim = lv_timer_create(tick_anim_cb, 40, NULL);
     ui_back_gesture_attach(s_scr, gesture_back_cb);
     pcmon_net_set_active(true);
     ESP_LOGI(TAG, "pc page built");
@@ -611,6 +628,7 @@ static void page_destroy(void)
     pcmon_net_set_active(false);
     if (s_tick_data) { lv_timer_delete(s_tick_data); s_tick_data = NULL; }
     if (s_tick_sprite) { lv_timer_delete(s_tick_sprite); s_tick_sprite = NULL; }
+    if (s_tick_anim) { lv_timer_delete(s_tick_anim); s_tick_anim = NULL; }
     lv_obj_delete(s_root);
     s_root = NULL;
     s_scr = NULL;

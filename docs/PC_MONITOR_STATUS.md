@@ -114,3 +114,11 @@
 - 采集：`pc_monitor.py` 新增 `_mem_hw()`（启动时一次 CIM：`Win32_PhysicalMemory.SMBIOSMemoryType`（26=DDR4, 34=DDR5…）+ Capacity/Speed + `Win32_PhysicalMemoryArray.MemoryDevices`），并入 `mem` 对象：`type: "DDR4"`、`speed_mhz: 3200`、`sticks: 2`、`slots: 4`、`stick_gb: 16.0`（已实测 `--once` 输出）。
 - 板端：`pcmon_snapshot_t` 加 `char mem_type[8]`，`pcmon_net.c` 解析 `mem.type`；`ui_pc` 的 `DDR5` 标签改为动态 `s_lbl_memType`（sim 的 demo 字符串改为 "DDR4"，生成脚本同步）；空值时显示 `--`。规格 JSON 见 `tools/pcmon/README.md`。
 - 澄清：CPU/GPU 型号本来就是动态的（`cpu.name` 来自注册表 `ProcessorNameString` 清洗 → i5-14600K；`gpu.name` 来自 NVML → RTX 5060 Ti）；只有 DDR 类型与 4×8 格子数此前是写死的设计常量。
+
+## 心形声痕三态动效 + 星芒/细节修正（2026-12-28 21:10，已上板）
+- 普通（CPU<45%）：外圈两个白点从顶部中缝 (2,8) 同时出发沿左右轮廓走到尖底 (12,8) 会合循环（4s/圈）；内层白线小心形静止；右上（中缝为中心两侧）粉晕 pink_top()。
+- 中载（45–81%）：白点 2s/圈；内层白线心形本体按格子波前由内向外扩散 2.8s/轮；中档配色 split_grad() 横向蓝→紫→品红→粉渐变+上亮下深。
+- 高载（≥82%）：白点 1s/圈；扩散 1.4s/轮；暖粉配色。
+- 细节：白点改为**逐格贴合 rim**（1 格宽 × 2 格长，历史 lround 偏右下 1px + 斜向插值离线问题一并消除）；星芒按档位染色（普通 #d8f4ff / 中载 #efe8ff / 高载 #fff2e2，星心混白 30/30/38%、星臂混底 10/10/6%）；中轴点线收窄到 r2..10（r11 归外圈，消掉心尖上方 50% 透明灰格）；P_INNER 纳入点亮排序（满负载无暗格）。
+- 移植：`tools/build_ui_pc_page.py` 生成 `components/ui_pc/ui_pc_page.c`，补 `tick_anim_cb`（40ms，`s_anim_t += 0.04`，离线冻结）、page_build 初始 paint + `s_anim_t=0`、page_destroy 删定时器。
+- 固件：`p4_desktop.bin` 0x5e5010 = 6,181,904 B，余 **0x1aff0 = 110,576 B（2%）**；烧 COM7，boot_log PASS（SD mounted、net_pcmon task started）。
