@@ -128,3 +128,12 @@
 - 根因（三条叠加）：① WiFi 默认 `WIFI_PS_MIN_MODEM` 省电，收包按 DTIM 唤醒，偶发几百 ms 延迟；② 每次请求 `keep_alive_enable=false` 要重新 TCP 握手，碰上延迟更容易超时；③ `PCMON_TIMEOUT_MS=700` 偏紧，且轮询循环是「抓取 + 固定 vTaskDelay(1000)」，一次 700ms 超时会把节拍拖到 1.7s；**连续两次超时**（~2.4s 无成功）+ 3s 离线阈值 ⇒ LINK OFFLINE 闪一下。
 - 修复（`components/net_pcmon/pcmon_net.c`）：页面可见期间 `esp_wifi_set_ps(WIFI_PS_NONE)`、退页恢复原模式（`esp_wifi_get_ps` 记录）；HTTP keep-alive 打开（idle 10s / interval 2s / count 3）；超时 700→**1500ms**；轮询改固定 1s 节拍（扣除本次抓取耗时，最低 50ms）；PC 侧 `pc_monitor.py` 的 `Handler.protocol_version="HTTP/1.1"`（Content-Length 已有）以支持 keep-alive。
 - 固件 0x5e5190 = 6,181,264 B，余 0x1ae70 = 110,192 B（2%）；已烧 COM7、boot PASS；PC 服务已用新版重启（实测 HTTP/1.1 200 + Content-Length）。
+
+## 重启后连不上：DHCP 换了 IP → 加 UDP 信标自动发现（2026-12-28 23:55）
+- 现象：开着 VPN 重启 PC 后板端 PC 页一直离线。
+- 实查：`Get-NetIPAddress` 以太网变成 **192.168.1.12/24**（原 192.168.1.2 已被别的设备占用，ARP `1e-a0-64-5f-c3-92`）；VPN 适配器 `Meta 198.18.0.1/30`；8765 服务在跑、防火墙规则 `pcmon 8765`(Any) 在。板端 Kconfig 写死 `192.168.1.2` ⇒ 打到了别的设备。VPN 本身不是根因（192.168.1.0/24 仍走以太网直连路由）。
+- 修复（动态发现，不改静态 IP）：
+  - PC `pc_monitor.py`：新增 `_beacon_loop`，每 2s 向各私网接口的定向广播 + 255.255.255.255:8766 发 `{"pcmon":1,"port":8765}`（跳过 127/169.254/198.18/198.19）；实测本机 UDP 8766 能收到（源 192.168.1.12 / 198.18.0.1）。
+  - 板端 `pcmon_net.c`：任务里开 UDP 8766（`MSG_DONTWAIT` 轮询，页面不可见时也在收），收到后把 `s_url` 改为 `http://<广播源IP>:<port>/metrics`，日志 `beacon: PC at x.x.x.x:8765 -> ...`；Kconfig 的 `PCMON_HOST` 退化成首次信标到达前的兜底。
+- 固件 `0x5e5510`，余 `0x1aaf0` = 109,296 B（2%），已烧 COM7：`beacon: PC at 192.168.1.12:8765`。
+- 附带：清掉了 flash 里残留的旧 core dump（4608B，很早以前的）；清完 boot 干净（USB 复位、无 PANIC），SD/触摸/界面 PASS。

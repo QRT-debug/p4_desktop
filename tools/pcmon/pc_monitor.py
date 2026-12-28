@@ -460,6 +460,43 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b"not found\n", "text/plain; charset=utf-8")
 
 
+# ------------------------------------------------------------------ beacon
+
+BEACON_PORT = 8766   # 板端 net_pcmon 监听 UDP 广播，用来发现 PC 的当前 IP（DHCP 变了也能连上）
+
+
+def _beacon_loop(http_port: int) -> None:
+    payload = json.dumps({"pcmon": 1, "port": http_port}, separators=(",", ":")).encode("utf-8")
+    import ipaddress
+    while True:
+        targets = set()
+        try:
+            for _, addrs in psutil.net_if_addrs().items():
+                for a in addrs:
+                    if a.family != socket.AF_INET or not a.address or not a.netmask:
+                        continue
+                    ip = a.address
+                    if ip.startswith(("127.", "169.254.", "198.18.", "198.19.")) or ip == "0.0.0.0":
+                        continue
+                    try:
+                        bc = ipaddress.IPv4Interface(f"{ip}/{a.netmask}").network.broadcast_address
+                        targets.add(str(bc))
+                    except Exception:
+                        pass
+            targets.add("255.255.255.255")
+            sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sk.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            for t in targets:
+                try:
+                    sk.sendto(payload, (t, BEACON_PORT))
+                except Exception:
+                    pass
+            sk.close()
+        except Exception:
+            pass
+        time.sleep(2.0)
+
+
 # ------------------------------------------------------------------ main
 
 
@@ -494,6 +531,7 @@ def main():
             return 2
         th = threading.Thread(target=httpd.serve_forever, name="http", daemon=True)
         th.start()
+        threading.Thread(target=_beacon_loop, args=(args.port,), name="beacon", daemon=True).start()
 
     print(f"[pcmon] host={col.hostname} os={col.os_name}")
     try:
@@ -507,6 +545,7 @@ def main():
     if httpd is not None:
         ip = _lan_ip()
         print(f"[pcmon] metrics: http://{ip}:{args.port}/metrics  (also 127.0.0.1:{args.port})")
+        print(f"[pcmon] beacon: UDP {BEACON_PORT} broadcast every 2s (board auto-discovers this IP; DHCP may change)")
     print(f"[pcmon] interval {args.interval}s, Ctrl+C to stop")
 
     nxt = time.time()

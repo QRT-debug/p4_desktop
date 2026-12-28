@@ -32,6 +32,7 @@ cd C:\Users\Admin\Desktop\p4_desktop\tools\pcmon
 - 首次另台机器部署：`python -m venv .venv && .venv\Scripts\pip install -r requirements.txt`
 - HTTP：`GET /metrics`（JSON，1Hz 刷新）、`GET /health`；监听 `0.0.0.0:8765`
 - 参数：`--port 8765` `--host 0.0.0.0` `--interval 1.0` `--once`（打印一次后退出）`--no-http` `--quiet`
+- 自动发现：服务启动后每 2s 向子网广播 UDP **8766** `{"pcmon":1,"port":8765}`，板端收到后自动改用广播源 IP（DHCP 换了 IP 不用改固件；只需放行 PC 出站 UDP，无需额外入站规则）。
 - 防火墙已放行（2026-12-28 本机已建规则 `pcmon 8765`，Inbound/Allow/TCP 8765/Any，核验 Enabled=True）：
   `New-NetFirewallRule -DisplayName "pcmon 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -Profile Any`（或等效 netsh 命令）
 - 局域网地址脚本启动时会打印 `metrics: http://<LAN-IP>:8765/metrics`

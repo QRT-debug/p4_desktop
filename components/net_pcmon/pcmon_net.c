@@ -18,6 +18,8 @@
 #include "freertos/task.h"
 #include "net_wifi.h"
 #include "esp_wifi.h"
+#include "lwip/sockets.h"
+#include "lwip/inet.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -28,6 +30,7 @@ static const char *TAG = "net_pcmon";
 
 #define PCMON_RX_MAX 4096
 #define PCMON_TIMEOUT_MS 1500
+#define PCMON_BEACON_PORT 8766   /* PC 端 UDP 广播端口：{"pcmon":1,"port":8765} */
 
 static SemaphoreHandle_t s_lock;
 static pcmon_snapshot_t  s_snap;
@@ -281,6 +284,58 @@ static bool fetch_once(pcmon_snapshot_t *out)
     return true;
 }
 
+/* ---------------------------------------------------------------- PC 发现（UDP 广播）
+
+ * PC 的 LAN IP 会被 DHCP 改动（重启后实测 192.168.1.2 → .12），写死 IP 会连不上。
+ * PC 脚本每 2s 向子网广播发 {"pcmon":1,"port":8765}；这里收到后把 s_url 换成广播源地址。 */
+static int udp_beacon_open(void)
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd < 0) return -1;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(PCMON_BEACON_PORT);
+    a.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(fd, (struct sockaddr *)&a, sizeof(a)) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void udp_beacon_poll(int fd)
+{
+    char buf[128];
+    for (;;) {
+        struct sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        const int n = recvfrom(fd, buf, sizeof(buf) - 1, MSG_DONTWAIT, (struct sockaddr *)&from, &fl);
+        if (n <= 0) break;
+        buf[n] = 0;
+        if (strstr(buf, "\"pcmon\"") == NULL) continue;
+        int port = CONFIG_PCMON_PORT;
+        const char *pp = strstr(buf, "\"port\"");
+        if (pp != NULL) {
+            const char *c = strchr(pp, ':');
+            if (c != NULL) port = atoi(c + 1);
+        }
+        if (port <= 0 || port > 65535) continue;
+        char ip[24];
+        const struct in_addr ia = from.sin_addr;
+        strncpy(ip, inet_ntoa(ia), sizeof(ip) - 1);
+        ip[sizeof(ip) - 1] = 0;
+        if (ip[0] == 0 || strncmp(ip, "0.", 2) == 0) continue;
+        char nu[96];
+        snprintf(nu, sizeof(nu), "http://%s:%d/metrics", ip, port);
+        if (strcmp(nu, s_url) != 0) {
+            strncpy(s_url, nu, sizeof(s_url) - 1);
+            s_url[sizeof(s_url) - 1] = 0;
+            ESP_LOGI(TAG, "beacon: PC at %s:%d -> %s", ip, port, s_url);
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- task */
 
 static void pcmon_task(void *arg)
@@ -292,8 +347,15 @@ static void pcmon_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
+    const int udp = udp_beacon_open();
+    if (udp < 0) {
+        ESP_LOGW(TAG, "beacon socket open failed (port %d); fallback to %s", PCMON_BEACON_PORT, s_url);
+    }
     bool last_online = false;
     while (1) {
+        if (udp >= 0) {
+            udp_beacon_poll(udp);
+        }
         if (!s_active) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
