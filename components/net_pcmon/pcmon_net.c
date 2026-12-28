@@ -17,6 +17,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "net_wifi.h"
+#include "esp_wifi.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -26,7 +27,7 @@
 static const char *TAG = "net_pcmon";
 
 #define PCMON_RX_MAX 4096
-#define PCMON_TIMEOUT_MS 700
+#define PCMON_TIMEOUT_MS 1500
 
 static SemaphoreHandle_t s_lock;
 static pcmon_snapshot_t  s_snap;
@@ -253,7 +254,11 @@ static bool fetch_once(pcmon_snapshot_t *out)
         .timeout_ms        = PCMON_TIMEOUT_MS,
         .buffer_size       = 512,
         .buffer_size_tx    = 512,
-        .keep_alive_enable = false,
+        /* keep-alive：省掉每秒一次的 TCP 握手（握手期碰上 WiFi 延迟更容易超时） */
+        .keep_alive_enable = true,
+        .keep_alive_idle   = 10,
+        .keep_alive_interval = 2,
+        .keep_alive_count  = 3,
         .disable_auto_redirect = true,
     };
     esp_http_client_handle_t cli = esp_http_client_init(&cfg);
@@ -293,6 +298,7 @@ static void pcmon_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
+        const int64_t t_loop = esp_timer_get_time();
         if (fetch_once(&tmp)) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
             const uint32_t seq = s_snap.seq + 1;
@@ -320,7 +326,11 @@ static void pcmon_task(void *arg)
                 last_online = false;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(CONFIG_PCMON_POLL_MS));
+        /* 固定 1s 节拍：把本次抓取的耗时从等待里扣掉（原来 fetch 超时会拖成 1s+超时，连续两次失败更容易顶到 3s 离线阈值） */
+        const int el_ms = (int)((esp_timer_get_time() - t_loop) / 1000);
+        int wait_ms = CONFIG_PCMON_POLL_MS - el_ms;
+        if (wait_ms < 50) wait_ms = 50;
+        vTaskDelay(pdMS_TO_TICKS(wait_ms));
     }
 }
 
@@ -348,9 +358,30 @@ void pcmon_net_start(void)
     }
 }
 
+/* WiFi 省电模式：默认 MIN_MODEM 会让收包按 DTIM 睡眠唤醒，偶发几百 ms 延迟 ⇒ HTTP 700ms 超时误判离线。
+ * 页面可见期间临时关掉省电（WIFI_PS_NONE），退页恢复原来的模式。 */
+static wifi_ps_type_t s_saved_ps = WIFI_PS_MIN_MODEM;
+static bool s_ps_saved = false;
+
 void pcmon_net_set_active(bool active)
 {
     s_active = active;
+    if (net_wifi_state() != NET_WIFI_CONNECTED) {
+        return;
+    }
+    if (active) {
+        if (!s_ps_saved) {
+            wifi_ps_type_t cur = WIFI_PS_MIN_MODEM;
+            if (esp_wifi_get_ps(&cur) == ESP_OK) {
+                s_saved_ps = cur;
+                s_ps_saved = true;
+            }
+            esp_wifi_set_ps(WIFI_PS_NONE);
+        }
+    } else if (s_ps_saved) {
+        esp_wifi_set_ps(s_saved_ps);
+        s_ps_saved = false;
+    }
 }
 
 bool pcmon_net_get(pcmon_snapshot_t *out, uint32_t *age_ms)

@@ -426,6 +426,7 @@ class _State:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "pcmon/1.0"
+    protocol_version = "HTTP/1.1"   # 支持 keep-alive：板端每秒一次 GET 不再每次握手
 
     def log_message(self, fmt, *args):  # 静默访问日志
         pass

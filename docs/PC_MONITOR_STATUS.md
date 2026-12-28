@@ -122,3 +122,9 @@
 - 细节：白点改为**逐格贴合 rim**（1 格宽 × 2 格长，历史 lround 偏右下 1px + 斜向插值离线问题一并消除）；星芒按档位染色（普通 #d8f4ff / 中载 #efe8ff / 高载 #fff2e2，星心混白 30/30/38%、星臂混底 10/10/6%）；中轴点线收窄到 r2..10（r11 归外圈，消掉心尖上方 50% 透明灰格）；P_INNER 纳入点亮排序（满负载无暗格）。
 - 移植：`tools/build_ui_pc_page.py` 生成 `components/ui_pc/ui_pc_page.c`，补 `tick_anim_cb`（40ms，`s_anim_t += 0.04`，离线冻结）、page_build 初始 paint + `s_anim_t=0`、page_destroy 删定时器。
 - 固件：`p4_desktop.bin` 0x5e5010 = 6,181,904 B，余 **0x1aff0 = 110,576 B（2%）**；烧 COM7，boot_log PASS（SD mounted、net_pcmon task started）。
+
+## 板端 PC 页「时不时掉线」排查与修复（2026-12-28 23:40）
+- 排查：PC 侧实测 15s × 74 次拉取：**0 错误、响应 max 24.4ms/avg 3.3ms、采样间隔 1.00s（max 1.01s）** ⇒ PC 服务与网络稳定；问题在板端探测链路。
+- 根因（三条叠加）：① WiFi 默认 `WIFI_PS_MIN_MODEM` 省电，收包按 DTIM 唤醒，偶发几百 ms 延迟；② 每次请求 `keep_alive_enable=false` 要重新 TCP 握手，碰上延迟更容易超时；③ `PCMON_TIMEOUT_MS=700` 偏紧，且轮询循环是「抓取 + 固定 vTaskDelay(1000)」，一次 700ms 超时会把节拍拖到 1.7s；**连续两次超时**（~2.4s 无成功）+ 3s 离线阈值 ⇒ LINK OFFLINE 闪一下。
+- 修复（`components/net_pcmon/pcmon_net.c`）：页面可见期间 `esp_wifi_set_ps(WIFI_PS_NONE)`、退页恢复原模式（`esp_wifi_get_ps` 记录）；HTTP keep-alive 打开（idle 10s / interval 2s / count 3）；超时 700→**1500ms**；轮询改固定 1s 节拍（扣除本次抓取耗时，最低 50ms）；PC 侧 `pc_monitor.py` 的 `Handler.protocol_version="HTTP/1.1"`（Content-Length 已有）以支持 keep-alive。
+- 固件 0x5e5190 = 6,181,264 B，余 0x1ae70 = 110,192 B（2%）；已烧 COM7、boot PASS；PC 服务已用新版重启（实测 HTTP/1.1 200 + Content-Length）。
