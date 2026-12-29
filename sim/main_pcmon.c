@@ -267,6 +267,7 @@ static int s_wlist_n;
 static float s_anim_t;
 static float s_rmax;
 static int s_force_cpu = -1;
+static int s_force_gpu = -1;
 
 static int is_star(int r, int c)
 {
@@ -551,6 +552,7 @@ static lv_obj_t *s_flame_cv;
 static uint16_t s_flame_buf[FLAME_W * FLAME_H];
 static uint8_t s_fl_r[90], s_fl_c[90];
 static int s_fl_n;
+static float s_flame_t;   /* 火焰动效时钟（秒），由 40ms 动画定时器推进 */
 static const uint32_t HEAT_RAMP[8] = {
     0xe0382a, 0xf04a2a, 0xff5c2e, 0xff7a2e, 0xff9a36, 0xffb13c, 0xffd05a, 0xfff0b0
 };
@@ -589,23 +591,65 @@ static void build_flame(void)
     }
 }
 
+/* 火焰动效（2026-12-29）：高载“燃烧”感 = ① 底部白热化 + ② 火舌摆动 + ③ 逐格闪烁
+ *   tier：<45 静态（现状） | 45–79 轻闪轻摆 | ≥80 全套（随负载 80→100 火心越白） */
+static float flame_hash(uint32_t x)
+{
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return (float)(x & 0xffffu) / 65535.0f;
+}
+
+static uint32_t flame_scale(uint32_t hex, float f)
+{
+    int r = (int)((float)((hex >> 16) & 0xff) * f);
+    int g = (int)((float)((hex >> 8) & 0xff) * f);
+    int b = (int)((float)(hex & 0xff) * f);
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
 static void paint_flame(void)
 {
     for (int i = 0; i < FLAME_W * FLAME_H; i++) s_flame_buf[i] = to565(C_PANEL);
     const int on = (int)lroundf((float)s_gpu / 100.0f * (float)s_fl_n);
     const uint32_t off = mixc(C_PANEL, 0xa03c28, 0.30f);
+    const int tier = (s_gpu >= 80) ? 2 : (s_gpu >= 45 ? 1 : 0);
+    const float t = s_flame_t;
+    const float khot = (tier == 2) ? (float)(s_gpu - 80) / 20.0f : 0.0f;   /* 80→100 的白热程度 */
+    const float amp = (tier == 2) ? 0.12f : 0.05f;                        /* 闪烁幅度 */
+    const float spd = (tier == 2) ? 12.0f : 6.0f;                         /* 闪烁频率 Hz */
+    const float swA = (tier == 2) ? 1.0f : 0.55f;                         /* 摆动幅度（格） */
+    const float swW = (tier == 2) ? 7.5f : 4.5f;                          /* 摆动角速度 rad/s */
+    const uint32_t fstep = (uint32_t)floorf(t * spd);
     for (int i = 0; i < s_fl_n; i++) {
         const int r = s_fl_r[i], c = s_fl_c[i];
+        int cc = c;
         uint32_t hex;
         if (i < on) {
             int idx = (int)lroundf((float)r / 12.0f * 7.0f);
+            if (tier == 2 && r <= 3) idx += 2;                 /* ① 底部 4 行提热（红→橙黄） */
             if (idx < 0) idx = 0;
             if (idx > 7) idx = 7;
             hex = HEAT_RAMP[idx];
+            if (tier == 2 && r <= 2 && c >= 5 && c <= 7) {     /* ① 底部中心 2 行白热核心（暖白黄，不用纯白：橙+纯白会发粉） */
+                const uint32_t hot = mixc(0xfff0b0, 0xfffbe6, 0.45f + 0.55f * khot);
+                hex = mixc(hex, hot, 0.78f);
+            }
+            if (tier >= 1) {                                    /* ③ 逐格闪烁（确定性 hash） */
+                const float h = flame_hash((uint32_t)(i * 131 + r * 37 + c * 17) ^ (fstep * 2654435761u));
+                hex = flame_scale(hex, 1.0f + amp * (h * 2.0f - 1.0f));
+            }
+            if (tier >= 1 && r >= 4) {                          /* ② 火舌摆动：相位沿高度滞后 */
+                cc = c + (int)lroundf(swA * sinf(swW * t - 0.55f * (float)(r - 4)));
+                if (cc < 0) cc = 0;
+                if (cc > 12) cc = 12;
+            }
         } else {
             hex = off;
         }
-        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, c * 9, (12 - r) * 9, 7, 7, hex);
+        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, cc * 9, (12 - r) * 9, 7, 7, hex);
     }
     if (s_flame_cv) {
         lv_obj_invalidate(s_flame_cv);
@@ -1099,6 +1143,11 @@ static void anim_cb(lv_timer_t *t)
     s_anim_t += 0.04f;
     if (s_anim_t > 3600.0f) s_anim_t -= 3600.0f;
     paint_heart();
+    if (s_gpu >= 45) {                       /* 低载不动，省 CPU；中/高载才跑火焰动画 */
+        s_flame_t += 0.04f;
+        if (s_flame_t > 3600.0f) s_flame_t -= 3600.0f;
+        paint_flame();
+    }
 }
 
 static void tick_cb(lv_timer_t *t)
@@ -1185,6 +1234,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--delay") == 0 && i + 1 < argc) delay = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--freeze") == 0) s_freeze = 1;
         else if (strcmp(argv[i], "--cpu") == 0 && i + 1 < argc) s_force_cpu = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--gpu") == 0 && i + 1 < argc) s_force_gpu = atoi(argv[++i]);
         else if (strcmp(argv[i], "--numfont") == 0 && i + 1 < argc) {
             const char *nf = argv[++i];
             if (strcmp(nf, "silkr") == 0) { s_num_font = &pcmon_sr_48; s_num_h = 30; }
@@ -1207,6 +1257,7 @@ int main(int argc, char **argv)
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
 
     if (s_force_cpu >= 0) s_cpu = s_force_cpu;
+    if (s_force_gpu >= 0) s_gpu = s_force_gpu;
     build_heart();
     build_flame();
     build_ui();

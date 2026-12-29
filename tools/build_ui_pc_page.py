@@ -525,7 +525,8 @@ static void tick_sprite_cb(lv_timer_t *t)
 }
 
 /* 每 40ms：心形声痕动效（外圈白点逐格环绕 + 内层白线心形扩散）；
- * 离线时冻结在最后一帧（与小人一致），在线才推进时间 */
+ * 离线时冻结在最后一帧（与小人一致），在线才推进时间。
+ * 高/中载（GPU≥45）时同一节拍推进火焰动效：火舌摆动 + 逐格闪烁 + 白热化 */
 static void tick_anim_cb(lv_timer_t *t)
 {
     (void)t;
@@ -533,6 +534,11 @@ static void tick_anim_cb(lv_timer_t *t)
     s_anim_t += 0.04f;
     if (s_anim_t > 3600.0f) s_anim_t -= 3600.0f;
     paint_heart();
+    if (s_gpu >= 45) {
+        s_flame_t += 0.04f;
+        if (s_flame_t > 3600.0f) s_flame_t -= 3600.0f;
+        paint_flame();
+    }
 }
 
 /* ============================ 页面生命周期 ============================ */
@@ -605,6 +611,7 @@ static void page_build(void)
     build_ui();
 
     s_anim_t = 0.0f;
+    s_flame_t = 0.0f;
     paint_heart();
     paint_flame();
 
