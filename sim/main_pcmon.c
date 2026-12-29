@@ -342,7 +342,7 @@ static void build_heart(void)
         if (!s_isOuter[r][c]) continue;
         int part;
         if (is_star(r, c)) part = P_STAR;
-        else if (c == 8 && r >= 2 && r <= 12) part = P_SPINE;   /* 中轴点线延到 r12；r13 单格尖是外圈(RIM) */
+        else if (c == 8 && r >= 2 && r <= 10) part = P_SPINE;   /* 中轴点线只到 r10：P_SPINE 奇数行是 50% 透明，r11 会成灰块（原注释同理），r11/r12 归 core/RIM */
         else if (!s_all4[r][c]) part = P_RIM;
         else if (s_white[r][c]) part = P_INNER;
         else part = P_CORE;
