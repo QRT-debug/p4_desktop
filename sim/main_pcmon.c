@@ -313,10 +313,11 @@ static void build_heart(void)
                        (c > 0 && s_isOuter[r][c - 1]) && (c < 16 && s_isOuter[r][c + 1]);
     }
     memset(s_white, 0, sizeof(s_white));
-    /* 内层白线 = 一个小小的心形轮廓（顶两瓣 + 侧边向下收尖）；避开中轴星链。
-     * ★ 2026-12-30：17 行新轮廓下整体内缩（顶弧 r3 起、两侧距外缘 ≥2 格），不再顶到边缘；下延到 r9。 */
+    /* 内层白线 = 一个小小的心形轮廓（顶两瓣 + 侧边）；避开中轴星链。
+     * ★ 2026-12-30：17 行新轮廓下整体内缩（顶弧 r3 起、距外缘 ≥2 格）且不碰中轴：
+     *   两侧最低到 c6/c10（距中轴 c8 还隔一格 c7/c9），不再往 r8/r9 的 c7/c9 延伸。 */
     static const int wl[][2] = {
-        {3,5},{3,6},{4,4},{4,6},{5,4},{6,5},{7,6},{8,7},{9,7},
+        {3,5},{3,6},{4,4},{4,6},{5,4},{6,5},{7,6},
     };
     for (unsigned i = 0; i < sizeof(wl) / sizeof(wl[0]); i++) {
         const int r = wl[i][0], c = wl[i][1];
@@ -441,7 +442,6 @@ static void paint_heart(void)
         const int r = s_hcells[i].r, c = s_hcells[i].c, part = s_hcells[i].part;
         const float rf = (float)r / 12.0f;
         uint32_t hex = 0;
-        float opa = 1.0f;
         if (part == P_RIM || part == P_STEM) {
             /* ★ 2026-12-30：边缘不再单独描边色，直接沿用相邻格子的渐变（核心色场） */
             hex = core_col(state, r, c);
@@ -460,8 +460,9 @@ static void paint_heart(void)
                 }
             }
         } else if (part == P_SPINE) {
-            hex = (state == 0) ? 0xeef9ff : 0xfff9ee;
-            opa = (r % 2 == 0) ? 0.95f : 0.5f;
+            /* ★ 2026-12-30：中轴不再按奇偶行做半透明（旧写法奇数行 50% 混底色 → 灰块）；
+             *   一律实色，与星链同系亮色，不留灰格 */
+            hex = (state == 0) ? 0xeef9ff : (state == 1 ? 0xfff9ee : 0xfff2fa);
         } else if (part == P_STAR) {
             const uint32_t base = (state == 0) ? 0xe8f8ff : (state == 1 ? 0xfff9ec : 0xfff0f8);
             if (r == 7 && c == 8) hex = mixc(base, 0xffffff, 0.32f);
@@ -478,7 +479,6 @@ static void paint_heart(void)
                 else hex = mixc(C_PANEL, 0xc84fb0, 0.20f);
             }
         }
-        if (opa < 1.0f) hex = mixc(C_PANEL, hex, opa);
         fill_rect565(s_heart_buf, HEART_W, HEART_H, c * 9, r * 9, 7, 7, hex);
     }
     /* ---- 动效：外圈两白点从上方出发沿轮廓下到底部会合；中/高负载时内层白线心形由内向外扩散 ---- */
