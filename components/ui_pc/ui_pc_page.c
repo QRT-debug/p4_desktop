@@ -310,14 +310,16 @@ static void build_heart(void)
     s_outer[1]  = RM(0, 7) | RM(9, 16);
     s_outer[2]  = RM(0, 16);
     s_outer[3]  = RM(0, 16);
-    s_outer[4]  = RM(2, 16);          /* 左侧缺口 */
-    s_outer[5]  = RM(2, 15);
-    s_outer[6]  = RM(3, 14);
-    s_outer[7]  = RM(4, 13);
-    s_outer[8]  = RM(5, 12);
-    s_outer[9]  = RM(6, 11);
-    s_outer[10] = RM(7, 10);
-    s_outer[11] = RM(8, 9);
+    /* ★ 2026-12-29：原来 r4..r11 右缘比左缘多 1 格（中心偏在 8.5），心尖上面那一截 V 是歪的。
+     *   改为以中轴列 8 左右对称（左缘坐标不动，右缘镜像过来）。 */
+    s_outer[4]  = RM(2, 14);
+    s_outer[5]  = RM(2, 14);
+    s_outer[6]  = RM(3, 13);
+    s_outer[7]  = RM(4, 12);
+    s_outer[8]  = RM(5, 11);
+    s_outer[9]  = RM(6, 10);
+    s_outer[10] = RM(7, 9);
+    s_outer[11] = RM(8, 8);
     s_outer[12] = RM(8, 8);
 #undef RM
     for (int r = 0; r < 13; r++) for (int c = 0; c < 17; c++) s_isOuter[r][c] = (s_outer[r] >> c) & 1;
@@ -350,7 +352,7 @@ static void build_heart(void)
     };
     static const uint8_t rimR[][2] = {
         {2,8},{1,9},{0,10},{0,11},{0,12},{0,13},{0,14},{0,15},{1,16},{2,16},{3,16},
-        {4,16},{5,15},{6,14},{7,13},{8,12},{9,11},{10,10},{11,9},{12,8},
+        {3,15},{4,14},{5,14},{6,13},{7,12},{8,11},{9,10},{10,9},{11,8},{12,8},
     };
     s_rimLn = (int)(sizeof(rimL) / 2); s_rimRn = (int)(sizeof(rimR) / 2);
     memcpy(s_rimL, rimL, sizeof(rimL));
@@ -370,9 +372,9 @@ static void build_heart(void)
         s_hcells[s_hcell_n].coreIdx = -1;
         s_hcell_n++;
     }
-    /* stem 2 cells */
-    const int sr[2] = { 13, 14 };
-    for (int k = 0; k < 2; k++) {
+    /* stem 1 cell（对称化后 r11/r12 已是单格尖，尾针保留 1 格 → 整体针长仍 3 格，不会变长） */
+    const int sr[1] = { 13 };
+    for (int k = 0; k < 1; k++) {
         s_hcells[s_hcell_n].r = (uint8_t)sr[k];
         s_hcells[s_hcell_n].c = 8;
         s_hcells[s_hcell_n].part = P_STEM;
