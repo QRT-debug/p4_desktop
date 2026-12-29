@@ -11,6 +11,5 @@ idf_component_register(
          "fonts/pcmon_s_48.c"
          "fonts/pcmon_n_pct.c"
     INCLUDE_DIRS "include"
-    EMBED_FILES "sprites.bin"
-    REQUIRES lvgl net_pcmon net ui_back_gesture espressif__esp_lvgl_adapter
+    REQUIRES lvgl net_pcmon net ui_back_gesture espressif__esp_lvgl_adapter esp_partition
 )

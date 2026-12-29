@@ -239,3 +239,10 @@
 - 先做的两步（保留，仍有价值）：① paint_heart/paint_flame 去掉 lv_refr_now 合并刷新；② 动画时钟改 `lv_tick_get()` 真实毫秒；③ 1Hz 数据拆 5 片分摊到 40ms 拍（pc_apply_head/cpu/gpu/mem/disk，s_pend 快照）。
 - 根治：新增 `lbl_put/bg_put/border_put/text_color_put/x_put` —— 值/颜色没变就不调 setter（`strcmp` / `lv_color_eq` / `lv_obj_get_x`），只脏真正变化的格子。临时打点已全部移除。
 - 实测（最终固件，烧 COM7 只读监听）：render avg 4.1–4.5ms，**max 5.5–8.1ms**（原 avg 7.7 / max 57ms）；fps 35–37 稳定，max gap 45–48ms（原 79ms）；alive heap 21437KB internalDMA 68KB min 30KB。
+
+## 六套 Q 版爱弥斯 + assets 分区（2026-12-30 00:15）
+- 方案：原空置 `spiffs`(8MB @0xC20000) 改名 `assets`（data, subtype 0x99）；`assets/aemeath_pack.bin`（PCM2，6 组 72 帧，1,693,504 B）用 `esptool_py_flash_to_partition(flash assets ...)` 进烧录清单；板端 `pcmon_sprites.c` 用 `esp_partition_mmap` 只映射前 2MB（整 8MB 映射在 P4 上返回失败）读取，零拷贝；app 去掉内嵌 `sprites.bin`（`p4_desktop.bin` 6,185,360 → 5,856,176 B，余量约 430KB）。
+- 素材归档 `assets/aemeath/{default_6cc4,happy_c4a8,excited_7aabba,busy_bc49ef,relax_35d2,sleepy_da80}.gif`；`tools/build_sprites.py`（venv: PIL+lz4）GIF→RGB565(透明合成 #0c142b)→LZ4 block→PCM2。
+- 组序：0 DEFAULT 睁眼静看 16f / 1 HAPPY 举手开心(告警) 8f / 2 EXCITED 兴奋举臂(满载) 8f / 3 BUSY 活力(高载) 8f / 4 RELAX 眯眼开心(轻松) 7f / 5 SLEEPY 张望打盹(离线) 25f；全部 110ms/帧。
+- 状态机（250ms 评估，`sprite_state_tick`）：离线>3s→SLEEPY；告警(温≥80 或 mem≥90 或 磁盘≥90，退阈 −5)→HAPPY；满载(GPU≥88||CPU≥92，退 80/84)→EXCITED；高载(GPU≥70||CPU≥86，退 60/76)→BUSY；轻松(GPU<25&&CPU<25，退 35/35)→RELAX；否则 DEFAULT。候选态需连续 2s（离线 3s）且切后保底 2s。离线时小人也继续播（tick_sprite 去掉 !s_online）。
+- 编译通过并已烧 COM7（分区表+app+assets）；启动 alive（heap 21807KB internalDMA 68KB min30）。待打开 PC 页验证 "sprites ok: 6 groups, 72 frames" 及切换日志。

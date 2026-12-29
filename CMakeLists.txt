@@ -16,3 +16,8 @@ project(p4_desktop)
 #         target_link_libraries(${_lvgl_lib} PUBLIC esp_driver_ppa)
 #     endif()
 # endif()
+
+# ---- Q 版爱弥斯精灵包（6 套）烧到 assets 分区 @0xC20000（8MB，原 spiffs 位置）----
+# 包由 tools/build_sprites.py 生成；改了 assets/aemeath/*.gif 后重新生成并 idf.py flash。
+# 只更新精灵包：idf.py flash-assets 或 esptool write_flash 0xc20000 assets/aemeath_pack.bin
+esptool_py_flash_to_partition(flash assets "${CMAKE_SOURCE_DIR}/assets/aemeath_pack.bin")

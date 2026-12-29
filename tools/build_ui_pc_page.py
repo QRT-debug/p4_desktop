@@ -61,8 +61,12 @@ static lv_obj_t *s_dim;
 
 static EXT_RAM_BSS_ATTR uint16_t s_sprite_px[PCMON_SPRITE_W * PCMON_SPRITE_H];
 static lv_image_dsc_t s_sprite_dsc;
-static int  s_sprite_group = 0;   /* 0 idle / 1 busy */
+static int  s_sprite_group = PCMON_SPR_DEFAULT;  /* enum PCMON_SPR_* */
 static int  s_sprite_idx = 0;
+/* 精灵状态机（2026-12-30）：离线/告警/满载/高载/轻松/默认 六态 + 滞回 + 停留时间 */
+static int  s_spr_cand = -1;
+static uint32_t s_spr_cand_since = 0, s_spr_switch_ms = 0;
+static bool s_h_alert = false, s_h_overload = false, s_h_busy = false, s_h_relax = false;
 static bool s_online = false;
 static bool s_has_drawn = false;
 static uint32_t s_last_seq = 0;
@@ -289,13 +293,12 @@ static void apply_online_visual(bool online)
 static void sprite_decode_show(void)
 {
     if (!s_sprite_dsc.data) return;
-    const int ni = pcmon_sprites_idle_count();
-    const int nb = pcmon_sprites_busy_count();
-    const int base = s_sprite_group ? ni : 0;
-    const int cnt = s_sprite_group ? nb : ni;
+    if (s_sprite_group < 0 || s_sprite_group >= PCMON_SPR_GROUP_N) s_sprite_group = PCMON_SPR_DEFAULT;
+    const int cnt = pcmon_sprites_group_frames(s_sprite_group);
     if (cnt <= 0) return;
-    if (s_sprite_idx < 0 || s_sprite_idx >= cnt) s_sprite_idx = 0;
-    pcmon_sprites_decode(base + s_sprite_idx, (uint8_t *)s_sprite_px, (int)sizeof(s_sprite_px));
+    if (s_sprite_idx < 0) s_sprite_idx = 0;
+    s_sprite_idx %= cnt;
+    if (pcmon_sprites_decode(s_sprite_group, s_sprite_idx, (uint8_t *)s_sprite_px, (int)sizeof(s_sprite_px)) < 0) return;
     lv_obj_invalidate(s_sprite);
 }
 
@@ -527,16 +530,6 @@ static void pc_apply_disk(const pcmon_snapshot_t *d)
         lbl_put(s_lbl_dUsed, buf);
     }
 
-    /* 小人：按负载切 idle/busy */
-    {
-        const int busy = (s_gpu >= 70 || s_cpu >= 86) ? 1 : 0;
-        if (busy != s_sprite_group) {
-            s_sprite_group = busy;
-            s_sprite_idx = 0;
-            sprite_decode_show();
-        }
-    }
-
     paint_heart();
     paint_flame();
 }
@@ -555,6 +548,43 @@ static void pc_update_live(bool online, uint32_t age_ms)
         char hhmm[8];
         if (net_time_get_hhmm(hhmm, sizeof(hhmm))) lbl_put(s_lbl_clock, hhmm);
     }
+}
+
+/* 六态精灵状态机（每 250ms 评估一次）：
+ *  离线>3s → SLEEPY(张望打盹) > 告警→HAPPY(举手) > 满载≥(88/92)→EXCITED(兴奋举臂)
+ *  > 高载≥(70/86)→BUSY > 轻松<(25/25)→RELAX(眯眼开心) > 默认 DEFAULT(睁眼静看)
+ *  其余条件需连续满足 2s 才切；切后至少停留 2s；滞回见各阈值。 */
+static void sprite_state_tick(void)
+{
+    const uint32_t now = (uint32_t)lv_tick_get();
+    if (!s_h_overload) { if (s_gpu >= 88 || s_cpu >= 92) s_h_overload = true; }
+    else if (s_gpu < 80 && s_cpu < 84) s_h_overload = false;
+    if (!s_h_busy) { if (s_gpu >= 70 || s_cpu >= 86) s_h_busy = true; }
+    else if (s_gpu < 60 && s_cpu < 76) s_h_busy = false;
+    if (!s_h_relax) { if (s_gpu < 25 && s_cpu < 25) s_h_relax = true; }
+    else if (!(s_gpu < 35 && s_cpu < 35)) s_h_relax = false;
+    const bool alert_now = (s_cpuT >= 80 || s_gpuT >= 80 || s_mem >= 90.0f || s_diskC >= 90.0f || s_diskD >= 90.0f);
+    if (!s_h_alert) { if (alert_now) s_h_alert = true; }
+    else if (s_cpuT < 75 && s_gpuT < 75 && s_mem < 85.0f && s_diskC < 85.0f && s_diskD < 85.0f) s_h_alert = false;
+
+    int want = PCMON_SPR_DEFAULT;
+    if (!s_online) want = PCMON_SPR_SLEEPY;
+    else if (s_h_alert) want = PCMON_SPR_HAPPY;
+    else if (s_h_overload) want = PCMON_SPR_EXCITED;
+    else if (s_h_busy) want = PCMON_SPR_BUSY;
+    else if (s_h_relax) want = PCMON_SPR_RELAX;
+
+    if (want == s_sprite_group) { s_spr_cand = -1; return; }
+    if (want != s_spr_cand) { s_spr_cand = want; s_spr_cand_since = now; return; }
+    const uint32_t dwell = (want == PCMON_SPR_SLEEPY) ? 3000u : 2000u;
+    if (now - s_spr_cand_since < dwell || now - s_spr_switch_ms < 2000u) return;
+    s_sprite_group = want;
+    s_sprite_idx = 0;
+    s_spr_cand = -1;
+    s_spr_switch_ms = now;
+    sprite_decode_show();
+    ESP_LOGI("ui_pc", "sprite grp %d (gpu %d cpu %d cput %d gput %d mem %.0f dC %.0f dD %.0f online %d)",
+             want, s_gpu, s_cpu, s_cpuT, s_gpuT, (double)s_mem, (double)s_diskC, (double)s_diskD, (int)s_online);
 }
 
 static void tick_data_cb(lv_timer_t *t)
@@ -580,13 +610,14 @@ static void tick_data_cb(lv_timer_t *t)
         apply_online_visual(online);
     }
     pc_update_live(online, age);
+    sprite_state_tick();
 }
 
 static void tick_sprite_cb(lv_timer_t *t)
 {
     (void)t;
-    if (s_root == NULL || !s_online) return;
-    const int cnt = s_sprite_group ? pcmon_sprites_busy_count() : pcmon_sprites_idle_count();
+    if (s_root == NULL) return;   /* 离线也要动（SLEEPY 张望打盹） */
+    const int cnt = pcmon_sprites_group_frames(s_sprite_group);
     if (cnt <= 1) return;
     s_sprite_idx = (s_sprite_idx + 1) % cnt;
     sprite_decode_show();
@@ -649,10 +680,16 @@ static void page_build(void)
     s_sprite_dsc.header.stride = PCMON_SPRITE_W * 2;
     s_sprite_dsc.data_size = sizeof(s_sprite_px);
     s_sprite_dsc.data = (const uint8_t *)s_sprite_px;
-    s_sprite_group = 0;
+    s_sprite_group = PCMON_SPR_DEFAULT;
     s_sprite_idx = 0;
-    pcmon_sprites_init();
-    pcmon_sprites_decode(0, (uint8_t *)s_sprite_px, (int)sizeof(s_sprite_px));
+    s_spr_cand = -1;
+    s_spr_switch_ms = 0;
+    s_h_alert = s_h_overload = s_h_busy = s_h_relax = false;
+    if (!pcmon_sprites_init()) {
+        ESP_LOGE("ui_pc", "sprite assets init failed (assets partition missing?)");
+    } else if (pcmon_sprites_decode(s_sprite_group, 0, (uint8_t *)s_sprite_px, (int)sizeof(s_sprite_px)) < 0) {
+        ESP_LOGE("ui_pc", "sprite decode failed grp %d", s_sprite_group);
+    }
 
     /* 清空对象指针，避免上次残留 */
     s_lbl_cpuVal = s_lbl_gpuVal = s_lbl_memVal = NULL;
