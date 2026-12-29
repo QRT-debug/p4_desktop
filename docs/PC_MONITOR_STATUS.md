@@ -232,3 +232,10 @@
 - 根因：`paint_heart()` 与 `paint_flame()` 末尾各自 `lv_obj_invalidate + lv_refr_now(display)`；40ms 动画回调里两者连着跑 ⇒ 每拍同步刷新两次并阻塞定时器；再叠上每秒 1 次数据包（`pc_apply_data` 改一堆 label/样式再触发整帧）+ 精灵 100ms 帧 + 业务 250ms，刷新一挤，摆动就“顿一下”。另外动画时钟按回调次数 `+0.04s` 累加，被长帧推迟后相位落后 ⇒ 视觉冻结一拍。
 - 修：① 两个 paint 只 `lv_obj_invalidate`，去掉 `lv_refr_now`（由 LVGL 主循环把心形+火焰合并成一次刷新）；② 动画时间改用 `lv_tick_get()` 真实毫秒 `fmod 3600`，长帧后相位直接追上。
 - 模拟器截图模式仍正常（design/anim_fix_check.bmp，火焰区 5158 非底色像素）；固件 build 通过，未烧录。
+
+## 动画「顿一下」的真因与根治（2026-12-29 23:50）
+- 现象：板端 35fps 但每秒有一帧 render max ≈57ms（fps 里 max gap 79ms → worst 12fps）。
+- 定位（临时打点）：慢帧紧跟在 `slice 3 (MEM)` / `slice 4 (DISK)` 之后；MEM 一次改 32 个 DIMM 格 + 4 个边框 + 若干 label，DISK 改 16+16 个磁盘格 + label ⇒ 单帧 invalidate 次数 > `LV_INV_BUF_SIZE=32`（hardcode 在 lv_display_private.h）→ LVGL `lv_inv_area()` 溢出直接把整屏加入刷新（`tmp_area_p=&scr_area`）→ 整屏重绘 ~57ms。
+- 先做的两步（保留，仍有价值）：① paint_heart/paint_flame 去掉 lv_refr_now 合并刷新；② 动画时钟改 `lv_tick_get()` 真实毫秒；③ 1Hz 数据拆 5 片分摊到 40ms 拍（pc_apply_head/cpu/gpu/mem/disk，s_pend 快照）。
+- 根治：新增 `lbl_put/bg_put/border_put/text_color_put/x_put` —— 值/颜色没变就不调 setter（`strcmp` / `lv_color_eq` / `lv_obj_get_x`），只脏真正变化的格子。临时打点已全部移除。
+- 实测（最终固件，烧 COM7 只读监听）：render avg 4.1–4.5ms，**max 5.5–8.1ms**（原 avg 7.7 / max 57ms）；fps 35–37 稳定，max gap 45–48ms（原 79ms）；alive heap 21437KB internalDMA 68KB min 30KB。
