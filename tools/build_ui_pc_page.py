@@ -722,6 +722,7 @@ static void page_build(void)
     s_dim = NULL;
 
     build_heart();
+    build_col_tables();   /* ★ 2026-12-30 之前漏了这句：板端 s_smooth/s_rimcol 全 0 → 全退回 grad_v 对称渐变，跟 sim 不一样 */
     build_flame();
     build_ui();
 

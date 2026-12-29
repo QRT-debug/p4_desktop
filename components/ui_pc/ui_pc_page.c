@@ -302,12 +302,9 @@ static float s_rmax;
 static int s_force_cpu = -1;
 static int s_force_gpu = -1;
 
-static int is_star(int r, int c)
+static uint32_t axis_hex(int state)
 {
-    /* 17 行心形：星链整体下移一行（小星 r4 / r7 / r10 三格宽，r6 / r8 中轴） */
-    if (r == 4 || r == 7 || r == 10) return (c >= 7 && c <= 9);
-    if (r == 6 || r == 8) return (c == 8);
-    return 0;
+    return (state == 0) ? 0xeef9ff : (state == 1 ? 0xfff9ee : 0xfff2fa);
 }
 
 static void build_heart(void)
@@ -381,9 +378,7 @@ static void build_heart(void)
     for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) {
         if (!s_isOuter[r][c]) continue;
         int part;
-        if (is_star(r, c)) part = P_STAR;
-        else if (c == 8 && r >= 2 && r <= 10) part = P_SPINE;   /* 中轴点线只到 r10：P_SPINE 奇数行是 50% 透明，r11 会成灰块（原注释同理），r11/r12 归 core/RIM */
-        else if (!s_all4[r][c]) part = P_RIM;
+        if (!s_all4[r][c]) part = P_RIM;
         else if (s_white[r][c]) part = P_INNER;
         else part = P_CORE;
         s_hcells[s_hcell_n].r = (uint8_t)r;
@@ -446,21 +441,225 @@ static uint32_t grad_v(const uint32_t *stops, int n, float v)
     return mixc(stops[i], stops[i + 1], f - (float)i);
 }
 
-static const uint32_t NORM_CORE[6]  = { 0xfdeef3, 0xf3d5e8, 0xacc7ee, 0x4fafea, 0x1294e6, 0x0c7ed9 };
-static const uint32_t FULL_CORE[5]  = { 0xfff6ec, 0xf9cdd9, 0xf6abc6, 0xf3b2cc, 0xe8a6c3 };
-static const uint32_t AFTER_CORE[6] = { 0xdab7e6, 0xd47fc9, 0xdb54ad, 0xdd3f90, 0xd6377f, 0xc22f6d };
+static const uint32_t NORM_CORE[6]  = { 0xfbeef2, 0xf4d4e2, 0xe4c5e6, 0x9fc2ec, 0x3aa9e8, 0x0587e0 };
+static const uint32_t FULL_CORE[6]  = { 0xfceee8, 0xf9dadb, 0xf9c9d5, 0xf5aeca, 0xef94bd, 0xdd7fa9 };
+static const uint32_t AFTER_CORE[7] = { 0xbfa6e2, 0xc094dc, 0xcd74cf, 0xde5bb8, 0xe4499f, 0xd93c84, 0xc22c6a };
+
+static float clampf01(float x)
+{
+    return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
+}
+
+/* ★ 2026-12-30 逐格取色表（三态，按原图 17×17 格网采样）：[state][r][c]，0 = 无采样，退回渐变兜底 */
+static const uint32_t REF_COL[3][17][17] = {
+  {  /* state 0 */
+    { 0x000000, 0x000000, 0x000000, 0x1ed8ed, 0x978fce, 0x18dfed, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x25d2ed, 0x33e2ee, 0x8e93c1, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x4ac0ec, 0xf6e5e9, 0xf7e3e9, 0xf6e5ea, 0x978cbe, 0x000000, 0x000000, 0x000000, 0x2be1ee, 0xf6dde5, 0xf7dde3, 0xf7e4e8, 0x59bcec, 0x000000, 0x000000 },
+    { 0x000000, 0x1de0ed, 0xf4e2e8, 0xf4d8e3, 0xf7dae3, 0xf6dde6, 0xf5dee8, 0x77ecf1, 0x000000, 0x77cfef, 0xf7d2de, 0xf7cfdb, 0xf7d0d7, 0xf7dae1, 0xf6e4e9, 0xabf3f2, 0x000000 },
+    { 0x2cd3ed, 0xcff0f1, 0xf4d8e4, 0xf3d0dd, 0xf6cce4, 0xf4c9df, 0xf3c8e1, 0xf2c6e2, 0x6ce7f1, 0xf3c7e4, 0xf3c6e2, 0xf4c9e1, 0xf4cae0, 0xf6d3dc, 0xf5dae5, 0xdcf0f1, 0xb8f4f2 },
+    { 0x61eaf0, 0xb3eaef, 0xa4e4ee, 0xeecce4, 0xebcfe7, 0xeccae6, 0xe6c5e8, 0xe9c4e7, 0xecc0e6, 0xebc0e7, 0xedc3e5, 0xefc6e5, 0xeacae7, 0xe9cce4, 0xa7d9eb, 0x9de9ef, 0xb1eef2 },
+    { 0x000000, 0x86e6ef, 0x86e4ef, 0xacd5ec, 0xd5d0e9, 0xddcce9, 0xdec2e8, 0xcec3ea, 0xdbbce8, 0xd6bce8, 0xd5c2e9, 0xd8c7e9, 0xc7c7e9, 0xaacdeb, 0x65d8eb, 0x94e6ee, 0x48d2e3 },
+    { 0x000000, 0x000000, 0x71e0ed, 0x54d7ec, 0x76d1ed, 0x9dc9eb, 0x8ac4ec, 0x97bfec, 0xa9b9eb, 0x90baec, 0x78b9eb, 0x7dc8ec, 0x5ac0ea, 0x5fc9ea, 0x35d3ea, 0x57eaf0, 0x000000 },
+    { 0x000000, 0x000000, 0xabe9ef, 0x4be0eb, 0x15c3e8, 0x0fbce7, 0x28b6e9, 0x47b3e9, 0x86b2eb, 0x2aa1e7, 0x16ade6, 0x08b9e7, 0x0eb7e6, 0x06c7e7, 0x63edf0, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x6eeef1, 0x1ecaea, 0x02ade7, 0x02a2e6, 0x429de8, 0x8ebbec, 0x2899e6, 0x019ee6, 0x02ace6, 0x04b3e6, 0x4bd7e6, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x78d3ee, 0x02ace7, 0x0197e5, 0x0d8ee4, 0x679be9, 0x0e88e3, 0x0293e5, 0x00a1e6, 0x79e2f1, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x7cceed, 0x0595e5, 0x197ae3, 0x6aaceb, 0x1282e4, 0x0489e4, 0x26e4ef, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x58baec, 0x0983e3, 0x228de6, 0x037be2, 0x13b3ea, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x0291e5, 0x0783e3, 0x0496e8, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x03a1e9, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x40c2e9, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x4accee, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x72e7f0, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+  },
+  {  /* state 1 */
+    { 0x000000, 0x000000, 0x000000, 0xdae1b1, 0xe7e0e5, 0xddbbcc, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xdde9be, 0xf6dfd8, 0xe4d0b9, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0xf4e2dd, 0xf6e4e0, 0xfae1df, 0xf5e5e2, 0xdfbce8, 0x000000, 0x000000, 0x000000, 0xf5d1cf, 0xf7cfcc, 0xf8cfcb, 0xf6e1e0, 0xf3e3df, 0x000000, 0x000000 },
+    { 0x000000, 0xeaeda3, 0xf7e2e0, 0xfadedc, 0xfadfdf, 0xfadcdc, 0xf6e1de, 0xe6cce3, 0x000000, 0xf7c5c8, 0xf7c5c8, 0xf7c8c8, 0xf8d8e0, 0xfadede, 0xf7e4e1, 0xede8db, 0x000000 },
+    { 0xdab6c8, 0xf4e5e0, 0xfadddc, 0xfadbdf, 0xfbe1e7, 0xfad9dd, 0xf9d6da, 0xf8d6d8, 0xeac1e7, 0xf6b7c1, 0xf5bac3, 0xf6d5e7, 0xfbdfe0, 0xfadcdf, 0xfadede, 0xf4e6e2, 0xd9b6c8 },
+    { 0xf4dea3, 0xf5e4e0, 0xf9dadc, 0xf9d9e2, 0xf9d2da, 0xfad2dc, 0xf7d2d8, 0xf8cbd4, 0xf7bdcd, 0xf599c0, 0xf8c4d7, 0xf8cbd8, 0xf7d1db, 0xf9dadf, 0xfad9dc, 0xfce2e0, 0xefd8e5 },
+    { 0x000000, 0xeeefb3, 0xf9d7dc, 0xf8cbd8, 0xf7cad5, 0xf7c8d4, 0xf8bfd2, 0xf9b8cd, 0xfbc0c7, 0xf5a3ca, 0xf7afcd, 0xf7b4d0, 0xf7c2d3, 0xf6c9d4, 0xf8d3da, 0xf7e1e1, 0xd7b3c8 },
+    { 0x000000, 0x000000, 0xf7d1d7, 0xf8c7d4, 0xf9bbd2, 0xf8bdd1, 0xf9b8d1, 0xf7adca, 0xfbc1d3, 0xf6a2ca, 0xf7a4cd, 0xf6aacc, 0xf8adcf, 0xf8b7d3, 0xe7c6ee, 0xd6b5c8, 0x000000 },
+    { 0x000000, 0x000000, 0xe5f1a4, 0xf7c9d6, 0xf8b2cd, 0xf7b8ce, 0xf7afcb, 0xf5a0c6, 0xf8b7d7, 0xf59cca, 0xf395c8, 0xf59acb, 0xf6bfc0, 0xf7a7cc, 0xe2c2d0, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0xe7f1a7, 0xf5b5ca, 0xf6abc8, 0xf5a6c5, 0xf3b5d1, 0xfbdde5, 0xf6abd1, 0xf293c7, 0xf294c7, 0xf2b0d7, 0xd9b5cb, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0xf3f29b, 0xf2adc6, 0xf29bbf, 0xf2a3bd, 0xfad2dc, 0xf197bf, 0xee90be, 0xec9abf, 0xdab6cc, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf5f099, 0xec9bbd, 0xea9edd, 0xf6bfcf, 0xef9ebf, 0xeb91b6, 0xeb99c2, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf4ef99, 0xe39cc4, 0xf8c5d6, 0xe38bb7, 0xe699c1, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf8ef94, 0xf19cbc, 0xe1acbb, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf8ea9a, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf3b2cc, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xf2bad3, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xfdabd6, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+  },
+  {  /* state 2 */
+    { 0x000000, 0x000000, 0x000000, 0xc492a6, 0xf4dae6, 0xe6d8e6, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xbb92a1, 0x63c7dc, 0xb992a2, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0xcf94bb, 0xdad2e5, 0xcdc7e4, 0xd6cde6, 0xecd7e7, 0x000000, 0x000000, 0x000000, 0xeca0ce, 0xe3b8e4, 0xdab8dc, 0xdebde0, 0xd9d1e6, 0x000000, 0x000000 },
+    { 0x000000, 0xc192a8, 0xded1e6, 0xb7b7e5, 0xb1b1df, 0xbec0e8, 0xc8bede, 0xe5cae4, 0x000000, 0xc397ab, 0xdeb6de, 0xde8ee0, 0xe39de1, 0xdb93df, 0xdeafde, 0xe3cee4, 0x000000 },
+    { 0xbd90a4, 0xfda2ed, 0xc6bddf, 0xaeade5, 0xa395d4, 0x9e93d8, 0xb5afdd, 0xbbaedb, 0xf899eb, 0xdf8ad9, 0xdb7ed5, 0xe690dc, 0xe072d5, 0xe079d8, 0xda98da, 0xdfc3df, 0xded0e2 },
+    { 0xf68ee9, 0xd6cde5, 0xbab2e1, 0xbaa3e3, 0xa98fd7, 0xac90c8, 0xc39ad0, 0xc497d4, 0xc86fcd, 0xc460b6, 0xdd6ddf, 0xc367bd, 0xdd64d0, 0xca79c5, 0xe799df, 0xdba9d8, 0xe2c3e4 },
+    { 0x000000, 0xcec8e5, 0xcabce6, 0xbfa5dd, 0xba9ee0, 0xcba9d1, 0xd8aed4, 0xd39ec3, 0xe881c7, 0xd75ac1, 0xdd5bc8, 0xe087db, 0xdb72d6, 0xd16fcb, 0xdf82d7, 0xe59ae0, 0xdec6d3 },
+    { 0x000000, 0x000000, 0xfa91ec, 0xcaaedd, 0xcba7d7, 0xd7b3be, 0xe1c4cc, 0xe0a5c1, 0xe978c0, 0xe15bc8, 0xe76dc9, 0xc974c4, 0xe186d7, 0xcb7fc0, 0xcc92d1, 0xdeaedf, 0x000000 },
+    { 0x000000, 0x000000, 0xf494e7, 0xd0bfdc, 0xdaa7d0, 0xcc9bb9, 0xe897c2, 0xe37bab, 0xe361b1, 0xda4aa4, 0xe645b0, 0xbc74cb, 0xdb6bbb, 0xd56dc5, 0xcca9d1, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0xe79ce9, 0xdd9deb, 0xcd86aa, 0xe586b2, 0xf8bcc8, 0xfdd6de, 0xf9b9bd, 0xe94d9d, 0xda5ca0, 0xdf55b9, 0xd594c9, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0xb8cbef, 0xda9fc2, 0xe06e98, 0xd4346d, 0xe44db6, 0xf68c93, 0xd93376, 0xcb83ae, 0xd487bd, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xd5b5c7, 0xe396ba, 0xcb3465, 0xf26a7d, 0xf4636a, 0xd769a8, 0xdc82c0, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xd1b0c4, 0xc2809e, 0xd82f79, 0xd22667, 0xd64e85, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xc58faa, 0xd36590, 0xca4a74, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x5496e4, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xb493d0, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xd7b1c3, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+    { 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xd6b5c7, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000 },
+  },
+};
+
+/* ★ 2026-12-30：REF_COL 直接逐格上屏太生硬（相邻格跳变），且边缘格取到了原图边缘的亮色。
+ *   1) 核心色三态各做 2 遍 3x3 邻域加权平滑，再混 30% 原采样保住局部泛白高光；
+ *   2) 边缘（P_RIM）/尾针（P_STEM）不取表：改用邻接的核心格平滑色，逐轮向外扩散
+ *      （即回到"边缘沿用邻格颜色"的规则）。 */
+static uint32_t s_smooth[3][17][17];
+static uint32_t s_rimcol[3][17][17];
+
+static int cell_is_rim(int r, int c)
+{
+    return r >= 0 && r < 18 && c >= 0 && c < 17 && s_isOuter[r][c] && !s_all4[r][c];
+}
+
+static int cell_is_stem(int r, int c)
+{
+    return r >= 13 && r <= 16 && c == 8;   /* 与 build_heart 的尾针一致 */
+}
+
+static void build_col_tables(void)
+{
+    static uint32_t a[17][17], b[17][17];
+    for (int s = 0; s < 3; s++) {
+        for (int r = 0; r < 17; r++) for (int c = 0; c < 17; c++) a[r][c] = REF_COL[s][r][c];
+        for (int it = 0; it < 2; it++) {
+            for (int r = 0; r < 17; r++) for (int c = 0; c < 17; c++) {
+                if (!a[r][c]) { b[r][c] = 0; continue; }
+                uint32_t sr = 0, sg = 0, sb = 0; int w = 0;
+                for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
+                    const int rr = r + dr, cc = c + dc;
+                    if (rr < 0 || rr > 16 || cc < 0 || cc > 16) continue;
+                    const uint32_t h = a[rr][cc];
+                    if (!h) continue;
+                    const int wt = (dr == 0 && dc == 0) ? 4 : ((dr == 0 || dc == 0) ? 2 : 1);
+                    sr += ((h >> 16) & 255u) * (uint32_t)wt;
+                    sg += ((h >> 8) & 255u) * (uint32_t)wt;
+                    sb += (h & 255u) * (uint32_t)wt;
+                    w += wt;
+                }
+                b[r][c] = ((sr / (uint32_t)w) << 16) | ((sg / (uint32_t)w) << 8) | (sb / (uint32_t)w);
+            }
+            memcpy(a, b, sizeof(a));
+        }
+        for (int r = 0; r < 17; r++) for (int c = 0; c < 17; c++) {
+            const uint32_t ref = REF_COL[s][r][c];
+            uint32_t h = ref ? mixc(a[r][c], ref, 0.30f) : 0;
+            if (h && s == 1) {
+                /* ★ 2026-12-30 三次调：上一版把亮端提白，顶部出现纯白块、和白线/波纹心分不清（用户：有的地方太亮）。
+                 *   改为"亮端保持原采样（f7 浅粉，不推到白），只把暗端往下拉 1.5 倍"：
+                 *   lum 219 不动，lum 182 → 163，跨度 ~56，最亮仍是浅粉，抢不过白线心（0xeef9ff）。 */
+                float rr = (float)((h >> 16) & 255u), gg = (float)((h >> 8) & 255u), bb = (float)(h & 255u);
+                const float lum = 0.299f * rr + 0.587f * gg + 0.114f * bb;
+                float tl = lum;
+                if (lum < 219.0f) {
+                    tl = 219.0f - (219.0f - lum) * 1.5f;
+                    if (tl < 150.0f) tl = 150.0f;
+                }
+                const float k = tl / (lum > 1.0f ? lum : 1.0f);
+                rr *= k; gg *= k; bb *= k;
+                if (rr > 255.0f) rr = 255.0f;
+                if (gg > 255.0f) gg = 255.0f;
+                if (bb > 255.0f) bb = 255.0f;
+                h = ((uint32_t)(rr + 0.5f) << 16) | ((uint32_t)(gg + 0.5f) << 8) | (uint32_t)(bb + 0.5f);
+            }
+            s_smooth[s][r][c] = h;
+            s_rimcol[s][r][c] = 0;
+        }
+        /* 边缘/尾针：从核心格向外逐轮扩散，取邻格（核心平滑色 / 已定色的外圈格）平均 */
+        for (int pass = 0; pass < 8; pass++) {   /* 尾针离核心 4 步，留足轮数（原来 4 轮没传到最底一格，导致它 fallback 回表里的亮青采样） */
+            uint32_t tmp[17][17];
+            memcpy(tmp, s_rimcol[s], sizeof(tmp));
+            for (int r = 0; r < 17; r++) for (int c = 0; c < 17; c++) {
+                if (tmp[r][c]) continue;
+                if (!cell_is_rim(r, c) && !cell_is_stem(r, c)) continue;
+                uint32_t sr = 0, sg = 0, sb = 0; int w = 0;
+                for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
+                    const int rr = r + dr, cc = c + dc;
+                    if (rr < 0 || rr > 16 || cc < 0 || cc > 16) continue;
+                    uint32_t h = 0;
+                    if (s_isOuter[rr][cc] && s_all4[rr][cc]) h = s_smooth[s][rr][cc];  /* 核心/内线格 */
+                    else if (tmp[rr][cc]) h = tmp[rr][cc];                            /* 已定色的外圈格 */
+                    if (!h) continue;
+                    sr += (h >> 16) & 255u; sg += (h >> 8) & 255u; sb += h & 255u;
+                    w++;
+                }
+                if (w) s_rimcol[s][r][c] = ((sr / (uint32_t)w) << 16) | ((sg / (uint32_t)w) << 8) | (sb / (uint32_t)w);
+            }
+        }
+    }
+}
 
 static uint32_t core_col(int state, int r, int c)
 {
-    const float v = (float)r / 12.0f;
-    if (state == 0) return grad_v(NORM_CORE, 6, v);
-    if (state == 1) return grad_v(FULL_CORE, 5, v);
-    uint32_t col = grad_v(AFTER_CORE, 6, v);
-    if (r <= 5 && c <= 7) {   /* 开大后：左上泛淡蓝紫 */
-        const float k = ((float)(6 - r) / 6.0f) * ((float)(8 - c) / 8.0f) * 0.55f;
-        col = mixc(col, 0xb9bfe9, k);
+    if (r >= 0 && r < 17 && c >= 0 && c < 17) {
+        const uint32_t h = s_smooth[state][r][c];
+        if (h) return h;
     }
-    return col;
+    const float v = clampf01((float)r / 14.0f);
+    if (state == 0) return grad_v(NORM_CORE, 6, v);
+    if (state == 1) return grad_v(FULL_CORE, 6, v);
+    return grad_v(AFTER_CORE, 7, v);
+}
+
+static uint32_t rim_col(int state, int r, int c)
+{
+    if (r >= 0 && r < 17 && c >= 0 && c < 17) {
+        const uint32_t h = s_rimcol[state][r][c];
+        if (h) return h;
+    }
+    return core_col(state, r, c);
+}
+
+/* 中轴星链（已按参考图逐像素核准的独立版移植）：
+ * 顶部小星（独立）→ 小菱形+小星（中间留 1px 点状微连）→ 大菱形星 + 中星（细颈连续）
+ * → 断口 → 底部瘦长凹菱形（四角尖、腰细，一体带长尾）。
+ * 画在心形格子之上；坐标 cx=75 为 c8 块中心，oy=26 对齐 r4 顶部小星。 */
+static void axis_rows(int cx, int y0, const uint8_t *w, int n, uint32_t hex)
+{
+    for (int i = 0; i < n; i++) {
+        fill_rect565(s_heart_buf, HEART_W, HEART_H, cx - (int)w[i] / 2, y0 + i, w[i], 1, hex);
+    }
+}
+
+static void draw_axis(int state)
+{
+    /* ★ 2026-12-30 按参考图（00-40-07，心形 150x155）实测比例校正：星中心位置不变，只改胖瘦 */
+    static const uint8_t n0[]   = {1,2,3,5,5,3,2,1};                 /* 8 行 宽5（原 5 行） */
+    static const uint8_t n1[]   = {1,2,3,4,6,6,4,3,2,1};             /* 10 行 宽6（原 7 行） */
+    static const uint8_t n2[]   = {1,2,3,5,7,5,3,2,1};               /* 9 行（原 11 行） */
+    static const uint8_t n3[]   = {2,2,3,3,4,4,5,7,10,14,10,7,5,4,4,3,3,2,2};   /* 19 行 宽14（原 16） */
+    static const uint8_t n4[]   = {2,3,5,9,5,3,2};                   /* 7 行 宽9（原 11 行 宽10） */
+    static const uint8_t slim[] = {1,1,1,1,2,2,3,5,3,2,2,1,1,1,1};   /* 15 行 宽5（原 8） */
+    const uint32_t col = axis_hex(state);
+    const int cx = 75;
+    /* 纵向收紧：节点中心对齐参考图实测行位置（r4/r6/r7/r9/r10-11/r11-12），
+     * 底部瘦长菱形上移、缩短，粗身停在尖尖上方，只留细尾探入 */
+    axis_rows(cx, 34, n0, 8, col);        /* center y=37.5 顶部小星（独立） */
+    axis_rows(cx, 44, n1, 10, col);       /* center y=48.5 小菱形 */
+    axis_rows(cx, 55, n2, 9, col);        /* center y=59   第 3 颗星（9 行） */
+    /* 左角：3 行小三角（第58/60行 +1px=72，第59行 +1px=71 → 总宽 8），右角不加尖 */
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx - 3, 58, 1, 1, col);
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx - 4, 59, 1, 1, col);
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx - 3, 60, 1, 1, col);
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx, 54, 1, 1, col);   /* n1-n2 微连小点（微断） */
+    axis_rows(cx, 66, n3, 19, col);       /* center y=75   大菱形星（宽14） */
+    axis_rows(cx, 85, n4, 7, col);        /* center y=88   中星（7 行 宽9） */
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx - 1, 82, 2, 4, col); /* 大星→中星 连续细颈 */
+    axis_rows(cx, 97, slim, 15, col);     /* center y=104 r11 底部瘦长凹菱形（上下角缩短） */
+    /* 星心提亮 */
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx, 75, 1, 1, 0xffffff);
+    fill_rect565(s_heart_buf, HEART_W, HEART_H, cx, 104, 1, 1, 0xffffff);
 }
 
 static void paint_heart(void)
@@ -470,14 +669,16 @@ static void paint_heart(void)
     for (int i = 0; i < HEART_W * HEART_H; i++) s_heart_buf[i] = to565(C_PANEL);
 
     const int state = (s_cpu >= 82) ? 2 : (s_cpu >= 45 ? 1 : 0);
-    int lit = (int)lroundf((float)s_cpu / 100.0f * (float)s_core_n);
+    /* ★ 2026-12-30：能量充满（state1）/ 开大后（state2）整颗心点亮（原图 45-33、46-28 整颗都亮着）；
+     *   只有常态（state0）保留按负载由下往上逐格点亮。否则中载时上半块是暗紫底，整体观感偏暗、渐变也看不出来。 */
+    int lit = (state >= 1) ? s_core_n : (int)lroundf((float)s_cpu / 100.0f * (float)s_core_n);
     for (int i = 0; i < s_hcell_n; i++) {
         const int r = s_hcells[i].r, c = s_hcells[i].c, part = s_hcells[i].part;
         const float rf = (float)r / 12.0f;
         uint32_t hex = 0;
         if (part == P_RIM || part == P_STEM) {
-            /* ★ 2026-12-30：边缘不再单独描边色，直接沿用相邻格子的渐变（核心色场） */
-            hex = core_col(state, r, c);
+            /* 边缘不单独取色/不描边：沿用邻接核心格的平滑色（rim_col） */
+            hex = rim_col(state, r, c);
         } else if (part == P_INNER) {
             if (state == 0) {
                 hex = 0xeef9ff;               /* 常态：内层白线常亮（淡青白） */
@@ -492,14 +693,6 @@ static void paint_heart(void)
                                        : mixc(C_PANEL, 0xc84fb0, 0.20f);
                 }
             }
-        } else if (part == P_SPINE) {
-            /* ★ 2026-12-30：中轴不再按奇偶行做半透明（旧写法奇数行 50% 混底色 → 灰块）；
-             *   一律实色，与星链同系亮色，不留灰格 */
-            hex = (state == 0) ? 0xeef9ff : (state == 1 ? 0xfff9ee : 0xfff2fa);
-        } else if (part == P_STAR) {
-            const uint32_t base = (state == 0) ? 0xe8f8ff : (state == 1 ? 0xfff9ec : 0xfff0f8);
-            if (r == 7 && c == 8) hex = mixc(base, 0xffffff, 0.32f);
-            else hex = mixc(base, C_PANEL, 0.08f);
         } else { /* core */
             const int idx = s_hcells[i].coreIdx;
             if (idx >= 0 && idx < lit) {
@@ -514,6 +707,7 @@ static void paint_heart(void)
         }
         fill_rect565(s_heart_buf, HEART_W, HEART_H, c * 9, r * 9, 7, 7, hex);
     }
+    draw_axis(state);
     /* ---- 动效：外圈两白点从上方出发沿轮廓下到底部会合；中/高负载时内层白线心形由内向外扩散 ---- */
     {
         const float Td = (state == 0) ? 4.0f : (state == 1 ? 2.0f : 1.0f);
@@ -537,7 +731,7 @@ static void paint_heart(void)
         }
         if (state >= 1) {
             /* 内层白线心形即扩散本体：波前按【格子】由内向外走，到外轮廓边缘消失后重来 */
-            const float Tp = (state == 1) ? 2.8f : 1.4f;
+            const float Tp = (state == 1) ? 1.8f : 0.9f;   /* ★ 2026-12-30 加快：中 2.8→1.8s，高 1.4→0.9s */
             const float q = fmodf(s_anim_t / Tp, 1.0f);
             const float R = q * s_rmax;
             const float bw = 1.35f;
@@ -1577,6 +1771,7 @@ static void page_build(void)
     s_dim = NULL;
 
     build_heart();
+    build_col_tables();   /* ★ 2026-12-30 之前漏了这句：板端 s_smooth/s_rimcol 全 0 → 全退回 grad_v 对称渐变，跟 sim 不一样 */
     build_flame();
     build_ui();
 
