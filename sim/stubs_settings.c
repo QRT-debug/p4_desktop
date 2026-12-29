@@ -7,7 +7,9 @@
 
 uint8_t board_audio_get_volume(void) { return 65; }
 void    board_audio_set_volume(uint8_t pct) { (void)pct; }
-void    board_backlight_set(uint8_t pct) { (void)pct; }
+static uint8_t s_bl_pct = 100;   /* 板子上电由 board_backlight_on() 设 100，模拟器保持同一起点 */
+void    board_backlight_set(uint8_t pct) { if (pct > 100) pct = 100; s_bl_pct = pct; }
+uint8_t board_backlight_get(void) { return s_bl_pct; }
 
 esp_err_t_sim sim_lv_lock(int timeout_ms) { (void)timeout_ms; return 0; }
 void          sim_lv_unlock(void) {}

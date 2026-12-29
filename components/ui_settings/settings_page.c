@@ -36,6 +36,7 @@ static lv_obj_t *s_root   = NULL;
 static lv_obj_t *s_vol_sl = NULL;
 static lv_obj_t *s_vol_l  = NULL;
 static lv_obj_t *s_bri_l  = NULL;
+static lv_obj_t *s_bri_sl = NULL;
 static lv_obj_t *s_wifi_l = NULL;
 static lv_obj_t *s_ip_l   = NULL;
 static lv_obj_t *s_dev_mem = NULL;
@@ -345,7 +346,14 @@ static void page_build(void)
         lv_obj_t *sl = lv_slider_create(g);
         lv_obj_set_size(sl, 330, 8);
         lv_slider_set_range(sl, 10, 100);
-        lv_slider_set_value(sl, 80, LV_ANIM_OFF);
+        {
+            /* ★ 2026-12-29 修：原来写死 80 —— 但开机 board_backlight_on() 是 100、用户改过之后也不是 80，
+             *   重进设置页滑条/数值就跳回 80（和实际背光不符）。改为读板级单一数据源。 */
+            int bv = (int)board_backlight_get();
+            if (bv < 10) bv = 10;
+            if (bv > 100) bv = 100;
+            lv_slider_set_value(sl, bv, LV_ANIM_OFF);
+        }
         lv_obj_set_style_bg_color(sl, C_LINE, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_radius(sl, 4, LV_PART_MAIN);
@@ -356,7 +364,15 @@ static void page_build(void)
         lv_obj_add_event_cb(sl, on_bri_changed, LV_EVENT_VALUE_CHANGED, NULL);
 
         s_bri_l = lv_label_create(g);
-        lv_label_set_text(s_bri_l, "80");
+        {
+            char b[8];
+            int bv = (int)board_backlight_get();
+            if (bv < 10) bv = 10;
+            if (bv > 100) bv = 100;
+            snprintf(b, sizeof(b), "%d", bv);
+            lv_label_set_text(s_bri_l, b);
+        }
+        s_bri_sl = sl;
         lv_obj_set_style_text_font(s_bri_l, &settings_18, 0);
         lv_obj_set_style_text_color(s_bri_l, C_SUB, 0);
         lv_obj_set_width(s_bri_l, 40);
@@ -448,7 +464,7 @@ static void page_destroy(void)
     if (s_root == NULL) { return; }
     lv_obj_delete(s_root);
     s_root = NULL;
-    s_vol_sl = s_vol_l = s_bri_l = s_wifi_l = s_ip_l = s_dev_mem = s_dev_up = NULL;
+    s_vol_sl = s_vol_l = s_bri_l = s_bri_sl = s_wifi_l = s_ip_l = s_dev_mem = s_dev_up = NULL;
     ESP_LOGI(TAG, "settings page hidden");
 }
 
@@ -467,6 +483,14 @@ void settings_page_refresh(void)
 {
     if (s_root == NULL) { return; }
     if (esp_lv_adapter_lock(-1) != ESP_OK) { return; }
+    /* ★ 亮度也每次从板级读回（别的地方改了背光、或滑条被拖过之后重进页面都以它为准） */
+    {
+        int bv = (int)board_backlight_get();
+        if (bv < 10) bv = 10;
+        if (bv > 100) bv = 100;
+        if (s_bri_sl) { lv_slider_set_value(s_bri_sl, bv, LV_ANIM_OFF); }
+        if (s_bri_l) { char b[8]; snprintf(b, sizeof(b), "%d", bv); lv_label_set_text(s_bri_l, b); }
+    }
     if (s_wifi_l) { lv_label_set_text(s_wifi_l, net_wifi_state_text(net_wifi_state())); }
 
     if (s_ip_l) {

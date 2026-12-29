@@ -12,6 +12,7 @@ extern "C" {
 uint8_t board_audio_get_volume(void);
 void    board_audio_set_volume(uint8_t pct);
 void    board_backlight_set(uint8_t pct);
+uint8_t board_backlight_get(void);
 
 /* --- lvgl adapter 锁 --- */
 typedef int esp_err_t_sim;

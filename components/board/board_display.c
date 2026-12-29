@@ -37,6 +37,7 @@ static esp_ldo_channel_handle_t s_phy_pwr = NULL;
 static esp_lcd_panel_handle_t   s_panel   = NULL;
 static esp_lcd_panel_io_handle_t s_io     = NULL;
 static lv_display_t            *s_disp    = NULL;
+static uint8_t                  s_bl_pct  = 0;      /* 当前背光百分比：单一数据源（设置页滑条/数值都读这里） */
 
 /* ---------------- 背光 ---------------- */
 
@@ -70,7 +71,13 @@ esp_err_t board_backlight_set(uint8_t percent)
     uint32_t duty = (uint32_t)BL_LEDC_DUTY_MAX * percent / 100;
     ESP_RETURN_ON_ERROR(ledc_set_duty(LEDC_LOW_SPEED_MODE, BL_LEDC_CH, duty), TAG, "set duty");
     ESP_RETURN_ON_ERROR(ledc_update_duty(LEDC_LOW_SPEED_MODE, BL_LEDC_CH), TAG, "update duty");
+    s_bl_pct = percent;   /* 成功才记 */
     return ESP_OK;
+}
+
+uint8_t board_backlight_get(void)
+{
+    return s_bl_pct;      /* ★ 单一数据源：设置页不要自己存值/写死 80 */
 }
 
 esp_err_t board_backlight_on(void)  { return board_backlight_set(100); }
