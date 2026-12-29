@@ -33,9 +33,9 @@ rep("static uint16_t s_bg_buf[W * H];",
 rep("static uint16_t s_baycut_buf[2][2][BAY_CUT * BAY_CUT];",
     "static EXT_RAM_BSS_ATTR uint16_t s_baycut_buf[2][2][BAY_CUT * BAY_CUT];")
 # small static buffers -> PSRAM as well (keep internal DMA RAM free for SD MSC)
-rep("static uint32_t s_outer[14];", "static EXT_RAM_BSS_ATTR uint32_t s_outer[14];")
-rep("static int s_white[14][17];", "static EXT_RAM_BSS_ATTR int s_white[14][17];")
-rep("static int s_isOuter[14][17], s_all4[14][17];", "static EXT_RAM_BSS_ATTR int s_isOuter[14][17], s_all4[14][17];")
+rep("static uint32_t s_outer[18];", "static EXT_RAM_BSS_ATTR uint32_t s_outer[18];")
+rep("static int s_white[18][17];", "static EXT_RAM_BSS_ATTR int s_white[18][17];")
+rep("static int s_isOuter[18][17], s_all4[18][17];", "static EXT_RAM_BSS_ATTR int s_isOuter[18][17], s_all4[18][17];")
 rep("static hcell_t s_hcells[220];", "static EXT_RAM_BSS_ATTR hcell_t s_hcells[220];")
 rep("static uint8_t s_fl_r[90], s_fl_c[90];", "static EXT_RAM_BSS_ATTR uint8_t s_fl_r[90], s_fl_c[90];")
 rep("        static uint16_t star_buf[26 * 26];", "        static EXT_RAM_BSS_ATTR uint16_t star_buf[26 * 26];")

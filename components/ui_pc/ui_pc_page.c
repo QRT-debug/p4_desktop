@@ -281,12 +281,12 @@ static void page_destroy(void);
 /* ============================ 心形声痕（17x15 像素格，7px+2gap） ============================ */
 
 #define HEART_W 151
-#define HEART_H 133
+#define HEART_H 151
 static lv_obj_t *s_heart_cv;
 static EXT_RAM_BSS_ATTR uint16_t s_heart_buf[HEART_W * HEART_H];
-static EXT_RAM_BSS_ATTR uint32_t s_outer[14];
-static EXT_RAM_BSS_ATTR int s_white[14][17];
-static EXT_RAM_BSS_ATTR int s_isOuter[14][17], s_all4[14][17];
+static EXT_RAM_BSS_ATTR uint32_t s_outer[18];
+static EXT_RAM_BSS_ATTR int s_white[18][17];
+static EXT_RAM_BSS_ATTR int s_isOuter[18][17], s_all4[18][17];
 
 enum { P_RIM, P_INNER, P_SPINE, P_STAR, P_STEM, P_CORE };
 typedef struct { uint8_t r, c, part; int16_t coreIdx; } hcell_t;
@@ -304,41 +304,42 @@ static int s_force_gpu = -1;
 
 static int is_star(int r, int c)
 {
-    if (r == 3 || r == 9) return (c >= 7 && c <= 9);
-    if (r == 6) return (c >= 7 && c <= 9);
-    if (r == 5 || r == 7) return (c == 8);
+    /* 17 行心形：星链整体下移一行（小星 r4 / r7 / r10 三格宽，r6 / r8 中轴） */
+    if (r == 4 || r == 7 || r == 10) return (c >= 7 && c <= 9);
+    if (r == 6 || r == 8) return (c == 8);
     return 0;
 }
 
 static void build_heart(void)
 {
 #define RM(a, b) ((((uint32_t)1u << ((b) - (a) + 1)) - 1u) << (a))
-    /* ★ 2026-12-29 四次修正（按 ref_normal_8x 量出的每列上边界，单位=行）：
-     *   参考图每列首个被填的行 = [3.25,1.95,1.00,0.28,0.08,0.22,0.75,1.61,2.48,1.59,0.77,0.30,0.04,0.14,0.71,1.73,3.01]
-     *   ⇒ 取整后 r0=3..5|11..13, r1=2..6|10..14, r2=1..7|9..15（c8 缺，凹点 2.5 行落到 r3），r3 全宽。
-     *   外缘每行只外扩 1 格（1→2→3），才是参考图那个圆弧；之前 r1/r2 每边多出 1 格 ⇒ 弧偏平。 */
+    /* ★ 2026-12-30：按用户游戏实截（常态 00-40-07）重测外轮廓（17 列格心判定，格距横向 8.76px、纵向 9.12px）：
+     *   顶部 r0 3..5|11..13, r1 2..6|10..14, r2 1..7|9..15, r3/r4 全宽（最宽两行）；
+     *   左侧缺口 r5 1..15（比最宽收 1 格）→ r6/r7 2..14（左缘停在 c2 形成缺口竖边，右侧仍每行 −1）；
+     *   r8 3..13, r9 4..12, r10 5..11, r11 6..10, r12 7..9（3 格宽心尖），尾针 r13..r16 c8（4 格）。
+     *   共 17 行（HEART_H=151），与游戏图 155/149 的高宽比一致；下半关于列 8 对称（V 轴 c8）。 */
     s_outer[0]  = RM(3, 5) | RM(11, 13);
     s_outer[1]  = RM(2, 6) | RM(10, 14);
     s_outer[2]  = RM(1, 7) | RM(9, 15);
     s_outer[3]  = RM(0, 16);
-    /* ★ 2026-12-29 七次修正：中轴（脊柱点线/星链/尖/尾针）统一放回列 8；只有左侧留缺口：
-     *   r4 仍全宽；r5 左缘从 c0 直接跳到 c2（缺 c0/c1）而右缘正常 c15 ⇒ 缺口在左；
-     *   r6 左缘仍 c2（竖边），r7 起每行两边各收 1 格，关于列 8 对称到单格尖 r12。
-     *   右缘 c16→15→14→13→…→8 一路连续，没有停顿、没有缺口。 */
     s_outer[4]  = RM(0, 16);
-    s_outer[5]  = RM(2, 15);
+    s_outer[5]  = RM(1, 15);
     s_outer[6]  = RM(2, 14);
-    s_outer[7]  = RM(3, 13);
-    s_outer[8]  = RM(4, 12);
-    s_outer[9]  = RM(5, 11);
-    s_outer[10] = RM(6, 10);
-    s_outer[11] = RM(7, 9);
-    s_outer[12] = RM(8, 8);
+    s_outer[7]  = RM(2, 14);
+    s_outer[8]  = RM(3, 13);
+    s_outer[9]  = RM(4, 12);
+    s_outer[10] = RM(5, 11);
+    s_outer[11] = RM(6, 10);
+    s_outer[12] = RM(7, 9);
     s_outer[13] = 0;
+    s_outer[14] = 0;
+    s_outer[15] = 0;
+    s_outer[16] = 0;
+    s_outer[17] = 0;
 #undef RM
-    for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) s_isOuter[r][c] = (s_outer[r] >> c) & 1;
-    for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
-        s_all4[r][c] = (r > 0 && s_isOuter[r - 1][c]) && (r < 13 && s_isOuter[r + 1][c]) &&
+    for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) s_isOuter[r][c] = (s_outer[r] >> c) & 1;
+    for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) {
+        s_all4[r][c] = (r > 0 && s_isOuter[r - 1][c]) && (r < 16 && s_isOuter[r + 1][c]) &&
                        (c > 0 && s_isOuter[r][c - 1]) && (c < 16 && s_isOuter[r][c + 1]);
     }
     memset(s_white, 0, sizeof(s_white));
@@ -356,23 +357,23 @@ static void build_heart(void)
     }
     /* 白线格清单（扩散动效用） */
     s_wlist_n = 0;
-    for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
+    for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) {
         if (s_white[r][c] && s_wlist_n < 32) { s_wlist[s_wlist_n][0] = (uint8_t)r; s_wlist[s_wlist_n][1] = (uint8_t)c; s_wlist_n++; }
     }
-    /* 外圈白点路径：从上方中缝凹点 (3,8) 出发，沿左右轮廓到下方尖底 (12,8) 会合 */
+    /* 外圈白点路径：从上方中缝凹点 (3,8) 出发，沿左右轮廓到下方尾针底 (16,8) 会合 */
     static const uint8_t rimL[][2] = {
-        {3,8},{2,7},{1,6},{0,5},{0,4},{0,3},{1,2},{2,1},{3,0},{4,0},{4,1},{5,2},{6,2},
-        {7,3},{8,4},{9,5},{10,6},{11,7},{12,8},{13,8},{14,8},
+        {3,8},{2,7},{1,6},{0,5},{0,4},{0,3},{1,2},{2,1},{3,0},{4,0},{5,1},{6,2},{7,2},
+        {8,3},{9,4},{10,5},{11,6},{12,7},{13,8},{14,8},{15,8},{16,8},
     };
     static const uint8_t rimR[][2] = {
-        {3,8},{2,9},{1,10},{0,11},{0,12},{0,13},{1,14},{2,15},{3,16},{4,16},{5,15},{6,14},
-        {7,13},{8,12},{9,11},{10,10},{11,9},{12,8},{13,8},{14,8},
+        {3,8},{2,9},{1,10},{0,11},{0,12},{0,13},{1,14},{2,15},{3,16},{4,16},{5,15},{6,14},{7,14},
+        {8,13},{9,12},{10,11},{11,10},{12,9},{13,8},{14,8},{15,8},{16,8},
     };
     s_rimLn = (int)(sizeof(rimL) / 2); s_rimRn = (int)(sizeof(rimR) / 2);
     memcpy(s_rimL, rimL, sizeof(rimL));
     memcpy(s_rimR, rimR, sizeof(rimR));
     s_hcell_n = 0;
-    for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
+    for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) {
         if (!s_isOuter[r][c]) continue;
         int part;
         if (is_star(r, c)) part = P_STAR;
@@ -386,9 +387,9 @@ static void build_heart(void)
         s_hcells[s_hcell_n].coreIdx = -1;
         s_hcell_n++;
     }
-    /* 尾针 2 格（r13/r14，列 8 与尖 r12 同列；15 行用满 HEART_H=133） */
-    const int sr[2] = { 13, 14 };
-    for (int k = 0; k < 2; k++) {
+    /* 尾针 4 格（r13..r16，列 8 与尖 r12 同列；17 行用满 HEART_H=151） */
+    const int sr[4] = { 13, 14, 15, 16 };
+    for (int k = 0; k < 4; k++) {
         s_hcells[s_hcell_n].r = (uint8_t)sr[k];
         s_hcells[s_hcell_n].c = 8;
         s_hcells[s_hcell_n].part = P_STEM;
@@ -397,7 +398,7 @@ static void build_heart(void)
     }
     /* 扩散波前最大半径（以 (col8,row5) 为中心，覆盖到外轮廓最远格 + 余量） */
     s_rmax = 0.0f;
-    for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
+    for (int r = 0; r < 18; r++) for (int c = 0; c < 17; c++) {
         if (!s_isOuter[r][c]) continue;
         const float dx = (float)c - 8.0f, dy = (float)r - 5.0f;
         const float d = sqrtf(dx * dx + dy * dy);
@@ -424,33 +425,58 @@ static void build_heart(void)
     for (int i = 0; i < cn; i++) s_hcells[coreIdxList[i]].coreIdx = (int16_t)i;
 }
 
-/* 中档（split）配色：参考声痕的「蓝→紫→品红→粉」横向渐变 + 上浅下深 */
-static uint32_t split_grad(float u, float v)
+/* ---- 三态配色（按用户 2026-12-30 游戏实截取色）----
+ * state 0（<45% 常态）：顶部粉白 #feeef2 → 淡紫蓝 #b1d1eb → 亮蓝 #028ee3 → 深蓝，青色描边
+ * state 1（45–81% 大招能量充满）：奶白 #fff6ec → 浅粉 #f7bfd0 → 粉 #f5b4c9，左黄绿/右粉紫彩虹边
+ * state 2（≥82% 开大后常态）：淡紫粉 #dab7e6 → 兰紫 #d47fc9 → 品红 #dd3f90 → 玫红 #c3316c，左粉/右青蓝边 */
+
+/* 竖直色带：stops[0..n-1] 由顶(v=0)到底(v=1) */
+static uint32_t grad_v(const uint32_t *stops, int n, float v)
 {
-    static const uint32_t stops[6] = { 0x8fbef0, 0x7f7fd8, 0xa35fd0, 0xb750a6, 0xd45cb5, 0xe89ad8 };
-    if (u < 0.0f) u = 0.0f;
-    if (u > 1.0f) u = 1.0f;
-    const float f = u * 5.0f;
+    if (v < 0.0f) v = 0.0f;
+    if (v > 1.0f) v = 1.0f;
+    const float f = v * (float)(n - 1);
     int i = (int)f;
-    if (i > 4) i = 4;
-    uint32_t col = mixc(stops[i], stops[i + 1], f - (float)i);
-    if (v < 0.45f) col = mixc(col, 0xffffff, (0.45f - v) / 0.45f * 0.22f);
-    else col = mixc(col, 0x5c2050, (v - 0.45f) / 0.55f * 0.28f);
+    if (i > n - 2) i = n - 2;
+    return mixc(stops[i], stops[i + 1], f - (float)i);
+}
+
+static const uint32_t NORM_CORE[6]  = { 0xfdeef3, 0xf3d5e8, 0xacc7ee, 0x4fafea, 0x1294e6, 0x0c7ed9 };
+static const uint32_t FULL_CORE[5]  = { 0xfff6ec, 0xf9cdd9, 0xf6abc6, 0xf3b2cc, 0xe8a6c3 };
+static const uint32_t AFTER_CORE[6] = { 0xdab7e6, 0xd47fc9, 0xdb54ad, 0xdd3f90, 0xd6377f, 0xc22f6d };
+
+static uint32_t core_col(int state, int r, int c)
+{
+    const float v = (float)r / 12.0f;
+    if (state == 0) return grad_v(NORM_CORE, 6, v);
+    if (state == 1) return grad_v(FULL_CORE, 5, v);
+    uint32_t col = grad_v(AFTER_CORE, 6, v);
+    if (r <= 5 && c <= 7) {   /* 开大后：左上泛淡蓝紫 */
+        const float k = ((float)(6 - r) / 6.0f) * ((float)(8 - c) / 8.0f) * 0.55f;
+        col = mixc(col, 0xb9bfe9, k);
+    }
     return col;
 }
 
-/* 普通档右上方的粉色渐变强度 0..1（参考图：右瓣顶部粉，向左下衰减） */
-static float pink_top(int r, int c)
+static uint32_t rim_col(int state, int r, int c)
 {
-    /* 以顶部中缝 (c=8) 为中心向左右两瓣衰减的粉色光晕（右瓣略强，对齐参考图） */
-    const float fx = 1.0f - fabsf((float)c - 8.0f) / 8.5f;
-    const float fy = (float)(5 - r) / 5.0f;
-    float f = fx * fy * 1.15f;
-    if (c >= 8) f *= 1.15f;
-    else f *= 0.85f;
-    if (f < 0.0f) f = 0.0f;
-    if (f > 1.0f) f = 1.0f;
-    return f;
+    if (state == 0) {
+        static const uint32_t st[3] = { 0x8bf2fb, 0x23d5ef, 0x1fa0ea };
+        return grad_v(st, 3, (float)r / 12.0f);
+    }
+    const float u = (float)c / 16.0f;
+    if (state == 1) {
+        /* 能量充满：左黄绿 → 中淡暖 → 右粉紫，底部偏黄 */
+        uint32_t col = (u < 0.5f) ? mixc(0xeef09a, 0xf7d6bd, u * 2.0f)
+                                  : mixc(0xf7d6bd, 0xdfb4ee, (u - 0.5f) * 2.0f);
+        if (r >= 9) col = mixc(col, 0xf4e6a2, (float)(r - 9) / 7.0f);
+        return col;
+    }
+    /* 开大后常态：左上粉 → 右上青绿 → 底部青蓝 */
+    uint32_t col = (u < 0.5f) ? mixc(0xf792e6, 0xdf9ede, u * 2.0f)
+                              : mixc(0xdf9ede, 0x64d6d6, (u - 0.5f) * 2.0f);
+    if (r >= 8) col = mixc(col, 0x4f96e5, (float)(r - 8) / 8.0f);
+    return col;
 }
 
 static void paint_heart(void)
@@ -467,66 +493,38 @@ static void paint_heart(void)
         uint32_t hex = 0;
         float opa = 1.0f;
         if (part == P_RIM || part == P_STEM) {
-            if (state == 0) {
-                hex = mixc(0xe6fcff, 0x7fe2f7, rf);
-                const float pf = pink_top(r, c);
-                if (pf > 0.0f) hex = mixc(hex, 0xff86bd, 0.95f * pf);
-            } else if (state == 1) {
-                hex = split_grad((float)c / 16.0f, rf);
-            } else {
-                hex = mixc(0xffeec4, 0xff86c6, rf);
-            }
+            hex = rim_col(state, r, c);
         } else if (part == P_INNER) {
             if (state == 0) {
-                /* 普通档：白线静态常亮（右上带一点粉渐变） */
-                const float pf = pink_top(r, c);
-                hex = (pf > 0.0f) ? mixc(0xedfcff, 0xffb3d8, 0.70f * pf) : 0xedfcff;
+                hex = 0xeef9ff;               /* 常态：内层白线常亮（淡青白） */
             } else {
-                /* 中/高负载：白线格按 core 同款点亮规则填色（已点亮=亮色 / 未点亮=未点亮色），
-                 * 波前经过时再临时叠白 —— 不会在全负载里留下暗格 */
                 const int idx = s_hcells[i].coreIdx;
                 if (idx >= 0 && idx < lit) {
-                    /* 点亮边界那颗不再用纯白（CPU 稳定时它会停在那 = 静止的白方格），只做 +25% 提亮 */
                     const bool head = (idx == lit - 1);
-                    const uint32_t col = (state == 1) ? split_grad((float)c / 16.0f, rf)
-                                                      : mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
+                    const uint32_t col = core_col(state, r, c);
                     hex = head ? mixc(col, 0xffffff, 0.25f) : col;
                 } else {
-                    if (state == 1) hex = (c < 8) ? mixc(C_PANEL, 0x7c8dff, 0.16f) : mixc(C_PANEL, 0xff5ccf, 0.16f);
-                    else hex = mixc(C_PANEL, 0xff6eb4, 0.18f);
+                    hex = (state == 1) ? mixc(C_PANEL, 0xf2a6c6, 0.16f)
+                                       : mixc(C_PANEL, 0xc84fb0, 0.20f);
                 }
             }
         } else if (part == P_SPINE) {
-            hex = (state == 0) ? 0xe8fbff : 0xfff9ee;
+            hex = (state == 0) ? 0xeef9ff : 0xfff9ee;
             opa = (r % 2 == 0) ? 0.95f : 0.5f;
         } else if (part == P_STAR) {
-            /* 星芒不用刺眼纯白：按档位染成该档亮色系的柔白（普通冰青白 / 中载薰衣草白 / 高载暖奶白），
-             * 星心最亮、星臂略暗一档，和周围底色过渡更自然 */
-            const uint32_t base = (state == 0) ? 0xd8f4ff : (state == 1 ? 0xefe8ff : 0xfff2e2);
-            if (r == 6 && c == 8) hex = mixc(base, 0xffffff, (state == 2) ? 0.38f : 0.30f);
-            else hex = mixc(base, C_PANEL, (state == 2) ? 0.06f : 0.10f);
+            const uint32_t base = (state == 0) ? 0xe8f8ff : (state == 1 ? 0xfff9ec : 0xfff0f8);
+            if (r == 7 && c == 8) hex = mixc(base, 0xffffff, 0.32f);
+            else hex = mixc(base, C_PANEL, 0.08f);
         } else { /* core */
             const int idx = s_hcells[i].coreIdx;
             if (idx >= 0 && idx < lit) {
                 const bool head = (idx == lit - 1);
-                uint32_t col;
-                if (state == 0) {
-                    col = mixc(0xa6ebff, 0xf0fdff, (11.0f - r) / 10.0f);
-                    const float pf = pink_top(r, c);
-                    if (pf > 0.0f) col = mixc(col, 0xff9ecb, 0.60f * pf);
-                } else if (state == 1) {
-                    col = split_grad((float)c / 16.0f, rf);
-                } else {
-                    col = mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
-                }
+                const uint32_t col = core_col(state, r, c);
                 hex = head ? mixc(col, 0xffffff, 0.25f) : col;
             } else {
-                if (state == 0) {
-                    hex = mixc(C_PANEL, 0x7fe2f7, 0.16f);
-                    const float pf = pink_top(r, c);
-                    if (pf > 0.0f) hex = mixc(hex, 0xff86bd, 0.45f * pf);
-                } else if (state == 1) hex = (c < 8) ? mixc(C_PANEL, 0x7c8dff, 0.16f) : mixc(C_PANEL, 0xff5ccf, 0.16f);
-                else hex = mixc(C_PANEL, 0xff6eb4, 0.18f);
+                if (state == 0) hex = mixc(C_PANEL, 0x2f7fe0, 0.20f);
+                else if (state == 1) hex = mixc(C_PANEL, 0xf2a6c6, 0.16f);
+                else hex = mixc(C_PANEL, 0xc84fb0, 0.20f);
             }
         }
         if (opa < 1.0f) hex = mixc(C_PANEL, hex, opa);
