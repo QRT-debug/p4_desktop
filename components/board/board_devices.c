@@ -45,7 +45,7 @@ static board_dev_t s_devs[] = {
     { "es8311",    board_audio_init,   DEV_OPTIONAL, false },   /* 放音 codec */
     { "sdcard",    board_sd_mount_async, DEV_OPTIONAL, false }, /* 异步：不阻塞启动 */
     { "lvgl",      board_lvgl_start,   DEV_CRITICAL, false },
-    { "backlight", board_backlight_on, DEV_OPTIONAL, false },
+    { "backlight", board_backlight_default, DEV_OPTIONAL, false },   /* 开机默认 80% */
 };
 
 #define DEV_COUNT (sizeof(s_devs) / sizeof(s_devs[0]))

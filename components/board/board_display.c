@@ -32,6 +32,7 @@ static const char *TAG = "board.disp";
 #define BL_LEDC_RES             LEDC_TIMER_10_BIT
 #define BL_LEDC_FREQ_HZ         5000
 #define BL_LEDC_DUTY_MAX        1023
+#define BL_BOOT_PCT             80      /* ★ 开机默认背光 80%（与设置页原默认值一致，用户 2026-12-29 定） */
 
 static esp_ldo_channel_handle_t s_phy_pwr = NULL;
 static esp_lcd_panel_handle_t   s_panel   = NULL;
@@ -81,6 +82,7 @@ uint8_t board_backlight_get(void)
 }
 
 esp_err_t board_backlight_on(void)  { return board_backlight_set(100); }
+esp_err_t board_backlight_default(void) { return board_backlight_set(BL_BOOT_PCT); }
 esp_err_t board_backlight_off(void) { return board_backlight_set(0); }
 
 /* ---------------- 显示 ---------------- */

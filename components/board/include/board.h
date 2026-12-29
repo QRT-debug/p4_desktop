@@ -202,6 +202,7 @@ esp_err_t board_lvgl_start(void);
 esp_err_t board_backlight_set(uint8_t percent);
 uint8_t   board_backlight_get(void);   /* 当前背光 0–100（写时记录，单一数据源） */
 esp_err_t board_backlight_on(void);
+esp_err_t board_backlight_default(void);  /* 开机默认 80%（board_devices 启动时调用） */
 esp_err_t board_backlight_off(void);
 
 /**

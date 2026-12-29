@@ -347,7 +347,7 @@ static void page_build(void)
         lv_obj_set_size(sl, 330, 8);
         lv_slider_set_range(sl, 10, 100);
         {
-            /* ★ 2026-12-29 修：原来写死 80 —— 但开机 board_backlight_on() 是 100、用户改过之后也不是 80，
+            /* ★ 2026-12-29 修：原来写死 80 当常量 —— 开机虽是 80，但用户改过之后也不是 80，
              *   重进设置页滑条/数值就跳回 80（和实际背光不符）。改为读板级单一数据源。 */
             int bv = (int)board_backlight_get();
             if (bv < 10) bv = 10;
