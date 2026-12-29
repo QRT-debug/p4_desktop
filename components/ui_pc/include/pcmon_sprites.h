@@ -30,8 +30,11 @@ enum {
 
 /* 模拟器/外部缓冲：直接喂整包字节（板端不用，走 assets 分区 mmap） */
 void pcmon_sprites_set_source(const uint8_t *data, size_t len);
-/* 解析包（板端：mmap assets 分区）。幂等。 */
+/* 解析包（板端：数据须先由 pcmon_sprites_preload() 读入内存）。幂等。 */
 bool pcmon_sprites_init(void);
+/* 板端：启动时在 app_main 调用，把 assets 分区前 2MB 读进 PSRAM 并解析。
+ * 禁止在 LVGL 任务/页面回调里做（会触发 cache_utils.c:114 断言崩溃）。模拟器不需要。 */
+bool pcmon_sprites_preload(void);
 bool pcmon_sprites_ready(void);
 int  pcmon_sprites_group_count(void);
 int  pcmon_sprites_group_frames(int group);

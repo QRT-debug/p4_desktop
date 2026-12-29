@@ -246,3 +246,9 @@
 - 组序：0 DEFAULT 睁眼静看 16f / 1 HAPPY 举手开心(告警) 8f / 2 EXCITED 兴奋举臂(满载) 8f / 3 BUSY 活力(高载) 8f / 4 RELAX 眯眼开心(轻松) 7f / 5 SLEEPY 张望打盹(离线) 25f；全部 110ms/帧。
 - 状态机（250ms 评估，`sprite_state_tick`）：离线>3s→SLEEPY；告警(温≥80 或 mem≥90 或 磁盘≥90，退阈 −5)→HAPPY；满载(GPU≥88||CPU≥92，退 80/84)→EXCITED；高载(GPU≥70||CPU≥86，退 60/76)→BUSY；轻松(GPU<25&&CPU<25，退 35/35)→RELAX；否则 DEFAULT。候选态需连续 2s（离线 3s）且切后保底 2s。离线时小人也继续播（tick_sprite 去掉 !s_online）。
 - 编译通过并已烧 COM7（分区表+app+assets）；启动 alive（heap 21807KB internalDMA 68KB min30）。待打开 PC 页验证 "sprites ok: 6 groups, 72 frames" 及切换日志。
+
+## 点开 PC 监控页崩溃（2026-12-30 00:22）
+- 现象：烧完六套精灵固件后，点开 PC 页立刻重启。`idf.py coredump-info` 抓到：Crashed task `lvgl`，Panic `assert failed: spi_flash_disable_interrupts_caches_and_other_cpu cache_utils.c:114 (esp_task_stack_is_sane_cache_disabled())`；调用栈 `page_build → pcmon_sprites_init → esp_partition_mmap → spi_flash_mmap → s_stop_cache → s_stop_cache 断言`。
+- 根因：`pcmon_sprites_init()` 在 LVGL 任务（触摸事件 `page_build`）里调用 `esp_partition_mmap`，需要关 flash cache，在 LVGL 任务栈上触发断言。启动时日志看不到是因为页面没打开，init 没跑。
+- 修：`pcmon_sprites_preload()` 在 `app_main` 启动时（主任务）用 `esp_partition_read` 把 assets 分区前 2MB 读入 PSRAM；`page_build` 的 `pcmon_sprites_init()` 只解析内存（s_base==NULL 时只报错不碰 flash）。main.c 在 board init 后调用 preload。旧 coredump 已清。
+- 验证：boot 日志 `pcmon_sprites: sprites ok: 6 groups, 72 frames`；启动后 free heap 21.4MB→19.7MB（2MB PSRAM 读入）；点开 PC 页待用户确认不崩。

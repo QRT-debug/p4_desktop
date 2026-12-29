@@ -20,6 +20,7 @@
 #include "hf_trend.h"        /* ★ HF 热榜抓取任务 */
 #include "ui_ai_page.h"      /* ★ 国内 AI 产品榜页（AICPB） */
 #include "ui_pc_page.h"      /* ★ PC 监控页（PC VITALS，数据走 net_pcmon） */
+#include "pcmon_sprites.h"   /* ★ Q 版爱弥斯精灵包（assets 分区 → PSRAM 预载） */
 #include "pcmon_net.h"
 #include "ai_rank.h"         /* ★ 国内 AI 榜抓取任务 */
 #include "net_wifi.h"
@@ -688,6 +689,12 @@ void app_main(void)
 
     if (!board_device_ok("gt911")) {
         ESP_LOGW(TAG, "触摸不可用：界面仍会显示，但无法交互");
+    }
+
+    /* ★ 2026-12-30：爱弥斯精灵包在启动时一次性读进 PSRAM。
+     *   不能在页面回调（LVGL 任务）里 mmap/读 flash —— 会触发 cache_utils.c:114 断言崩溃。 */
+    if (!pcmon_sprites_preload()) {
+        ESP_LOGW(TAG, "aemeath sprite assets unavailable（PC 页将无小人）");
     }
 
     /* 三色快检（早期验证 MIPI 时序用，默认不做）

@@ -6,7 +6,7 @@
 /* 模拟器：由 pcmon_sprites_set_source() 喂内存数据 */
 #else
 #include "esp_partition.h"
-static esp_partition_mmap_handle_t s_mmap;
+#include "esp_heap_caps.h"
 #endif
 
 static const char *TAG = "pcmon_sprites";
@@ -27,21 +27,39 @@ void pcmon_sprites_set_source(const uint8_t *data, size_t len)
     s_base = data; s_len = len; s_init = false;
 }
 
+#ifndef P4_SIM
+/* ★ 2026-12-30 修崩溃：原来 pcmon_sprites_init() 在 page_build（LVGL 任务、触摸事件回调）里
+ *   直接 esp_partition_mmap()。mmap 内部要 spi_flash_disable_interrupts_caches_and_other_cpu()，
+ *   在 LVGL 任务栈上触发 cache_utils.c:114 断言 → 一点开监控页就 panic 重启。
+ *   改为启动时（app_main 主任务）一次性把资源包读进 PSRAM，之后页面只读内存。 */
+bool pcmon_sprites_preload(void)
+{
+    if (s_base != NULL) return pcmon_sprites_init();
+    const esp_partition_t *pt = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x99, "assets");
+    if (pt == NULL) { ESP_LOGE(TAG, "assets partition not found"); return false; }
+    /* 只读前 2MB（包 1.7MB）；整 8MB 没必要，PSRAM 也省 */
+    size_t rdlen = (pt->size > (2u << 20)) ? (2u << 20) : pt->size;
+    uint8_t *buf = (uint8_t *)heap_caps_malloc(rdlen, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (buf == NULL) { ESP_LOGE(TAG, "psram alloc %u failed", (unsigned)rdlen); return false; }
+    esp_err_t rerr = esp_partition_read(pt, 0, buf, rdlen);
+    if (rerr != ESP_OK) {
+        ESP_LOGE(TAG, "assets read failed: %s (%d)", esp_err_to_name(rerr), (int)rerr);
+        heap_caps_free(buf);
+        return false;
+    }
+    s_base = buf; s_len = rdlen; s_init = false;
+    return pcmon_sprites_init();
+}
+#endif
+
 bool pcmon_sprites_init(void)
 {
     if (s_init) return true;
 #ifndef P4_SIM
     if (s_base == NULL) {
-        const esp_partition_t *pt = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x99, "assets");
-        if (pt == NULL) { ESP_LOGE(TAG, "assets partition not found"); return false; }
-        const void *map = NULL;
-        /* 只映射前 2MB 就够（包 1.7MB）；整 8MB 一次映射在 P4 上会失败（MMU 窗口限制） */
-        size_t maplen = (pt->size > (2u << 20)) ? (2u << 20) : pt->size;
-        esp_err_t merr = esp_partition_mmap(pt, 0, maplen, ESP_PARTITION_MMAP_DATA, &map, &s_mmap);
-        if (merr != ESP_OK || map == NULL) {
-            ESP_LOGE(TAG, "mmap assets failed: %s (%d)", esp_err_to_name(merr), (int)merr); return false;
-        }
-        s_base = (const uint8_t *)map; s_len = maplen;
+        /* 预加载没跑（或失败）：这里不能碰 flash（LVGL 任务里 mmap/读 flash 会崩溃），只报错 */
+        ESP_LOGE(TAG, "sprites not preloaded (call pcmon_sprites_preload in app_main)");
+        return false;
     }
 #endif
     if (s_base == NULL || s_len < 8 || memcmp(s_base, "PCM2", 4) != 0) {
