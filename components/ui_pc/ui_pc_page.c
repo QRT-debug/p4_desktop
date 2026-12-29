@@ -458,27 +458,6 @@ static uint32_t core_col(int state, int r, int c)
     return col;
 }
 
-static uint32_t rim_col(int state, int r, int c)
-{
-    if (state == 0) {
-        static const uint32_t st[3] = { 0x8bf2fb, 0x23d5ef, 0x1fa0ea };
-        return grad_v(st, 3, (float)r / 12.0f);
-    }
-    const float u = (float)c / 16.0f;
-    if (state == 1) {
-        /* 能量充满：左黄绿 → 中淡暖 → 右粉紫，底部偏黄 */
-        uint32_t col = (u < 0.5f) ? mixc(0xeef09a, 0xf7d6bd, u * 2.0f)
-                                  : mixc(0xf7d6bd, 0xdfb4ee, (u - 0.5f) * 2.0f);
-        if (r >= 9) col = mixc(col, 0xf4e6a2, (float)(r - 9) / 7.0f);
-        return col;
-    }
-    /* 开大后常态：左上粉 → 右上青绿 → 底部青蓝 */
-    uint32_t col = (u < 0.5f) ? mixc(0xf792e6, 0xdf9ede, u * 2.0f)
-                              : mixc(0xdf9ede, 0x64d6d6, (u - 0.5f) * 2.0f);
-    if (r >= 8) col = mixc(col, 0x4f96e5, (float)(r - 8) / 8.0f);
-    return col;
-}
-
 static void paint_heart(void)
 {
     static uint16_t fb[HEART_W * HEART_H];
@@ -493,7 +472,8 @@ static void paint_heart(void)
         uint32_t hex = 0;
         float opa = 1.0f;
         if (part == P_RIM || part == P_STEM) {
-            hex = rim_col(state, r, c);
+            /* ★ 2026-12-30：边缘不再单独描边色，直接沿用相邻格子的渐变（核心色场） */
+            hex = core_col(state, r, c);
         } else if (part == P_INNER) {
             if (state == 0) {
                 hex = 0xeef9ff;               /* 常态：内层白线常亮（淡青白） */

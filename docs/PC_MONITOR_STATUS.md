@@ -264,3 +264,8 @@
   - 大招能量充满：奶白 #fff6ec → 浅粉 #f7bfd0 → 粉 #f5b4c9/#e8a4c1；描边左黄绿 #eef09a、右粉紫 #dfb4ee、底偏黄 #f4e6a2。旧版中档是横向蓝→紫→品红→粉 split_grad，无此态。
   - 开大后常态：左上淡蓝紫 #c1badf、右粉紫 #cf91ce，中品红 #d858ba/#dd3f90，下玫红 #c3316c，描边左上粉 #f792e6 → 右青绿 #64d6d6 → 底青蓝 #4f96e5。旧版高载粉 #ff2f8e 未含此紫红态。
 - 实现：`grad_v()` + NORM_CORE/FULL_CORE/AFTER_CORE + `core_col()/rim_col()`；三档内部配色改为上→下渐变；未点亮格按档着色（蓝/粉/紫）。模拟器 `--freeze --cpu 44/81/100` 截图 `design/game_vs_new.png`（上游戏、下模拟器）。固件 build 通过，**未烧录**。
+
+## 边缘不再单独描边色（2026-12-30 01:02）
+- 用户要求：边缘格不要单独描边色，直接用它附近格子的颜色。
+- 改：paint_heart 中 P_RIM/P_STEM 由 rim_col() 改为 core_col(state,r,c)（同一纵向渐变色场）；删除 rim_col()。三态现在整颗心是连续渐变色块（常态 粉白→淡紫蓝→蓝；中档 奶白→浅粉；高载 淡紫粉→品红→玫红），外圈与内部无青/彩虹描边差异。
+- 模拟器截图 `design/edge_states_strip.png`（44/81/100%）；生成器已同步 ui_pc_page.c，固件 build 通过，未烧录。
