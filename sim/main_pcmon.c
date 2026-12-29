@@ -287,20 +287,21 @@ static void build_heart(void)
     s_outer[1]  = RM(2, 6) | RM(10, 14);
     s_outer[2]  = RM(1, 7) | RM(9, 15);
     s_outer[3]  = RM(0, 16);
-    /* ★ 2026-12-29 五次修正：按参考图左边界逐行量化（格心判定）：
-     *   ref 左缘 = r3 c0, r4 c0, r5 c1, r6 c2, r7 c2, r8 c3 …（c2 处竖直线段 y280–325 就是「缺口」）
-     *   ⇒ r4 仍全宽（0..16），「缺口」下方 r5 补横向一格 c1（1..15），r6/r7 同为 c2 收住（竖边），
-     *     r8 起每行收 1 格；仍以列 8 对称。r13 为单格尖，尾针 r14（HEART_H=133 刚好 15 行）。 */
+    /* ★ 2026-12-29 六次修正：严格按 ref_normal_8x 实测逐行量化（格心判定），**不做镜像对称**
+     *   （对称化会把左侧缺口复制到右侧）：
+     *   r4 0..16, r5 1..15, r6 2..14, r7 2..13, r8 3..12, r9 4..11, r10 5..9, r11 6..8, r12 7
+     *   ⇒ 左缘 r4 c0 → r5 c1 → r6/r7 c2（缺口竖边）→ r8 c3 …；右缘 c16→15→14→13→12→11→9→8 连续收，无停顿。
+     *   参考图自己的 V 轴在列 7（r10 5..9 / r11 6..8 / r12 7 都关于列 7 对称），尾针列 7。 */
     s_outer[4]  = RM(0, 16);
     s_outer[5]  = RM(1, 15);
     s_outer[6]  = RM(2, 14);
-    s_outer[7]  = RM(2, 14);
-    s_outer[8]  = RM(3, 13);
-    s_outer[9]  = RM(4, 12);
-    s_outer[10] = RM(5, 11);
-    s_outer[11] = RM(6, 10);
-    s_outer[12] = RM(7, 9);
-    s_outer[13] = RM(8, 8);
+    s_outer[7]  = RM(2, 13);
+    s_outer[8]  = RM(3, 12);
+    s_outer[9]  = RM(4, 11);
+    s_outer[10] = RM(5, 9);
+    s_outer[11] = RM(6, 8);
+    s_outer[12] = RM(7, 7);
+    s_outer[13] = 0;
 #undef RM
     for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) s_isOuter[r][c] = (s_outer[r] >> c) & 1;
     for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
@@ -325,14 +326,14 @@ static void build_heart(void)
     for (int r = 0; r < 14; r++) for (int c = 0; c < 17; c++) {
         if (s_white[r][c] && s_wlist_n < 32) { s_wlist[s_wlist_n][0] = (uint8_t)r; s_wlist[s_wlist_n][1] = (uint8_t)c; s_wlist_n++; }
     }
-    /* 外圈白点路径：从上方中缝凹点 (3,8) 出发，沿弧形顶/侧边轮廓到下方尖底 (13,8) 会合 */
+    /* 外圈白点路径：从上方中缝凹点 (3,8) 出发，沿左右轮廓到下方尖底 (12,7) 会合（右侧 r10 边缘跳过 c10，补两个过渡点） */
     static const uint8_t rimL[][2] = {
         {3,8},{2,7},{1,6},{0,5},{0,4},{0,3},{1,2},{2,1},{3,0},{4,0},{5,1},{6,2},{7,2},
-        {8,3},{9,4},{10,5},{11,6},{12,7},{13,8},
+        {8,3},{9,4},{10,5},{11,6},{12,7},{13,7},{14,7},
     };
     static const uint8_t rimR[][2] = {
-        {3,8},{2,9},{1,10},{0,11},{0,12},{0,13},{1,14},{2,15},{3,16},{4,16},{5,15},{6,14},{7,14},
-        {8,13},{9,12},{10,11},{11,10},{12,9},{13,8},
+        {3,8},{2,9},{1,10},{0,11},{0,12},{0,13},{1,14},{2,15},{3,16},{4,16},{5,15},{6,14},{7,13},
+        {8,12},{9,11},{10,10},{10,9},{11,8},{12,7},{13,7},{14,7},
     };
     s_rimLn = (int)(sizeof(rimL) / 2); s_rimRn = (int)(sizeof(rimR) / 2);
     memcpy(s_rimL, rimL, sizeof(rimL));
@@ -352,11 +353,11 @@ static void build_heart(void)
         s_hcells[s_hcell_n].coreIdx = -1;
         s_hcell_n++;
     }
-    /* stem 1 cell（r13 单格尖之下，尾针 r14；15 行刚好用满 HEART_H=133） */
-    const int sr[1] = { 14 };
-    for (int k = 0; k < 1; k++) {
+    /* 尾针 2 格（r13/r14，列 7 与尖 r12 同列；15 行用满 HEART_H=133） */
+    const int sr[2] = { 13, 14 };
+    for (int k = 0; k < 2; k++) {
         s_hcells[s_hcell_n].r = (uint8_t)sr[k];
-        s_hcells[s_hcell_n].c = 8;
+        s_hcells[s_hcell_n].c = 7;
         s_hcells[s_hcell_n].part = P_STEM;
         s_hcells[s_hcell_n].coreIdx = -1;
         s_hcell_n++;
