@@ -574,7 +574,7 @@ static void paint_heart(void)
 /* ============================ GPU 火焰（13x13 像素格） ============================ */
 
 #define FLAME_W 115
-#define FL_PAD   18                       /* 顶部留 2 行给火星飞升（画布 133 = 15 行；火焰仍贴底） */
+#define FL_PAD   36                       /* 顶部留 4 行给火星飞升（画布 151 = 17 行；火焰贴底，整体比原先下移 18px） */
 #define FLAME_H (115 + FL_PAD)
 static lv_obj_t *s_flame_cv;
 static EXT_RAM_BSS_ATTR uint16_t s_flame_buf[FLAME_W * FLAME_H];
@@ -670,7 +670,7 @@ static void paint_flame(void)
                        (c > 0 && lmap[r][c - 1]) || (c < 12 && lmap[r][c + 1]);
             if (!near) continue;
             /* 摆动时不偏移（光晕贴原轮廓），火焰轮廓内未亮格也铺 */
-            fill_rect565(s_flame_buf, FLAME_W, FLAME_H, c * 9, (14 - r) * 9, 7, 7, gcol);
+            fill_rect565(s_flame_buf, FLAME_W, FLAME_H, c * 9, (12 - r) * 9 + FL_PAD, 7, 7, gcol);
         }
     }
 
@@ -707,29 +707,30 @@ static void paint_flame(void)
                 if (near) continue;   /* 已经画过热光晕，别用暗底盖掉 */
             }
         }
-        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, cc * 9, (14 - r) * 9, 7, 7, hex);
+        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, cc * 9, (12 - r) * 9 + FL_PAD, 7, 7, hex);
     }
 
-    /* ④ 火星：高载从火尖上方冒 1~3 颗单格火星，向上 2 格、左右漂移，亮黄→橙淡出 */
+    /* ④ 火星：高载从火尖正上方逐行往上跳（q=3→2→1→0 四行），每行左右漂 ±1，
+     *   亮黄 → 橙 → 淡出。周期错开（0.85/1.05/1.25s），一行 0.15~0.22s，明显是“上去”的。 */
     if (tier == 2) {
         for (int s = 0; s < 3; s++) {
-            const float period = 0.82f + 0.17f * (float)s;
-            const float tt = t / period + 0.31f * (float)s + 0.11f;
+            const float period = 0.85f + 0.20f * (float)s;
+            const float tt = t / period + 0.29f * (float)s + 0.11f;
             const int cyc = (int)floorf(tt);
             const float u = tt - (float)cyc;
-            if (u > 0.78f) continue;
-            const float life = u / 0.78f;
-            const float h1 = flame_hash((uint32_t)(cyc * 101 + s * 37 + 7));
-            const float h2 = flame_hash((uint32_t)(cyc * 57 + s * 91 + 13));
-            int col = 5 + (int)(h2 * 5.0f) + (int)lroundf((h1 - 0.5f) * 4.0f * life);
+            if (u > 0.76f) continue;                       /* 后 24% 空档 */
+            const float life = u / 0.76f;                  /* 0..1 整个上升过程 */
+            const int q = 3 - (int)floorf(life * 4.0f);    /* 3 → 2 → 1 → 0 */
+            if (q < 0 || q > 3) continue;
+            const float h1 = flame_hash((uint32_t)(cyc * 101 + s * 37 + 7));   /* 起始列 */
+            const float h2 = flame_hash((uint32_t)(cyc * 57 + s * 91 + 13));   /* 左右方向 */
+            int col = 6 + (int)(h1 * 3.0f);                /* 6..8（火尖附近） */
+            col += (int)lroundf((h2 - 0.5f) * 2.0f * life * 3.0f);  /* 随上升左右漂，最多 ±3 格 */
             if (col < 0) col = 0;
             if (col > 12) col = 12;
-            const int q = 1 - (int)floorf(life * 2.0f);        /* 1 → 0（从下往上两行） */
-            uint32_t hex = mixc(0xffe27a, 0xff6a2a, life);
-            hex = mixc(C_PANEL, hex, 1.0f - 0.35f * life);
-            if (q >= 0) {
-                fill_rect565(s_flame_buf, FLAME_W, FLAME_H, col * 9, q * 9, 7, 7, hex);
-            }
+            uint32_t hex = mixc(0xfff3a6, 0xff8a32, life); /* 亮黄 → 橙 */
+            hex = mixc(C_PANEL, hex, 1.0f - 0.45f * life); /* 同时变暗淡出 */
+            fill_rect565(s_flame_buf, FLAME_W, FLAME_H, col * 9, q * 9, 7, 7, hex);
         }
     }
     if (s_flame_cv) {
@@ -991,7 +992,7 @@ static void build_ui(void)
             const int w = tw + 18;
             s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
         }
-        s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62 - FL_PAD);
+        s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 44);
         s_lbl_gpuVal = txt(s_scr, "05", s_num_font, C_FIRE, x0, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_gpuPctX = x0;
         s_lbl_gpuPct = txt(s_scr, "%", &pcmon_n_pct, C_FIRE, x0 + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
