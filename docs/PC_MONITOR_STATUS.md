@@ -227,3 +227,8 @@
 - 改：`FL_PAD 18→36`（顶部 4 行可飞），画布位置固定 `cy+44`（原 `cy+62-18`，等价不变），火焰区随之下移 18px（画布底 abs 267，VRAM 行在 282，不重叠）；
   火星 3 槽（周期 0.85/1.05/1.25s，占空比 76%）从 q=3→2→1→0 每行 1 步（约 0.16s/行），起始列 c6..8，随 life 左右漂最多 ±3 格（方向由周期 hash 定），色 `0xfff3a6→0xff8a32` 并按 life 向底色淡出 45%。
 - 校验：`design/flame_sparks_seq.png`（100ms 间隔 6 帧：可见火星从火尖上方向上跑到顶）；`design/flame_card_check.png`（GPU 卡片布局不压 VRAM 条）。生成器同步，待 build/烧录。
+
+## 火焰/心形动画顿一下的修复（2026-12-29 23:38）
+- 根因：`paint_heart()` 与 `paint_flame()` 末尾各自 `lv_obj_invalidate + lv_refr_now(display)`；40ms 动画回调里两者连着跑 ⇒ 每拍同步刷新两次并阻塞定时器；再叠上每秒 1 次数据包（`pc_apply_data` 改一堆 label/样式再触发整帧）+ 精灵 100ms 帧 + 业务 250ms，刷新一挤，摆动就“顿一下”。另外动画时钟按回调次数 `+0.04s` 累加，被长帧推迟后相位落后 ⇒ 视觉冻结一拍。
+- 修：① 两个 paint 只 `lv_obj_invalidate`，去掉 `lv_refr_now`（由 LVGL 主循环把心形+火焰合并成一次刷新）；② 动画时间改用 `lv_tick_get()` 真实毫秒 `fmod 3600`，长帧后相位直接追上。
+- 模拟器截图模式仍正常（design/anim_fix_check.bmp，火焰区 5158 非底色像素）；固件 build 通过，未烧录。

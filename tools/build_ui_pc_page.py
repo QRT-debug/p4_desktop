@@ -531,12 +531,11 @@ static void tick_anim_cb(lv_timer_t *t)
 {
     (void)t;
     if (s_root == NULL || !s_online) return;
-    s_anim_t += 0.04f;
-    if (s_anim_t > 3600.0f) s_anim_t -= 3600.0f;
+    /* 真实毫秒时钟（不是每次 +0.04）：定时器偶尔被长帧推迟后相位直接追上，不冻结一拍 */
+    s_anim_t  = fmodf((float)lv_tick_get() * 0.001f, 3600.0f);
+    s_flame_t = s_anim_t;
     paint_heart();
     if (s_gpu >= 45) {
-        s_flame_t += 0.04f;
-        if (s_flame_t > 3600.0f) s_flame_t -= 3600.0f;
         paint_flame();
     }
 }

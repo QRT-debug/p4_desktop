@@ -538,10 +538,10 @@ static void paint_heart(void)
             }
         }
     }
-    if (s_heart_cv) {
-        lv_obj_invalidate(s_heart_cv);
-        lv_refr_now(lv_display_get_default());
-    }
+    /* ★ 2026-12-29：只 invalidate，不再 lv_refr_now —— 动画定时器 40ms 内会连续画心形+火焰，
+     *   每个 paint 都强制同步刷新会在一帧里刷两次（并阻塞定时器），板子上表现为“摆动时不时顿一下”。
+     *   交给 LVGL 主循环在本次 timer_handler 结束时把两个画布合并成一次刷新。 */
+    if (s_heart_cv) { lv_obj_invalidate(s_heart_cv); }
 }
 
 /* ============================ GPU 火焰（13x13 像素格） ============================ */
@@ -706,10 +706,7 @@ static void paint_flame(void)
             fill_rect565(s_flame_buf, FLAME_W, FLAME_H, col * 9, q * 9, 7, 7, hex);
         }
     }
-    if (s_flame_cv) {
-        lv_obj_invalidate(s_flame_cv);
-        lv_refr_now(lv_display_get_default());
-    }
+    if (s_flame_cv) { lv_obj_invalidate(s_flame_cv); }   /* 同上：不强制同步刷新 */
 }
 
 /* ============================ 静态背景 ============================ */
@@ -1195,12 +1192,11 @@ static float jit(float a) { return ((float)rand() / (float)RAND_MAX - 0.5f) * a;
 static void anim_cb(lv_timer_t *t)
 {
     (void)t;
-    s_anim_t += 0.04f;
-    if (s_anim_t > 3600.0f) s_anim_t -= 3600.0f;
+    /* ★ 用真实毫秒时钟（不是每次 +0.04）：定时器偶尔被长帧推迟时，动画相位直接追上，不会“停一拍” */
+    s_anim_t  = fmodf((float)lv_tick_get() * 0.001f, 3600.0f);
+    s_flame_t = s_anim_t;
     paint_heart();
     if (s_gpu >= 45) {                       /* 低载不动，省 CPU；中/高载才跑火焰动画 */
-        s_flame_t += 0.04f;
-        if (s_flame_t > 3600.0f) s_flame_t -= 3600.0f;
         paint_flame();
     }
 }
