@@ -215,3 +215,9 @@
 - ③ 逐格闪烁：确定性 hash(i,r,c,floor(t·spd)) 亮度 ±amp（高 ±12% @12Hz，中 ±5% @6Hz）。
 - 接入：模拟器 anim_cb / 板端 tick_anim_cb（40ms）在 s_gpu≥45 时推进 s_flame_t 并 paint_flame()；新增测试参数 --gpu N。
 - 验证：`design/flame_tier_strip.png`（30/60/92%）、`design/flame_high_frames.png`（高载 4 帧可见摆动+闪烁）；板端 idf.py build 通过，未烧录。
+
+## 火焰动效补 ④火星 ⑤热光晕（2026-12-29 23:26）
+- 画布加高：`FL_PAD=18`（顶部 2 行给火星），`FLAME_H=115+18=133`（15 行）；火焰绘制 y 从 `(12-r)*9` 改 `(14-r)*9`；画布位置 `cy+62-18=cy+44`（在 TEMP 芯片下方 4px，无重叠）。
+- ④ 火星（仅 tier2）：3 个确定性槽位，周期 0.82/0.99/1.16s，前 78% 存活；从火尖上方 q=1→0 两行，col=5..9 加 ±2 漂移（hash 周期），色 `0xffe27a→0xff6a2a` 并按 life 向底色淡出（最多 -35%）。
+- ⑤ 热光晕（仅 tier2）：lmap（已亮格）4 邻接的外圈空格（含轮廓内未亮格）铺 `mix(C_PANEL,0xff5a2a, g)`，`g=(0.34+0.24*pulse)*(0.60+0.45*khot)`（≈3Hz 脉动；第一版 0.12 太暗与未亮暗格≈0.30 混同，调亮后明显）。
+- 验证：`design/flame_glow_strip.png`（86% vs 92%，可见暗橙红外圈、顶部火星、白热核心）；`idf.py build` 通过，未烧录。

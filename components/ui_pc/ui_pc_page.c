@@ -574,7 +574,8 @@ static void paint_heart(void)
 /* ============================ GPU 火焰（13x13 像素格） ============================ */
 
 #define FLAME_W 115
-#define FLAME_H 115
+#define FL_PAD   18                       /* 顶部留 2 行给火星飞升（画布 133 = 15 行；火焰仍贴底） */
+#define FLAME_H (115 + FL_PAD)
 static lv_obj_t *s_flame_cv;
 static EXT_RAM_BSS_ATTR uint16_t s_flame_buf[FLAME_W * FLAME_H];
 static EXT_RAM_BSS_ATTR uint8_t s_fl_r[90], s_fl_c[90];
@@ -650,6 +651,29 @@ static void paint_flame(void)
     const float swA = (tier == 2) ? 1.0f : 0.55f;                         /* 摆动幅度（格） */
     const float swW = (tier == 2) ? 7.5f : 4.5f;                          /* 摆动角速度 rad/s */
     const uint32_t fstep = (uint32_t)floorf(t * spd);
+
+    /* ⑤ 热光晕：先标出已点亮的火焰格与火焰轮廓格；外圈邻接空格/未亮格铺脉动暗橙红 */
+    uint8_t lmap[13][13], sil[13][13];
+    memset(lmap, 0, sizeof(lmap));
+    memset(sil, 0, sizeof(sil));
+    for (int i = 0; i < s_fl_n; i++) {
+        sil[s_fl_r[i]][s_fl_c[i]] = 1;
+        if (i < on) lmap[s_fl_r[i]][s_fl_c[i]] = 1;
+    }
+    if (tier == 2) {
+        const float pulse = 0.5f + 0.5f * sinf(t * 18.85f);              /* ≈3Hz 呼吸 */
+        const float g = (0.34f + 0.24f * pulse) * (0.60f + 0.45f * khot);  /* 0.20..0.58：要明显亮于未亮暗格(≈0.30 混) */
+        const uint32_t gcol = mixc(C_PANEL, 0xff5a2a, g);
+        for (int r = 0; r < 13; r++) for (int c = 0; c < 13; c++) {
+            if (lmap[r][c]) continue;                                    /* 已亮的不盖 */
+            int near = (r > 0 && lmap[r - 1][c]) || (r < 12 && lmap[r + 1][c]) ||
+                       (c > 0 && lmap[r][c - 1]) || (c < 12 && lmap[r][c + 1]);
+            if (!near) continue;
+            /* 摆动时不偏移（光晕贴原轮廓），火焰轮廓内未亮格也铺 */
+            fill_rect565(s_flame_buf, FLAME_W, FLAME_H, c * 9, (14 - r) * 9, 7, 7, gcol);
+        }
+    }
+
     for (int i = 0; i < s_fl_n; i++) {
         const int r = s_fl_r[i], c = s_fl_c[i];
         int cc = c;
@@ -674,9 +698,39 @@ static void paint_flame(void)
                 if (cc > 12) cc = 12;
             }
         } else {
+            /* 未点亮格：高载时已被上面的热光晕 pass 铺过（邻接光的会覆盖这块），否则保持原暗底 */
             hex = off;
+            if (tier == 2) {
+                const int r2 = r, c2 = c;
+                const int near = (r2 > 0 && lmap[r2 - 1][c2]) || (r2 < 12 && lmap[r2 + 1][c2]) ||
+                                 (c2 > 0 && lmap[r2][c2 - 1]) || (c2 < 12 && lmap[r2][c2 + 1]);
+                if (near) continue;   /* 已经画过热光晕，别用暗底盖掉 */
+            }
         }
-        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, cc * 9, (12 - r) * 9, 7, 7, hex);
+        fill_rect565(s_flame_buf, FLAME_W, FLAME_H, cc * 9, (14 - r) * 9, 7, 7, hex);
+    }
+
+    /* ④ 火星：高载从火尖上方冒 1~3 颗单格火星，向上 2 格、左右漂移，亮黄→橙淡出 */
+    if (tier == 2) {
+        for (int s = 0; s < 3; s++) {
+            const float period = 0.82f + 0.17f * (float)s;
+            const float tt = t / period + 0.31f * (float)s + 0.11f;
+            const int cyc = (int)floorf(tt);
+            const float u = tt - (float)cyc;
+            if (u > 0.78f) continue;
+            const float life = u / 0.78f;
+            const float h1 = flame_hash((uint32_t)(cyc * 101 + s * 37 + 7));
+            const float h2 = flame_hash((uint32_t)(cyc * 57 + s * 91 + 13));
+            int col = 5 + (int)(h2 * 5.0f) + (int)lroundf((h1 - 0.5f) * 4.0f * life);
+            if (col < 0) col = 0;
+            if (col > 12) col = 12;
+            const int q = 1 - (int)floorf(life * 2.0f);        /* 1 → 0（从下往上两行） */
+            uint32_t hex = mixc(0xffe27a, 0xff6a2a, life);
+            hex = mixc(C_PANEL, hex, 1.0f - 0.35f * life);
+            if (q >= 0) {
+                fill_rect565(s_flame_buf, FLAME_W, FLAME_H, col * 9, q * 9, 7, 7, hex);
+            }
+        }
     }
     if (s_flame_cv) {
         lv_obj_invalidate(s_flame_cv);
@@ -937,7 +991,7 @@ static void build_ui(void)
             const int w = tw + 18;
             s_chip_gpuT = temp_chip(cx + 304 - w, cy + 16, buf, &s_lbl_gpuT);
         }
-        s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62);
+        s_flame_cv = make_flame_canvas(cx + 352 - FLAME_W, cy + 62 - FL_PAD);
         s_lbl_gpuVal = txt(s_scr, "05", s_num_font, C_FIRE, x0, cy + 115 - s_num_h, 0, LV_TEXT_ALIGN_LEFT, 0);
         s_gpuPctX = x0;
         s_lbl_gpuPct = txt(s_scr, "%", &pcmon_n_pct, C_FIRE, x0 + 62, cy + 97, 0, LV_TEXT_ALIGN_LEFT, 0);
