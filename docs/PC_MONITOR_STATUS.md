@@ -144,3 +144,8 @@
 - 修复：① `spectrum_gen.c` 的 `s_rb`(32KB)+`s_hann`(8KB)+`s_bitrev`(8KB) 移 PSRAM → 开机 `internalDMA 25KB → 69KB (min 32KB)`；② `board_sd.c` 常驻 4KB `host.dma_aligned_buffer`（读卡不再动态申请，日志 `sd dma bounce buffer ready`）；③ 播放器 `setvbuf(_IONBF)` + 20ms PCM 块改 PSRAM 静态；④ 清旧 coredump 分区。
 - 实测（`design/play_fix_watch.txt`）：track 13（48kHz/259s）从 21s 播到 240s 以上（218s/259s）**零 fread/sdmmc 报错**，期间 `internalDMA=69KB min=31KB`。
 - 副作用观察：两次烧录后第一次启动偶发 `Guru Meditation (Store access fault)` 后自动重启，正常复位干净（待观察）。
+
+## 中/高负载「静止的白方格」修复（2026-12-29 17:10）
+- 来源：点亮排序里「最后点亮的那一格」（`idx == lit-1`）被特判成纯白 `0xffffff`（中载/高载原来分别是 0xffffff / 0xfff7e6，普通也是纯白）。CPU 稳定时 `lit` 不变，这一格就钉在原地 ⇒ 中/高载亮色背景下一眼就是静止白方块；CPU 抖动时它在那附近闪，所以「时不时能看到」。
+- 修复：去掉纯白特判，改成在所属档位颜色上 `mixc(col, 0xffffff, 0.25f)` 轻微提亮（`sim/main_pcmon.c` → 生成器 → `components/ui_pc/ui_pc_page.c`）。校验：中载 60% 与高载 90% 冻结帧里心形内纯白格数 = 0。
+- 固件 `0x5e55e0`（余 108,832 B）已烧 COM7，启动正常（internalDMA 69KB / min 32KB，SD 挂载 OK）。截图 `design/headfix_sheet.png`。

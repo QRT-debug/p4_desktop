@@ -470,11 +470,11 @@ static void paint_heart(void)
                  * 波前经过时再临时叠白 —— 不会在全负载里留下暗格 */
                 const int idx = s_hcells[i].coreIdx;
                 if (idx >= 0 && idx < lit) {
-                    if (state == 1) {
-                        hex = (idx == lit - 1) ? 0xffffff : split_grad((float)c / 16.0f, rf);
-                    } else {
-                        hex = (idx == lit - 1) ? 0xfff7e6 : mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
-                    }
+                    /* 点亮边界那颗不再用纯白（CPU 稳定时它会停在那 = 静止的白方格），只做 +25% 提亮 */
+                    const bool head = (idx == lit - 1);
+                    const uint32_t col = (state == 1) ? split_grad((float)c / 16.0f, rf)
+                                                      : mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
+                    hex = head ? mixc(col, 0xffffff, 0.25f) : col;
                 } else {
                     if (state == 1) hex = (c < 8) ? mixc(C_PANEL, 0x7c8dff, 0.16f) : mixc(C_PANEL, 0xff5ccf, 0.16f);
                     else hex = mixc(C_PANEL, 0xff6eb4, 0.18f);
@@ -492,15 +492,18 @@ static void paint_heart(void)
         } else { /* core */
             const int idx = s_hcells[i].coreIdx;
             if (idx >= 0 && idx < lit) {
+                const bool head = (idx == lit - 1);
+                uint32_t col;
                 if (state == 0) {
-                    hex = (idx == lit - 1) ? 0xffffff : mixc(0xa6ebff, 0xf0fdff, (11.0f - r) / 10.0f);
+                    col = mixc(0xa6ebff, 0xf0fdff, (11.0f - r) / 10.0f);
                     const float pf = pink_top(r, c);
-                    if (idx != lit - 1 && pf > 0.0f) hex = mixc(hex, 0xff9ecb, 0.60f * pf);
+                    if (pf > 0.0f) col = mixc(col, 0xff9ecb, 0.60f * pf);
                 } else if (state == 1) {
-                    hex = (idx == lit - 1) ? 0xffffff : split_grad((float)c / 16.0f, rf);
+                    col = split_grad((float)c / 16.0f, rf);
                 } else {
-                    hex = (idx == lit - 1) ? 0xfff7e6 : mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
+                    col = mixc(0xff2f8e, 0xffccb8, (11.0f - r) / 10.0f);
                 }
+                hex = head ? mixc(col, 0xffffff, 0.25f) : col;
             } else {
                 if (state == 0) {
                     hex = mixc(C_PANEL, 0x7fe2f7, 0.16f);
