@@ -59,7 +59,7 @@ static lv_obj_t *s_lbl_dC_name, *s_lbl_dD_name;
 static lv_obj_t *s_lbl_bayC_kind, *s_lbl_bayD_kind;
 static lv_obj_t *s_dim;
 
-static EXT_RAM_BSS_ATTR uint16_t s_sprite_px[PCMON_SPRITE_W * PCMON_SPRITE_H];
+static EXT_RAM_BSS_ATTR uint8_t s_sprite_px[PCMON_SPRITE_FRAME_BYTES];   /* RGB565+A8 透明 */
 static lv_image_dsc_t s_sprite_dsc;
 static int  s_sprite_group = PCMON_SPR_DEFAULT;  /* enum PCMON_SPR_* */
 static int  s_sprite_idx = 0;
@@ -286,7 +286,11 @@ static void apply_online_visual(bool online)
     if (s_band_dot) lv_obj_set_style_bg_color(s_band_dot, lv_color_hex(col), 0);
     if (s_dim) {
         if (online) lv_obj_add_flag(s_dim, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(s_dim, LV_OBJ_FLAG_HIDDEN);
+        else {
+            lv_obj_remove_flag(s_dim, LV_OBJ_FLAG_HIDDEN);
+            /* ★ 2026-12-30：离线整页压暗，但 Q 版爱弥斯保持亮 → 把精灵提到遮罩之上 */
+            if (s_sprite) lv_obj_move_foreground(s_sprite);
+        }
     }
 }
 
@@ -673,7 +677,7 @@ static void page_build(void)
     /* 小人帧缓冲描述符 + 首帧 */
     memset(&s_sprite_dsc, 0, sizeof(s_sprite_dsc));
     s_sprite_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    s_sprite_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+    s_sprite_dsc.header.cf = LV_COLOR_FORMAT_RGB565A8;   /* ★ 2026-12-30：带 A8 透明遮罩，离线遮罩下只有小人亮，不再是一块亮矩形 */
     s_sprite_dsc.header.flags = 0;
     s_sprite_dsc.header.w = PCMON_SPRITE_W;
     s_sprite_dsc.header.h = PCMON_SPRITE_H;

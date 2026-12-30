@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "esp_event.h"
+#include "esp_timer.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
@@ -217,6 +218,36 @@ static void wifi_scan_fetch_to_cache(void)
     }
 }
 
+/* ★ 2026-12-30：断网自愈 —— 原来断线只重试 WIFI_MAX_RETRY(5) 次就进 FAILED 永久放弃，
+ *   家里断网/路由器重启后网恢复了板子也不会自己连回来（用户报"有网了板子还是断的"）。
+ *   失败后每 15 s 再发起一轮连接尝试，直到连上 / 用户手动关闭 / 密码为空为止。 */
+static esp_timer_handle_t s_retry_tmr;
+
+static void wifi_retry_timer_cb(void *arg)
+{
+    (void)arg;
+    if (atomic_load(&s_manual_off)) return;
+    if (s_pass[0] == 0) return;
+    if ((net_wifi_state_t)atomic_load(&s_state) == NET_WIFI_CONNECTED) return;
+    s_retry = 0;                       /* 新的一轮快速重试 */
+    state_set(NET_WIFI_CONNECTING);
+    ESP_LOGW(TAG, "auto-retry: connect %s", s_ssid);
+    esp_wifi_connect();
+}
+
+static void wifi_retry_timer_arm(void)
+{
+    if (s_retry_tmr == NULL) {
+        const esp_timer_create_args_t a = { .callback = wifi_retry_timer_cb, .name = "wifi_retry" };
+        if (esp_timer_create(&a, &s_retry_tmr) != ESP_OK) {
+            s_retry_tmr = NULL;
+            return;
+        }
+    }
+    esp_timer_stop(s_retry_tmr);
+    esp_timer_start_once(s_retry_tmr, 15LL * 1000 * 1000);
+}
+
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -274,7 +305,8 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         } else {
             state_set(NET_WIFI_FAILED);
             xEventGroupSetBits(s_evt, BIT_FAILED);
-            ESP_LOGE(TAG, "connect failed after %d retries", WIFI_MAX_RETRY);
+            ESP_LOGE(TAG, "connect failed after %d retries -> auto-retry in 15 s", WIFI_MAX_RETRY);
+            wifi_retry_timer_arm();
             /* ★ 连接最终失败也要补做推迟的扫描，否则列表一直空 */
             if (atomic_load(&s_scan_deferred)) {
                 ESP_LOGI(TAG, "connect failed -> retry deferred scan");

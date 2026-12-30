@@ -82,7 +82,7 @@ bool pcmon_sprites_init(void)
     for (int i = 0; i < s_total; i++) {
         if ((size_t)(end - p) < 8) { ESP_LOGE(TAG, "truncated frame %d", i); return false; }
         const uint32_t clen = rd32(p), raw = rd32(p + 4); p += 8;
-        if (raw != PCMON_SPRITE_W * PCMON_SPRITE_H * 2 || (size_t)(end - p) < clen) {
+        if (raw != PCMON_SPRITE_FRAME_BYTES || (size_t)(end - p) < clen) {
             ESP_LOGE(TAG, "bad frame %d clen=%u raw=%u", i, (unsigned)clen, (unsigned)raw);
             return false;
         }
@@ -133,7 +133,7 @@ int pcmon_sprites_decode(int group, int idx, uint8_t *dst, int dst_cap)
     if (group < 0 || group >= s_ng) return -1;
     if (idx < 0 || idx >= s_g_n[group]) return -1;
     const int fi = s_g_base[group] + idx;
-    const int raw = PCMON_SPRITE_W * PCMON_SPRITE_H * 2;
+    const int raw = PCMON_SPRITE_FRAME_BYTES;
     if (dst_cap < raw) return -1;
     const int n = lz4_block_dec(s_fp[fi], (int)s_fclen[fi], dst, dst_cap);
     return (n == raw) ? n : -1;

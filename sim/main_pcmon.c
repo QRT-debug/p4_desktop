@@ -522,6 +522,12 @@ static void build_col_tables(void)
         for (int r = 0; r < 17; r++) for (int c = 0; c < 17; c++) {
             const uint32_t ref = REF_COL[s][r][c];
             uint32_t h = ref ? mixc(a[r][c], ref, 0.30f) : 0;
+            if (h && s == 0 && ref) {
+                /* ★ 2026-12-30 晚：常态（state0）顶部的粉白原采样 f6e5e9 被平滑里邻格的青/紫边缘采样洗成
+                 *   灰蓝白（用户：普通状态下的粉色渐变偏白）。亮端改回以原采样为主（85%），不再被染色。 */
+                const float rl = 0.299f * (float)((ref >> 16) & 255u) + 0.587f * (float)((ref >> 8) & 255u) + 0.114f * (float)(ref & 255u);
+                if (rl >= 210.0f) h = mixc(a[r][c], ref, 0.85f);
+            }
             if (h && s == 1) {
                 /* ★ 2026-12-30 三次调：上一版把亮端提白，顶部出现纯白块、和白线/波纹心分不清（用户：有的地方太亮）。
                  *   改为"亮端保持原采样（f7 浅粉，不推到白），只把暗端往下拉 1.5 倍"：

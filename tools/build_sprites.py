@@ -9,11 +9,11 @@
     u16 ngroups       组数（=6）
     u16 total_frames  总帧数
     组表 ngroups×4B:   u16 frame_ms, u16 nframes
-    帧表 total×8B+data: u32 clen, u32 raw(=200*200*2), clen 字节 LZ4 block
+    帧表 total×8B+data: u32 clen, u32 raw(=200*200*3: 565+A8), clen 字节 LZ4 block
 组顺序（与 ui_pc_page.c 的 enum 一致）：
     0 DEFAULT(6cc4 睁眼静看) 1 HAPPY(c4a8 举手开心/告警) 2 EXCITED(7aabba 兴奋举臂/满载)
     3 BUSY(bc49ef 活力/高载)  4 RELAX(35d2 眯眼开心/轻松) 5 SLEEPY(da80 张望打盹/离线)
-像素：RGBA 透明底合成到左栏底色 C_RAIL #0c142b，再转 RGB565 小端。
+像素：每帧 = RGB565 小端(W*H*2) + A8 透明遮罩(W*H)，即 LVGL LV_COLOR_FORMAT_RGB565A8；透明处 RGB 填左栏底色 C_RAIL #0c142b。
 """
 import os, struct, sys
 from PIL import Image
@@ -38,20 +38,23 @@ def rgb565(r, g, b):
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
 def frame_to_565(im):
+    """一帧 → LVGL RGB565A8：先 RGB565 像素（W*H*2，小端），再 A8 透明遮罩（W*H）。"""
     im = im.convert("RGBA")
     if im.size != (W, H):
         raise SystemExit("bad size %r" % (im.size,))
     px = im.load()
-    out = bytearray(W * H * 2)
+    out = bytearray(W * H * 3)
     k = 0
+    m = W * H * 2
     for y in range(H):
         for x in range(W):
             r, g, b, a = px[x, y]
-            if a < 128:
+            if a < 8:
                 r, g, b = RAIL
             v = rgb565(r, g, b)
             out[k] = v & 0xFF
             out[k + 1] = (v >> 8) & 0xFF
+            out[m + y * W + x] = a
             k += 2
     return bytes(out)
 

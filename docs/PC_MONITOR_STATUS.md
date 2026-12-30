@@ -294,3 +294,10 @@
 - 波纹周期：中载 1.8 s、高载 0.9 s（原 2.8 / 1.4）。
 - ★ 根因（板端高载一直是旧对称渐变）：`tools/build_ui_pc_page.py` 生成板端初始化段时漏了 `build_col_tables();` → 板端 `s_smooth/s_rimcol` 全 0，全部退回 `grad_v` 对称渐变。已补上并校验：新 `p4_desktop.bin` 可搜到 `REF_COL`（修复前搜不到）。
 - 已烧录 COM7：`p4_desktop.bin@0x20000` 写入 verified；真机日志 render ~3 ms / 37–38 fps / heap 19.7 MB 正常。
+
+## 离线只亮 Q 版爱弥斯 + 透明精灵 + WiFi 断网自愈 + 常态粉白（2026-12-30 18:22–23:37）
+- 离线整页遮罩 `s_dim` 不动；`apply_online_visual()` 离线分支加 `lv_obj_move_foreground(s_sprite)`，精灵提到遮罩之上。
+- 精灵帧改 LVGL RGB565A8：`tools/build_sprites.py` 每帧输出 RGB565 + A8 透明遮罩（raw 120000B），重新打包 `assets/aemeath_pack.bin`（1.90 MB，被 .gitignore 的 *.bin 忽略，需本地重生成）；`pcmon_sprites.h` 加 `PCMON_SPRITE_FRAME_BYTES`，校验/decode 改用它；生成器 `s_sprite_px` 改 `uint8_t[FRAME_BYTES]`、`dsc.header.cf = LV_COLOR_FORMAT_RGB565A8`。离线时不再出现亮的矩形底块。
+- WiFi 断网自愈（`net_wifi.c`）：断线重试 5 次失败后不再永久 FAILED，`esp_timer` 每 15 s 自动再发起一轮 `esp_wifi_connect()`（手动关 / 空密码 / 已 CONNECTED 不触发）。
+- 常态粉白：`build_col_tables()` 中 state0 原采样 lum≥210 的亮端格改为混 85% 原采样（原 30%），顶部由 `cdd6e6` 灰蓝白变 `eee2ee`/`eedee6` 淡粉白。
+- 全部已烧录 COM7（app 0x5970c0），启动日志正常。

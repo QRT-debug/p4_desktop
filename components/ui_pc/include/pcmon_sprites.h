@@ -17,6 +17,8 @@ extern "C" {
 #define PCMON_SPRITE_W 200
 #define PCMON_SPRITE_H 200
 #define PCMON_SPRITE_FRAME_MS 110
+/* 一帧解码后的字节数：RGB565(W*H*2) + A8 透明遮罩(W*H)，对应 LVGL RGB565A8 */
+#define PCMON_SPRITE_FRAME_BYTES (PCMON_SPRITE_W * PCMON_SPRITE_H * 3)
 
 enum {
     PCMON_SPR_DEFAULT = 0,
@@ -39,7 +41,7 @@ bool pcmon_sprites_ready(void);
 int  pcmon_sprites_group_count(void);
 int  pcmon_sprites_group_frames(int group);
 int  pcmon_sprites_group_ms(int group);
-/* 解压某组第 idx 帧到 dst（容量 >= 200*200*2），返回字节数，失败 -1 */
+/* 解压某组第 idx 帧到 dst（容量 >= PCMON_SPRITE_FRAME_BYTES），返回字节数，失败 -1 */
 int  pcmon_sprites_decode(int group, int idx, uint8_t *dst, int dst_cap);
 
 #ifdef __cplusplus
