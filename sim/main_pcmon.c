@@ -245,6 +245,17 @@ static lv_obj_t *s_dimmBox[4], *s_dimmCell[4][8];
 static lv_obj_t *s_sprite;
 static lv_obj_t *s_lbl_clock;
 
+/* ---- 左栏迷你负载曲线（sparkline：CPU 青 / GPU 粉，近 60 个 1s 采样） ---- */
+#define SPARK_N       60
+#define SPARK_PLOT_X  10
+#define SPARK_PLOT_Y  28
+#define SPARK_PLOT_W  180
+#define SPARK_PLOT_H  40
+static lv_obj_t *s_spark_line_cpu, *s_spark_line_gpu, *s_spark_lbl_val;
+static uint8_t s_spark_cpu[SPARK_N], s_spark_gpu[SPARK_N];
+static lv_point_precise_t s_spark_pt_cpu[SPARK_N], s_spark_pt_gpu[SPARK_N];
+static uint32_t s_spark_last;
+
 /* ============================ 心形声痕（17x15 像素格，7px+2gap） ============================ */
 
 #define HEART_W 151
@@ -635,6 +646,85 @@ static void draw_axis(int state)
     fill_rect565(s_heart_buf, HEART_W, HEART_H, cx, 104, 1, 1, 0xffffff);
 }
 
+/* 迷你负载曲线（数据 / 绘制 / 在线态 分开）：
+ *   spark_push() 推一个采样点；spark_draw() 把 60 点算成坐标交给两条 lv_line；
+ *   spark_set_online(false) 离线 → 隐藏折线 + 数值行写 OFFLINE · NO DATA（不画“冻结”的假线）；
+ *   再上线时把历史清平到当前值重新累积（断线前后的点不连线，横轴始终是连续的 60 秒）。
+ *   sim：spark_tick() 用自由 1s 时钟（#ifndef PCMON_BOARD）；
+ *   板端：tick_data_cb 每来一条新快照（seq 变）调 spark_push + spark_draw。 */
+static bool s_spark_need_clear;
+
+static void spark_push(int cpu, int gpu)
+{
+    for (int i = 0; i < SPARK_N - 1; i++) {
+        s_spark_cpu[i] = s_spark_cpu[i + 1];
+        s_spark_gpu[i] = s_spark_gpu[i + 1];
+    }
+    s_spark_cpu[SPARK_N - 1] = (uint8_t)(cpu < 0 ? 0 : (cpu > 100 ? 100 : cpu));
+    s_spark_gpu[SPARK_N - 1] = (uint8_t)(gpu < 0 ? 0 : (gpu > 100 ? 100 : gpu));
+}
+
+static void spark_label(const char *s)
+{
+    static char prev[40];
+    if (s_spark_lbl_val == NULL) return;
+    if (strcmp(prev, s) == 0) return;
+    strncpy(prev, s, sizeof(prev) - 1);
+    prev[sizeof(prev) - 1] = 0;
+    lv_label_set_text(s_spark_lbl_val, s);
+}
+
+static void spark_draw(void)
+{
+    if (s_spark_line_cpu == NULL) return;
+    for (int i = 0; i < SPARK_N; i++) {
+        const int px = SPARK_PLOT_X + i * SPARK_PLOT_W / (SPARK_N - 1);
+        s_spark_pt_cpu[i].x = px;
+        s_spark_pt_cpu[i].y = SPARK_PLOT_Y + SPARK_PLOT_H - (int)s_spark_cpu[i] * SPARK_PLOT_H / 100;
+        s_spark_pt_gpu[i].x = px;
+        s_spark_pt_gpu[i].y = SPARK_PLOT_Y + SPARK_PLOT_H - (int)s_spark_gpu[i] * SPARK_PLOT_H / 100;
+    }
+    lv_line_set_points(s_spark_line_cpu, s_spark_pt_cpu, SPARK_N);
+    lv_line_set_points(s_spark_line_gpu, s_spark_pt_gpu, SPARK_N);
+    char b[40];
+    snprintf(b, sizeof(b), "CPU %d · GPU %d", s_cpu, s_gpu);
+    spark_label(b);
+}
+
+static void spark_set_online(bool online)
+{
+    if (s_spark_line_cpu == NULL) return;
+    if (online) {
+        if (s_spark_need_clear) {
+            s_spark_need_clear = false;
+            for (int i = 0; i < SPARK_N; i++) {
+                s_spark_cpu[i] = (uint8_t)(s_cpu < 0 ? 0 : (s_cpu > 100 ? 100 : s_cpu));
+                s_spark_gpu[i] = (uint8_t)(s_gpu < 0 ? 0 : (s_gpu > 100 ? 100 : s_gpu));
+            }
+        }
+        lv_obj_remove_flag(s_spark_line_cpu, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(s_spark_line_gpu, LV_OBJ_FLAG_HIDDEN);
+        spark_draw();
+    } else {
+        s_spark_need_clear = true;
+        lv_obj_add_flag(s_spark_line_cpu, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_spark_line_gpu, LV_OBJ_FLAG_HIDDEN);
+        spark_label("OFFLINE · NO DATA");
+    }
+}
+
+#ifndef PCMON_BOARD
+static void spark_tick(void)
+{
+    const uint32_t now = lv_tick_get();
+    if (s_spark_line_cpu == NULL) return;
+    if (s_spark_last != 0 && (uint32_t)(now - s_spark_last) < 1000u) return;
+    s_spark_last = now;
+    spark_push(s_cpu, s_gpu);
+    spark_draw();
+}
+#endif
+
 static void paint_heart(void)
 {
     static uint16_t fb[HEART_W * HEART_H];
@@ -724,6 +814,9 @@ static void paint_heart(void)
      *   每个 paint 都强制同步刷新会在一帧里刷两次（并阻塞定时器），板子上表现为“摆动时不时顿一下”。
      *   交给 LVGL 主循环在本次 timer_handler 结束时把两个画布合并成一次刷新。 */
     if (s_heart_cv) { lv_obj_invalidate(s_heart_cv); }
+#ifndef PCMON_BOARD
+    spark_tick();   /* sim：自由 1s 时钟；板端按真实快照 seq 推点 */
+#endif
 }
 
 /* ============================ GPU 火焰（13x13 像素格） ============================ */
@@ -1089,6 +1182,40 @@ static void build_ui(void)
             const int sx = bandX + (bandW - total) / 2;
             box(s_scr, sx, bandY + (bandH - 8) / 2, 8, 8, C_CYAN, 255);
             txt(s_scr, st, &pcmon_r_15, C_CYAN, sx + 16, bandY + 8, 0, LV_TEXT_ALIGN_LEFT, 1);
+        }
+
+        /* ---- 迷你负载曲线（60s 历史：CPU 青 / GPU 粉）---- */
+        {
+            const int spx = RAIL_X + 8, spy = 383, spw = RAIL_W - 16, sph = 102;
+            framebox(s_scr, spx, spy, spw, sph, C_RAIL, C_LINE, 2);
+            s_spark_lbl_val = txt(s_scr, "CPU -- · GPU --", &pcmon_r_13, C_DIM, spx + 10, spy + 6, 0, LV_TEXT_ALIGN_LEFT, 1);
+            txt(s_scr, "60S", &pcmon_r_13, C_FAINT, spx + spw - 10 - 44, spy + 81, 44, LV_TEXT_ALIGN_RIGHT, 1);
+            for (int k = 1; k <= 3; k++) {
+                box(s_scr, spx + SPARK_PLOT_X, spy + SPARK_PLOT_Y + SPARK_PLOT_H * k / 4, SPARK_PLOT_W, 1,
+                    mixc(C_RAIL, C_DIM, 0.30f), 255);
+            }
+            box(s_scr, spx + 10, spy + 88, 6, 3, 0x7fe3ff, 255);
+            txt(s_scr, "CPU", &pcmon_r_13, 0x7fe3ff, spx + 20, spy + 81, 0, LV_TEXT_ALIGN_LEFT, 1);
+            box(s_scr, spx + 64, spy + 88, 6, 3, 0xff9ed6, 255);
+            txt(s_scr, "GPU", &pcmon_r_13, 0xff9ed6, spx + 74, spy + 81, 0, LV_TEXT_ALIGN_LEFT, 1);
+            s_spark_line_gpu = lv_line_create(s_scr);
+            lv_obj_remove_style_all(s_spark_line_gpu);
+            lv_obj_clear_flag(s_spark_line_gpu, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_pos(s_spark_line_gpu, spx, spy);
+            lv_obj_set_style_line_width(s_spark_line_gpu, 2, 0);
+            lv_obj_set_style_line_color(s_spark_line_gpu, lv_color_hex(0xff9ed6), 0);
+            lv_obj_set_style_line_rounded(s_spark_line_gpu, true, 0);
+            s_spark_line_cpu = lv_line_create(s_scr);
+            lv_obj_remove_style_all(s_spark_line_cpu);
+            lv_obj_clear_flag(s_spark_line_cpu, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_pos(s_spark_line_cpu, spx, spy);
+            lv_obj_set_style_line_width(s_spark_line_cpu, 2, 0);
+            lv_obj_set_style_line_color(s_spark_line_cpu, lv_color_hex(0x7fe3ff), 0);
+            lv_obj_set_style_line_rounded(s_spark_line_cpu, true, 0);
+            for (int i = 0; i < SPARK_N; i++) { s_spark_cpu[i] = (uint8_t)s_cpu; s_spark_gpu[i] = (uint8_t)s_gpu; }
+            s_spark_need_clear = false;
+            s_spark_last = lv_tick_get();
+            spark_set_online(true);
         }
 
         /* meta rows */

@@ -301,3 +301,9 @@
 - WiFi 断网自愈（`net_wifi.c`）：断线重试 5 次失败后不再永久 FAILED，`esp_timer` 每 15 s 自动再发起一轮 `esp_wifi_connect()`（手动关 / 空密码 / 已 CONNECTED 不触发）。
 - 常态粉白：`build_col_tables()` 中 state0 原采样 lum≥210 的亮端格改为混 85% 原采样（原 30%），顶部由 `cdd6e6` 灰蓝白变 `eee2ee`/`eedee6` 淡粉白。
 - 全部已烧录 COM7（app 0x5970c0），启动日志正常。
+
+## 左栏迷你负载曲线（sparkline）接真实数据（2027-01-02 00:56）
+- sim：spark_push/spark_draw/spark_label/spark_set_online 拆开；sim 用 spark_tick 自由 1s 时钟（#ifndef PCMON_BOARD）。
+- 板端：生成器加 `#define PCMON_BOARD 1`；tick_data_cb 在 `online && d.seq != s_last_seq` 里 `spark_push(d.cpu_pct,d.gpu_pct); spark_draw();`（跟快照 seq 对齐，不用自由时钟）；page_build 清空 spark 对象指针。
+- 离线：隐藏折线 + 数值行 `OFFLINE · NO DATA`；重连清平 60 点到当前值重新累积；离页重进清空（不保留旧历史，避免时间误导）。
+- 已 build + flash COM7，启动/上线正常。

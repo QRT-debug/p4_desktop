@@ -292,6 +292,8 @@ static void apply_online_visual(bool online)
             if (s_sprite) lv_obj_move_foreground(s_sprite);
         }
     }
+    /* ★ 2027-01-02：离线隐藏折线 + 写 OFFLINE · NO DATA（不画冻结假线）；重连清平历史重来 */
+    spark_set_online(online);
 }
 
 static void sprite_decode_show(void)
@@ -606,6 +608,9 @@ static void tick_data_cb(lv_timer_t *t)
         s_pend = d;
         s_pend_stage = 0;
         pc_apply_base(&d);
+        /* ★ 2027-01-02：真实 1Hz 快照 → 曲线推一个点（跟 seq 走，不用自由 1s 时钟，避免错拍漏/重） */
+        spark_push(d.cpu_pct, d.gpu_pct);
+        spark_draw();
         paint_heart();
         paint_flame();
     }
@@ -724,6 +729,7 @@ static void page_build(void)
     s_lbl_dC_name = s_lbl_dD_name = NULL;
     s_lbl_bayC_kind = s_lbl_bayD_kind = NULL;
     s_dim = NULL;
+    s_spark_line_cpu = s_spark_line_gpu = s_spark_lbl_val = NULL;
 
     build_heart();
     build_col_tables();   /* ★ 2026-12-30 之前漏了这句：板端 s_smooth/s_rimcol 全 0 → 全退回 grad_v 对称渐变，跟 sim 不一样 */
@@ -815,6 +821,7 @@ header = r'''/* ui_pc_page.c — PC VITALS 遥测页（板端，1024x600）
 #include <stdlib.h>
 #include <string.h>
 
+#define PCMON_BOARD 1
 static const char *TAG = "ui_pc";
 
 LV_FONT_DECLARE(pcmon_r_13);
